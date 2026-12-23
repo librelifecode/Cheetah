@@ -104,6 +104,12 @@ ALIASES = {
     "drive-harddisk": "drive-harddisk-system",
 }
 
+# 16 pixel places the set only draws in grey, as later sidebars had them. They look out of
+# place beside its blue folders and vanish on a selected row, so the colour drawings are scaled down instead.
+GREY = """deja-dup document-open-recent drive-cdrom drive-harddisk drive-optical drive-removable-media-usb folder-dropbox
+    folder-remote gnome-dev-cdrom gtk-cdrom media-cdrom media-optical network-workgroup user-desktop user-home user-trash
+    user-trash-full""".split()
+
 
 def stem(f): return os.path.splitext(f)[0]
 
@@ -121,6 +127,23 @@ def best(name):
     return min(found, key=lambda f: order.index(os.path.relpath(f, OUT).split(os.sep)[0])) if found else None
 
 
+def drop_grey():
+    small, links = os.path.join(OUT, "16x16", "places"), []
+    for f in list(files(small)):
+        if os.path.islink(f) and stem(os.path.basename(os.path.realpath(f))) in GREY: links.append((f, stem(os.path.basename(os.path.realpath(f)))))
+    for f, _ in links: os.unlink(f)
+    for n in GREY:
+        f = os.path.join(small, n + ".png")
+        if os.path.exists(f): os.unlink(f)
+        if not best(n): sys.exit("the set has no colour icon called " + n)
+    for f, n in links:                                         # names that were only links to a grey one
+        name = stem(os.path.basename(f))
+        if name.endswith("-symbolic") or best(name): continue
+        big = os.path.join(OUT, "128x128", "places", n + ".png")
+        if not os.path.exists(big): big = best(n)
+        os.symlink(os.path.basename(big), os.path.join(os.path.dirname(big), name + os.path.splitext(big)[1]))
+
+
 def main(src):
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(src, OUT, symlinks=True, ignore=shutil.ignore_patterns(".git", "README*", "index.theme"))
@@ -130,6 +153,7 @@ def main(src):
     shutil.rmtree(os.path.join(OUT, "scalable"), ignore_errors=True)
     for f in list(files(OUT)):
         if not os.path.exists(f): os.unlink(f)
+    drop_grey()
     # choose every source before anything is replaced, keeping the art itself
     chosen = {}
     for source, names in ALIASES.items():

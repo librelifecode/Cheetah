@@ -261,6 +261,9 @@ entry.rename { min-height: 16px; padding: 0 3px; margin: 0; border-radius: 0; }
 actionbar > revealer > box, .bottom-bar { padding: 5px 8px; border-top: 1px solid #b9b9b9; background: none; }
 infobar, infobar > revealer > box { padding: 4px 8px; background-color: #fdf6c8; border-bottom: 1px solid #cbbf6c; }
 .sidebar, placessidebar list { background-color: #e6ebf2; } placessidebar row { padding: 3px 6px; }
+/* file pickers ask for flat symbolic icons here; show the icon theme's own drawings, clear of the label */
+placessidebar .sidebar-icon { -gtk-icon-style: regular; padding-right: 6px; }
+.path-bar button:not(.slider-button) image, pathbar button:not(.slider-button) image { -gtk-icon-style: regular; padding-right: 4px; }
 .osd { color: #fff; background-color: rgba(30,34,42,.82); background-image: none; border-radius: 10px; }
 paned > separator { min-width: 7px; min-height: 7px; background-color: #e6e6e6; background-image: url("assets/dimple.png"); background-repeat: no-repeat; background-position: center; box-shadow: none; }
 paned.horizontal > separator { border-style: solid; border-color: #b5b5b5; border-width: 0 1px; } paned.vertical > separator { border-style: solid; border-color: #b5b5b5; border-width: 1px 0; }
