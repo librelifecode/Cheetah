@@ -7,7 +7,7 @@ import stat
 import threading
 
 from ..config import conf
-from ..ui import Gdk, Gio, GLib, Gtk, Pango, alert, button, hbox, human_size, label, scrolled, themed_icon, vbox
+from ..ui import Gdk, Gio, GLib, Gtk, Pango, alert, app_button, button, hbox, human_size, label, scrolled, themed_icon, vbox
 from . import images, ops
 from .model import ATTRS, Item, date_text, file_for, icon_of, scheme, title_of, volumes
 
@@ -147,7 +147,7 @@ class Info(Gtk.Window):
         apps = Gio.AppInfo.get_recommended_for_type(i.ctype) or []
         cur = Gio.AppInfo.get_default_for_type(i.ctype, False)
         if cur and all(a.get_id() != cur.get_id() for a in apps): apps.insert(0, cur)
-        c = Gtk.AppChooserButton(content_type=i.ctype, show_default_item=True, show_dialog_item=True)
+        c = app_button(i.ctype, dialog_item=True)
 
         def change():
             a = c.get_app_info()
