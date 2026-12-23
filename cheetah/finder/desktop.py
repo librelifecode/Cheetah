@@ -158,7 +158,9 @@ class Desktop(Finding, Window):
             if conf.get("desktop", "show_home"):
                 h = Gio.File.new_for_path(GLib.get_home_dir())
                 items.append(Item(h.get_uri(), GLib.get_user_name(), Gio.ThemedIcon.new("user-home"), None, h, kind="Folder"))
-            items += ordered(self.folder.shown())
+            files = self.folder.shown()
+            if conf.get("desktop", "hide_desktop_files"): files = [i for i in files if i.is_dir or not i.file.get_basename().endswith(".desktop")]
+            items += ordered(files)
             old = self.view.canvas.index
             for n, i in enumerate(items):                           # keep pictures that were already drawn
                 if i.uri in old and not i.real: i.cache = self.view.canvas.items[old[i.uri]].cache
@@ -235,7 +237,7 @@ class Desktop(Finding, Window):
     def save(self):
         self._save = 0
         c = self.view.canvas
-        keep = {u: p for u, p in c.fixed.items() if u in c.index or not u.startswith(GLib.filename_to_uri(self.dir) + "/")}
+        keep = {u: p for u, p in c.fixed.items() if u in c.index or u in self.folder.items or not u.startswith(GLib.filename_to_uri(self.dir) + "/")}
         c.fixed.clear(); c.fixed.update(keep)
         try:
             os.makedirs(os.path.dirname(self._file()), exist_ok=True)

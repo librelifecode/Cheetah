@@ -93,7 +93,7 @@ class DesktopPane(Pane):
         self.view.connect("selection-changed", lambda v: [self.choose(self.store[p][1]) for p in v.get_selected_items()])
         s = scrolled(self.view, Gtk.PolicyType.NEVER, Gtk.PolicyType.ALWAYS, frame=True); s.set_size_request(520, 190); self.pack_start(s, True, True, 0)
         self.form()
-        self.row("Icons:", vbox(self.check("desktop", "icons", "Show icons on the desktop"), self.check("desktop", "show_disks", "Show disks"), self.check("desktop", "show_home", "Show my home folder"), self.check("desktop", "single_click", "Open things with a single click"), spacing=4))
+        self.row("Icons:", vbox(self.check("desktop", "icons", "Show icons on the desktop"), self.check("desktop", "show_disks", "Show disks"), self.check("desktop", "show_home", "Show my home folder"), self.check("desktop", "hide_desktop_files", "Hide .desktop files"), self.check("desktop", "single_click", "Open things with a single click"), spacing=4))
         self.row("Icon size:", self.slide("desktop", "icon_size", 32, 128, 16, "Small", "Large", marks=(32, 48, 64, 96, 128)))
         every = self.pop("desktop", "rotate", [(0, "Never"), (300, "Every 5 minutes"), (1800, "Every 30 minutes"), (3600, "Every hour"), (86400, "Every day")])
         rnd = self.check("desktop", "random", "In random order")
