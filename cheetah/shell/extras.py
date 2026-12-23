@@ -5,7 +5,7 @@ import time
 
 import cairo
 from .. import netman
-from ..ui import Gdk, Gio, GLib, Gtk, Pango, accent_rgb, ask_text, dark, run_async, spawn
+from ..ui import Gdk, Gio, GLib, Gtk, Pango, accent_rgb, ask_text, dark, mask_icon, run_async, spawn
 from ..config import conf
 
 LIGHT_INK, DARK_INK = (.08, .08, .10), (.90, .90, .92)
@@ -158,14 +158,9 @@ class Volume(Extra):
     def wanted(self): return super().wanted() and self.audio.ok and bool(self.audio.sinks)
 
     def draw(self, cr, w, h):
-        y = 10
-        cr.move_to(2, y - 2.5); cr.line_to(5, y - 2.5); cr.line_to(9.5, y - 6.5); cr.line_to(9.5, y + 6.5); cr.line_to(5, y + 2.5); cr.line_to(2, y + 2.5); cr.close_path(); cr.fill()
-        cr.set_line_width(1.4)
-        if self.audio.muted or self.audio.volume == 0:
-            cr.move_to(12.5, y - 3); cr.line_to(18.5, y + 3); cr.move_to(18.5, y - 3); cr.line_to(12.5, y + 3); cr.stroke()
-            return
-        for k in range(1 + (self.audio.volume > 33) + (self.audio.volume > 66)):
-            cr.arc(9, y, 4 + k * 3, -.75, .75); cr.stroke()
+        v = self.audio.volume
+        level = "muted" if self.audio.muted or v == 0 else ("low", "medium", "high")[(v > 33) + (v > 66)]
+        mask_icon(cr, self.area, "audio-volume-%s-panel" % level, 0, -1, 22)
 
     def fill(self):
         self.menu.append(VSlider(lambda: self.audio.volume, self.audio.set))
@@ -214,20 +209,9 @@ class Network(Extra):
 
     def draw(self, cr, w, h):
         cur = next((n for n in self.nets if n[1]), None)
-        if not self.wifi() or (self.wired() and not cur):
-            on = self.wired() is not None                       # <···>
-            cr.set_line_width(1.6)
-            for s in (-1, 1): cr.move_to(11 + s * 4.5, 6); cr.line_to(11 + s * 8.5, 10); cr.line_to(11 + s * 4.5, 14); cr.stroke()
-            for k in (-1, 0, 1):
-                if on: cr.arc(11 + k * 3, 10, 1, 0, 7); cr.fill()
-            return
-        r, g, b, _ = cr.get_source().get_rgba()
-        level = 0 if not cur else 1 + (cur[2] > 30) + (cur[2] > 55) + (cur[2] > 75)
-        cr.arc(11, 15.5, 1.6, 0, 7); cr.set_source_rgba(r, g, b, 1 if level else .3); cr.fill()
-        cr.set_line_width(1.8)
-        for k in range(1, 4):
-            cr.set_source_rgba(r, g, b, 1 if level > k else .25)
-            cr.arc(11, 15.5, 1.5 + k * 3.4, -math.pi * .75, -math.pi * .25); cr.stroke()
+        if not self.wifi() or (self.wired() and not cur): name = "nm-device-wired" if self.wired() else "nm-no-connection"
+        else: name = "nm-signal-%s" % ("00" if not cur else ("25", "50", "75", "100")[(cur[2] > 30) + (cur[2] > 55) + (cur[2] > 75)])
+        mask_icon(cr, self.area, name, 0, -1, 22)
 
     def fill(self):
         run_async(["nmcli", "dev", "wifi", "rescan"], lambda *a: self.soon())
@@ -296,14 +280,9 @@ class Battery(Extra):
             from gi.repository import PangoCairo
             lay = PangoCairo.create_layout(cr); lay.set_font_description(Pango.FontDescription("Lucida Grande,DejaVu Sans 9")); lay.set_text("%d%%" % round(self.level), -1)
             cr.save(); cr.move_to(29, (20 - lay.get_pixel_size()[1]) / 2); PangoCairo.show_layout(cr, lay); cr.restore(); cr.new_path()
-        cr.set_line_width(1); cr.rectangle(3.5, 5.5, 19, 9); cr.stroke(); cr.rectangle(23, 8, 2, 4); cr.fill()
         if self.level < 15 and self.state == 2: cr.set_source_rgb(.8, .15, .1)
-        cr.rectangle(5, 7, 16 * self.level / 100.0, 6); cr.fill()
-        if self.state in (1, 4):
-            cr.set_source_rgb(1 - r, 1 - g, 1 - b); cr.set_line_width(2.6)
-            bolt = ((14.5, 4), (10, 10.6), (13, 10.6), (11.5, 16), (16.5, 9), (13.4, 9))
-            for k, p in enumerate(bolt): (cr.line_to if k else cr.move_to)(*p)
-            cr.close_path(); cr.stroke_preserve(); cr.set_source_rgb(r, g, b); cr.fill()
+        step = "%03d" % (20 * int(round(self.level / 20.0)))
+        mask_icon(cr, self.area, "battery-%s%s" % (step, "-charging" if self.state == 1 else ""), 2, -1, 22)
 
     def fill(self):
         t = "%d:%02d" % (self.left // 3600, self.left % 3600 // 60) if self.left else "calculating…"

@@ -90,7 +90,7 @@ check: all
 	python3 tools/run_tests.py
 
 assets:
-	python3 tools/gen_icons.py && python3 tools/gen_wallpapers.py && python3 tools/gen_theme.py && python3 tools/gen_desktop.py && python3 tools/gen_conf.py > data/etc/cheetah.conf
+	python3 tools/gen_wallpapers.py && python3 tools/gen_theme.py && python3 tools/gen_desktop.py && python3 tools/gen_conf.py > data/etc/cheetah.conf
 
 run: all
 	tools/run-nested.sh

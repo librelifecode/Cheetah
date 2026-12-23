@@ -11,8 +11,10 @@ go back to that one at any time.
 
 ![The desktop, with the Finder, a preferences pane and the Calculator](docs/screenshot.png)
 
-All artwork is original and drawn by the scripts in `tools/`. Nothing of Apple's is included,
-and this project has nothing to do with Apple.
+The icons are from [Mac-OS-X-Cheetah](https://github.com/B00merang-Artwork/Mac-OS-X-Cheetah)
+by B00merang Artwork (Elbullazul). That set includes Apple's logo and artwork, states no licence
+of its own, and is not covered by this project's licence. The rest of the artwork is original and
+drawn by the scripts in `tools/`. This project has nothing to do with Apple.
 
 ## Highlights
 
@@ -142,7 +144,8 @@ When reporting a problem, say which Debian version you use and include what thos
     tests/           make check
 
 `make` builds, `make check` checks the sources and runs the tests (it needs a display),
-`make assets` draws the artwork again.
+`make assets` draws the artwork again; `tools/import_icons.py` rebuilds the icons from a copy of
+the icon set.
 
 ## Licence
 

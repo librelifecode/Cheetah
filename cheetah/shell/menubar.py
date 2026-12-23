@@ -2,7 +2,7 @@
 and the menu extras on the right."""
 import os
 
-from ..ui import Gdk, Gio, GLib, Gtk, Pango, build_menu, fill_menu, rounded, x11
+from ..ui import Gdk, Gio, GLib, Gtk, Pango, build_menu, dark, fill_menu, ink, mask_icon, rounded, x11
 from .. import appdb
 from ..config import conf
 from . import appmenu, extras, sni
@@ -10,27 +10,15 @@ from . import appmenu, extras, sni
 H = 22
 
 
-def draw_paw(cr, cx, cy, s, graphite=False, lit=False):
-    """The mark at the left end of the bar, as a blue gel."""
-    import cairo
-    cr.push_group_with_content(cairo.CONTENT_ALPHA)
-    cr.set_source_rgba(0, 0, 0, 1)
-    for dx, dy, rx, ry, rot in ((-.62, -.12, .20, .29, -.49), (-.23, -.54, .21, .31, -.16), (.23, -.54, .21, .31, .16), (.62, -.12, .20, .29, .49)):
-        cr.save(); cr.translate(cx + dx * s, cy + dy * s); cr.rotate(rot); cr.scale(rx * s, ry * s); cr.arc(0, 0, 1, 0, 7); cr.restore(); cr.fill()
-    p = lambda x, y: (cx + x * s, cy + y * s)
-    cr.move_to(*p(0, -.08))
-    cr.curve_to(*p(.30, -.08), *p(.56, .26), *p(.56, .50)); cr.curve_to(*p(.56, .74), *p(.30, .80), *p(.16, .72))
-    cr.curve_to(*p(.08, .68), *p(-.08, .68), *p(-.16, .72)); cr.curve_to(*p(-.30, .80), *p(-.56, .74), *p(-.56, .50))
-    cr.curve_to(*p(-.56, .26), *p(-.30, -.08), *p(0, -.08)); cr.fill()
-    mask = cr.pop_group()
-    if lit: cr.set_source_rgb(1, 1, 1); cr.mask(mask); return
-    g = cairo.LinearGradient(0, cy - s, 0, cy + s * .9)
-    a, b, c = ((.36, .41, .48), (.50, .56, .64), (.76, .81, .87)) if graphite else ((.10, .33, .72), (.22, .53, .92), (.55, .85, 1))
-    for o, col in ((0, a), (.55, b), (1, c)): g.add_color_stop_rgb(o, *col)
-    cr.set_source(g); cr.mask(mask)
-    g = cairo.LinearGradient(0, cy - s * .9, 0, cy + s * .1)
-    g.add_color_stop_rgba(0, 1, 1, 1, .75); g.add_color_stop_rgba(1, 1, 1, 1, .05)
-    cr.set_source(g); cr.save(); cr.rectangle(cx - s, cy - s, 2 * s, s * 1.1); cr.clip(); cr.mask(mask); cr.restore()
+def draw_logo(cr, widget, lit=False):
+    """The mark at the left end of the bar: the icon theme's logo, white when
+    the menu is open and light on the dark bar."""
+    if lit or dark():
+        cr.set_source_rgb(*((1, 1, 1) if lit else ink()))
+        mask_icon(cr, widget, "cheetah", 0, 2, 16)
+        return
+    info = Gtk.IconTheme.get_default().lookup_icon_for_scale("cheetah", 16, widget.get_scale_factor(), Gtk.IconLookupFlags.FORCE_SIZE)
+    if info: cr.set_source_surface(info.load_surface(None), 0, 2); cr.paint()
 
 
 class MenuBar(Gtk.Window):
@@ -218,8 +206,7 @@ class MenuBar(Gtk.Window):
         for c in paw.get_children(): paw.remove(c)
         a = Gtk.DrawingArea(); a.set_has_window(False)          # a window of its own would swallow the clicks
         a.set_size_request(18, H - 2)
-        a.connect("draw", lambda w, cr: draw_paw(cr, 9, 10.5, 9.5, conf.get("appearance", "accent") == "graphite",
-                                                 paw.get_state_flags() & Gtk.StateFlags.PRELIGHT))
+        a.connect("draw", lambda w, cr: draw_logo(cr, w, paw.get_state_flags() & Gtk.StateFlags.PRELIGHT))
         paw.add(a); a.show()
         paw.get_submenu().connect("show", lambda *x: self.build_recent())
         lab = kids[1].get_child()

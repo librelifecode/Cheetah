@@ -360,6 +360,15 @@ def themed_icon(name, size):
     return i
 
 
+def mask_icon(cr, widget, name, x, y, size):
+    """Paint a themed icon's shape in the current colour. False if there is none."""
+    info = Gtk.IconTheme.get_default().lookup_icon_for_scale(name, size, widget.get_scale_factor(), Gtk.IconLookupFlags.FORCE_SIZE)
+    try: surface = info.load_surface(None) if info else None
+    except GLib.Error: surface = None
+    if surface: cr.mask_surface(surface, x, y)
+    return surface is not None
+
+
 def alert(parent, text, detail="", buttons=("OK",), done=None, icon="dialog-warning-aqua", default=None, extra=None):
     """A sheet (or plain alert without a parent). buttons run left to right and
     the last is the default; done receives the label that was clicked."""
