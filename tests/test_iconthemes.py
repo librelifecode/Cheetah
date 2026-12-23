@@ -159,7 +159,7 @@ class Themes(Fetched):
 
     def test_tiny_drawings_are_not_enlarged(self):
         bar = ("22x22/status", 22, "Fixed", "Status")
-        i = self.install(("r/index.theme", index(SMALL, bar)), ("r/16x16/places/drive-harddisk.png", png()), ("r/16x16/places/theirs.png", png()), ("r/22x22/status/nm-signal-50.png", png(22, 22)))
+        i = self.install(("r/index.theme", index(SMALL, bar)), ("r/16x16/places/drive-harddisk.png", png()), ("r/16x16/places/theirs.png", png()), ("r/16x16/places/drive-harddisk-symbolic.png", png()), ("r/22x22/status/nm-signal-50.png", png(22, 22)))
         top = os.path.join(self.homes[1], i)
         self.assertEqual((os.listdir(top + "/16x16/places"), os.listdir(top + "/22x22/status")), (["theirs.png"], ["nm-signal-50.png"]))
 
