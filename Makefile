@@ -1,0 +1,96 @@
+# Cheetah desktop environment
+PREFIX  ?= /usr
+DESTDIR ?=
+VERSION := 1.2.0
+CC      ?= gcc
+CFLAGS  ?= -O2 -g
+CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+
+WM_PKGS   := x11 xext xrender xcomposite xdamage xfixes xrandr xi cairo cairo-xlib pangocairo gio-2.0
+LOCK_PKGS := x11 xrandr cairo cairo-xlib pangocairo glib-2.0
+TRAY_PKGS := x11 xrender
+
+WM_SRC := $(wildcard src/wm/*.c)
+
+.PHONY: all clean check install uninstall deb assets run
+
+all: build/cheetah-wm build/cheetah-tray build/cheetah-lock
+
+build:
+	mkdir -p build
+
+build/cheetah-wm: $(WM_SRC) src/wm/wm.h | build
+	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(WM_PKGS)) -o $@ $(WM_SRC) $(LDFLAGS) $(shell pkg-config --libs $(WM_PKGS)) -ldl -lm
+
+build/cheetah-tray: src/tray/tray.c | build
+	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(TRAY_PKGS)) -o $@ $< $(LDFLAGS) $(shell pkg-config --libs $(TRAY_PKGS))
+
+build/cheetah-lock: src/lock/lock.c | build
+	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(LOCK_PKGS)) -o $@ $< $(LDFLAGS) $(shell pkg-config --libs $(LOCK_PKGS)) -ldl -lm
+
+clean:
+	rm -rf build dist
+
+# ---- installing ----
+BIN  = $(DESTDIR)$(PREFIX)/bin
+LIB  = $(DESTDIR)$(PREFIX)/lib/cheetah
+DATA = $(DESTDIR)$(PREFIX)/share
+ETC  = $(DESTDIR)/etc
+
+install: all
+	install -d $(BIN) $(LIB) $(DATA)/cheetah $(DATA)/applications $(DATA)/icons $(DATA)/themes $(DATA)/xsessions $(DATA)/man/man7 \
+	  $(DATA)/doc/cheetah-desktop $(DATA)/xdg-desktop-portal $(ETC)/xdg/cheetah $(ETC)/pam.d
+	install -m755 build/cheetah-wm build/cheetah-tray build/cheetah-lock $(BIN)
+	cp -P --preserve=mode,links bin/* $(BIN)
+	rm -rf $(LIB)/cheetah && cp -r cheetah $(LIB)/ && find $(LIB) -name __pycache__ -type d -prune -exec rm -rf {} +
+	cp -r data/wallpapers data/help $(DATA)/cheetah/
+	cp -r data/icons/Cheetah $(DATA)/icons/
+	cp -r data/themes/Cheetah data/themes/Cheetah-Graphite data/themes/Cheetah-Dark data/themes/Cheetah-Graphite-Dark $(DATA)/themes/
+	install -m644 data/applications/* $(DATA)/applications/
+	sed 's|/usr/bin/|$(PREFIX)/bin/|' data/xsessions/cheetah.desktop > $(DATA)/xsessions/cheetah.desktop
+	install -m644 data/man/cheetah.7 $(DATA)/man/man7/
+	install -m644 LICENSE $(DATA)/doc/cheetah-desktop/copyright
+	install -m644 README.md $(DATA)/doc/cheetah-desktop/
+	install -m644 data/etc/cheetah-portals.conf $(DATA)/xdg-desktop-portal/
+	install -m644 data/etc/cheetah-lock.pam $(ETC)/pam.d/cheetah-lock
+	[ -e $(ETC)/xdg/cheetah/cheetah.conf ] || install -m644 data/etc/cheetah.conf $(ETC)/xdg/cheetah/cheetah.conf
+
+uninstall:
+	for f in cheetah-wm cheetah-tray cheetah-lock $(notdir $(wildcard bin/*)); do rm -f "$(BIN)/$$f"; done
+	rm -rf $(LIB) $(DATA)/cheetah $(DATA)/icons/Cheetah $(DATA)/themes/Cheetah $(DATA)/themes/Cheetah-Graphite $(DATA)/themes/Cheetah-Dark $(DATA)/themes/Cheetah-Graphite-Dark $(DATA)/doc/cheetah-desktop
+	rm -f $(DATA)/applications/org.cheetah.*.desktop $(DATA)/applications/cheetah-mimeapps.list $(DATA)/xsessions/cheetah.desktop \
+	  $(DATA)/man/man7/cheetah.7 $(DATA)/xdg-desktop-portal/cheetah-portals.conf $(ETC)/pam.d/cheetah-lock $(ETC)/xdg/cheetah/cheetah.conf
+
+# ---- a Debian package, without debhelper ----
+ARCH  := $(shell dpkg --print-architecture 2>/dev/null)
+STAGE := build/deb
+
+deb: all
+	rm -rf $(STAGE) && mkdir -p $(STAGE)/DEBIAN $(STAGE)/debian dist
+	$(MAKE) --no-print-directory install DESTDIR=$(CURDIR)/$(STAGE) PREFIX=/usr >/dev/null
+	strip --strip-unneeded $(STAGE)/usr/bin/cheetah-wm $(STAGE)/usr/bin/cheetah-tray $(STAGE)/usr/bin/cheetah-lock
+	gzip -9n $(STAGE)/usr/share/man/man7/cheetah.7
+	printf 'Source: cheetah-desktop\n\nPackage: cheetah-desktop\nArchitecture: any\n' > $(STAGE)/debian/control
+	cd $(STAGE) && dpkg-shlibdeps -O usr/bin/cheetah-wm usr/bin/cheetah-tray usr/bin/cheetah-lock | sed 's/^shlibs:Depends=//' > ../shlibs
+	rm -r $(STAGE)/debian
+	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@ARCH@/$(ARCH)/' -e "s/@SIZE@/$$(du -sk $(STAGE)/usr $(STAGE)/etc | awk '{n+=$$1} END {print n}')/" \
+	    -e "s|@SHLIBS@|$$(cat build/shlibs)|" packaging/control.in > $(STAGE)/DEBIAN/control
+	printf '/etc/pam.d/cheetah-lock\n/etc/xdg/cheetah/cheetah.conf\n' > $(STAGE)/DEBIAN/conffiles
+	install -m755 packaging/postinst packaging/prerm $(STAGE)/DEBIAN/
+	cd $(STAGE) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums
+	chmod -R u+rwX,go+rX,go-w $(STAGE)
+	dpkg-deb --root-owner-group --build $(STAGE) dist/cheetah-desktop_$(VERSION)_$(ARCH).deb
+
+# ---- for working on it ----
+check: all
+	python3 -m compileall -q -d . cheetah tools tests >/dev/null && find cheetah tools tests -name __pycache__ -type d -prune -exec rm -rf {} +
+	desktop-file-validate --no-hints $(filter-out %Launchpad.desktop,$(wildcard data/applications/*.desktop))
+	mkdir -p build && sed '/^OnlyShowIn=/d' data/applications/org.cheetah.Launchpad.desktop > build/launchpad-check.desktop && desktop-file-validate --no-hints build/launchpad-check.desktop
+	sh -n bin/cheetah-run && sh -n bin/cheetah-ctl && sh -n packaging/postinst && sh -n packaging/prerm
+	python3 tools/run_tests.py
+
+assets:
+	python3 tools/gen_icons.py && python3 tools/gen_wallpapers.py && python3 tools/gen_theme.py && python3 tools/gen_desktop.py && python3 tools/gen_conf.py > data/etc/cheetah.conf
+
+run: all
+	tools/run-nested.sh

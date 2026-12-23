@@ -1,0 +1,4 @@
+#%PAM-1.0
+# Used by the Cheetah lock screen to check your own password.
+@include common-auth
+@include common-account

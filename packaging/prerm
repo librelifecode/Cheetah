@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
+    update-alternatives --remove x-window-manager /usr/bin/cheetah-wm
+    update-alternatives --remove x-session-manager /usr/bin/cheetah-session
+fi
+if command -v py3clean >/dev/null; then py3clean -p cheetah-desktop || true
+else find /usr/lib/cheetah -name __pycache__ -type d -exec rm -rf {} + || true; fi

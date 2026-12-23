@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Process Viewer
+GenericName=Task Manager
+Exec=cheetah-process-viewer
+Icon=cheetah-process-viewer
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;cpu;memory;kill;
+StartupWMClass=org.cheetah.ProcessViewer
+StartupNotify=true

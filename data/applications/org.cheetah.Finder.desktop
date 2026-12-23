@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Finder
+GenericName=File Manager
+Exec=cheetah-finder %U
+Icon=cheetah-finder
+Terminal=false
+Categories=System;FileManager;Core;
+Keywords=files;folder;browse;
+StartupWMClass=org.cheetah.Finder
+StartupNotify=true
+MimeType=inode/directory;x-scheme-handler/trash;

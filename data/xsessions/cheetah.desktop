@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Cheetah
+Comment=A light desktop with the look and feel of Aqua
+Exec=/usr/bin/cheetah-session
+TryExec=/usr/bin/cheetah-session
+Icon=cheetah
+Type=Application
+DesktopNames=Cheetah

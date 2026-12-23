@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+GenericName=Clock
+Exec=cheetah-clock
+Icon=cheetah-clock
+Terminal=false
+Categories=Utility;Clock;
+Keywords=time;
+StartupWMClass=org.cheetah.Clock
+StartupNotify=true

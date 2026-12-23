@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Help Viewer
+GenericName=Help
+Exec=cheetah-help-viewer
+Icon=cheetah-help-viewer
+Terminal=false
+Categories=Utility;Documentation;
+Keywords=help;manual;guide;
+StartupWMClass=org.cheetah.HelpViewer
+StartupNotify=true
+NoDisplay=true

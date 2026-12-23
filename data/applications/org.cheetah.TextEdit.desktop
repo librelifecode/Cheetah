@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=TextEdit
+GenericName=Text Editor
+Exec=cheetah-textedit %F
+Icon=cheetah-textedit
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=write;note;edit;
+StartupWMClass=org.cheetah.TextEdit
+StartupNotify=true
+MimeType=text/plain;text/x-log;text/markdown;text/css;text/csv;text/x-python;text/x-csrc;text/x-chdr;text/x-c++src;text/x-shellscript;application/x-shellscript;application/json;application/xml;text/xml;application/javascript;text/x-makefile;text/x-readme;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=cheetah-textedit --new-window

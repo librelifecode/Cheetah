@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Stickies
+GenericName=Sticky Notes
+Exec=cheetah-stickies
+Icon=cheetah-stickies
+Terminal=false
+Categories=Utility;
+Keywords=note;reminder;
+StartupWMClass=org.cheetah.Stickies
+StartupNotify=true

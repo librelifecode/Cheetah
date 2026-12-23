@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=System Preferences
+GenericName=Settings
+Exec=cheetah-preferences
+Icon=cheetah-preferences
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=settings;control;configure;
+StartupWMClass=org.cheetah.Preferences
+StartupNotify=true

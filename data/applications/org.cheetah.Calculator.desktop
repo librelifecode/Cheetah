@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+GenericName=Calculator
+Exec=cheetah-calculator
+Icon=cheetah-calculator
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=math;sum;
+StartupWMClass=org.cheetah.Calculator
+StartupNotify=true

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Preview
+GenericName=Image and PDF Viewer
+Exec=cheetah-preview %F
+Icon=cheetah-preview
+Terminal=false
+Categories=Graphics;Viewer;
+Keywords=picture;photo;pdf;view;
+StartupWMClass=org.cheetah.Preview
+StartupNotify=true
+MimeType=image/png;image/jpeg;image/gif;image/bmp;image/tiff;image/webp;image/svg+xml;image/x-icon;image/x-portable-pixmap;image/x-xpixmap;application/pdf;

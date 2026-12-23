@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sherlock
+GenericName=Find Files
+Exec=cheetah-sherlock
+Icon=cheetah-sherlock
+Terminal=false
+Categories=Utility;
+Keywords=find;search;
+StartupWMClass=org.cheetah.Sherlock
+StartupNotify=true

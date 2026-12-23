@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs one of Cheetah's Python programs, installed or from the source tree.
+# The other commands in this directory are links to this file.
+self=$(readlink -f "$0")
+here=${self%/*}
+name=$(basename "$0")
+if [ -d "$here/../cheetah" ]; then lib=$here/..
+elif [ -d "$here/../lib/cheetah/cheetah" ]; then lib=$here/../lib/cheetah
+else lib=/usr/lib/cheetah; fi
+PYTHONPATH=$(readlink -f "$lib")${PYTHONPATH:+:$PYTHONPATH}
+export PYTHONPATH PYTHONDONTWRITEBYTECODE=${PYTHONDONTWRITEBYTECODE-}
+[ -n "$PYTHONDONTWRITEBYTECODE" ] || unset PYTHONDONTWRITEBYTECODE
+case $name in
+  cheetah-shell)          mod=cheetah.shell.main ;;
+  cheetah-session)        mod=cheetah.session ;;
+  cheetah-finder)         mod=cheetah.finder.main ;;
+  cheetah-preferences)    mod=cheetah.prefs.main ;;
+  cheetah-process-viewer) mod=cheetah.apps.processviewer ;;
+  cheetah-help-viewer)    mod=cheetah.apps.helpviewer ;;
+  cheetah-*)              mod=cheetah.apps.${name#cheetah-} ;;
+esac
+exec python3 -P -m "$mod" "$@"

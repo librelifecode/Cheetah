@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#193f71"/><stop offset="0.5" stop-color="#2f74cf"/><stop offset="1" stop-color="#8cb2e4"/></linearGradient><radialGradient id="g4" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#d5e3f5" stop-opacity="0.85"/><stop offset="1" stop-color="#97b9e7" stop-opacity="0"/></radialGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.92"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8f1fc"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ea4f0"/><stop offset="1" stop-color="#1f56a8"/></linearGradient><linearGradient id="g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<ellipse cx="64" cy="117" rx="42.32" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="118" rx="32.199999999999996" ry="3.3000000000000003" fill="url(#g2)"/>
+<ellipse cx="64" cy="62" rx="52" ry="52" fill="url(#g3)" stroke="#122e52" stroke-width="2.3636363636363638"/>
+<ellipse cx="64" cy="89.03999999999999" rx="37.44" ry="21.84" fill="url(#g4)"/>
+<ellipse cx="64" cy="37.04" rx="34.32" ry="20.8" fill="url(#g5)"/>
+<ellipse cx="64" cy="62" rx="36" ry="36" fill="url(#g6)" stroke="#1d4a8c" stroke-width="2"/>
+<path d="M53 42 L87 62 L53 82z" fill="url(#g7)" stroke="#15407f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<ellipse cx="64" cy="34" rx="34" ry="18" fill="url(#g8)"/>
+</svg>

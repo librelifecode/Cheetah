@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    update-alternatives --install /usr/bin/x-window-manager x-window-manager /usr/bin/cheetah-wm 40
+    update-alternatives --install /usr/bin/x-session-manager x-session-manager /usr/bin/cheetah-session 40
+    if command -v py3compile >/dev/null; then py3compile -p cheetah-desktop /usr/lib/cheetah || true; fi
+fi

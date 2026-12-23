@@ -1,0 +1,3 @@
+#!/bin/sh
+# Shows Launchpad, which lives in the running Cheetah shell.
+exec cheetah-ctl launchpad

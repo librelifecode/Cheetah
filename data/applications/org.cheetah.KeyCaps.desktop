@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Key Caps
+GenericName=Character Map
+Exec=cheetah-keycaps
+Icon=cheetah-keycaps
+Terminal=false
+Categories=Utility;
+Keywords=unicode;symbol;accent;character;
+StartupWMClass=org.cheetah.KeyCaps
+StartupNotify=true

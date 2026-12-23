@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=Grab
+GenericName=Screenshot
+Exec=cheetah-grab
+Icon=cheetah-grab
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;capture;screen;
+StartupWMClass=org.cheetah.Grab
+StartupNotify=true
+Actions=screen;window;selection;
+
+[Desktop Action screen]
+Name=Screen
+Exec=cheetah-grab --screen
+
+[Desktop Action window]
+Name=Window
+Exec=cheetah-grab --window
+
+[Desktop Action selection]
+Name=Selection
+Exec=cheetah-grab --selection

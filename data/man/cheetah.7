@@ -1,0 +1,69 @@
+.TH CHEETAH 7 "2026" "Cheetah 1.2.0" "Cheetah desktop"
+.SH NAME
+cheetah \- a light desktop for X11 with the look and feel of Aqua
+.SH DESCRIPTION
+Choose
+.B Cheetah
+on the login screen, or put
+.B exec cheetah\-session
+in ~/.xsession.
+.SH COMMANDS
+.TP
+.B cheetah\-session
+Starts the desktop and keeps its parts running, locks the screen when it is idle and ends the session.
+.TP
+.BR cheetah\-wm " [" \-\-replace "] [" \-\-no\-effects "] [" \-\-shortcuts "]"
+The window manager and compositor.
+.B \-\-shortcuts
+prints the default key combinations.
+.TP
+.B cheetah\-shell
+The menu bar, the Dock, notifications and dialogs.
+.TP
+.BR cheetah\-finder " [" \-\-desktop | \-\-reveal " FILE] [FOLDER...]"
+The file manager.
+.TP
+.BR cheetah\-preferences " [PANE]"
+System Preferences.
+.TP
+.B cheetah\-launchpad
+Opens Launchpad, or closes it if it is open.
+.TP
+.BR cheetah\-lock " [" \-\-saver " [" \-\-no\-lock "]] [" \-\-check "]"
+Locks the screen, or shows the screen saver. SIGUSR1 opens it again.
+.TP
+.BR cheetah\-ctl " COMMAND"
+Sends a command to the desktop, for scripts and other key daemons. Run it without a command for the list.
+.TP
+.BR cheetah\-grab " [" \-\-screen | \-\-window | \-\-selection "]"
+Takes a picture of the screen.
+.TP
+.BR cheetah\-expander " [" \-\-to " DIR | " \-\-show "] ARCHIVE..."
+Expands archives beside themselves or into DIR;
+.B \-\-show
+lists what is inside instead.
+.PP
+The applications are cheetah\-textedit, cheetah\-terminal, cheetah\-preview, cheetah\-player, cheetah\-sherlock, cheetah\-expander, cheetah\-process\-viewer, cheetah\-calculator, cheetah\-clock, cheetah\-stickies, cheetah\-keycaps, cheetah\-about and cheetah\-help\-viewer [TOPIC].
+.SH FILES
+.TP
+.I ~/.config/cheetah/cheetah.conf
+Your settings. Programs notice changes at once.
+.TP
+.I ~/.config/cheetah/launchpad.json
+The order of Launchpad's icons and its folders. Delete it to go back to the first arrangement.
+.TP
+.I $XDG_RUNTIME_DIR/cheetah\-names/
+Copies of some Debian programs' launchers under their Mac names, made at login for Cheetah sessions.
+.TP
+.I /etc/xdg/cheetah/cheetah.conf
+Settings for everyone, with every key and its default.
+.TP
+.I /etc/pam.d/cheetah\-lock
+How the lock screen checks passwords.
+.SH ENVIRONMENT
+.TP
+.B CHEETAH_CONFIG
+Another settings file to use.
+.TP
+.B CHEETAH_DRY_RUN
+If set, nothing is ever put to sleep, restarted or changed in the system. For testing.

@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Writes the commented system-wide settings file from the defaults in the code."""
+import os, subprocess, sys
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, root)
+from cheetah.config import DEFAULTS  # noqa: E402
+
+NOTE = {
+    "appearance": "accent: blue or graphite", "windows": "focus: click or sloppy; minimize_effect: genie, scale or none; double_click: minimize, zoom, shade or none",
+    "desktop": "mode: fill, fit, stretch, center, tile or span; wallpaper: empty for the one that goes with the accent", "dock": "items: .desktop names and folders, separated by ';'; position: bottom, left or right",
+    "keyboard": "layout: empty keeps the system's keyboard", "power": "minutes, 0 for never; lid: suspend, lock or nothing", "screensaver": "style: paws, stars, waves, clock or blank",
+    "notifications": "position: top-right, top-left, bottom-right or bottom-left; muted: program names separated by ';'",
+    "corners": "what a screen corner does: screensaver, nosaver, launchpad, desktop, lock, display-sleep, or empty",
+    "access": "delays in milliseconds; mouse_keys moves the pointer with the number pad",
+    "international": "locale names as 'locale -a' lists them, e.g. de_DE.UTF-8; empty keeps the system's",
+}
+print("# Settings for everyone on this computer. Each person's own choices, made in System\n# Preferences, are kept in ~/.config/cheetah/cheetah.conf and win over these.\n# Remove the '#' in front of a line to change it. Percentages, times and sizes are plain numbers.")
+for g, d in DEFAULTS.items():
+    print("\n[%s]" % g)
+    if g in NOTE: print("# " + NOTE[g])
+    for k, v in d.items(): print("#%s=%s" % (k, str(v).lower() if isinstance(v, bool) else v))
+print("\n# Key combinations, several separated by ';'. An empty value switches one off.\n[shortcuts]")
+out = subprocess.run([os.path.join(root, "build", "cheetah-wm"), "--shortcuts"], capture_output=True, text=True).stdout
+for l in out.splitlines(): print("#" + l)
+print("\n# Your own commands, for example\n# Super+b=firefox\n[commands]")

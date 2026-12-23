@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=About This Computer
+GenericName=System Information
+Exec=cheetah-about
+Icon=cheetah
+Terminal=false
+Categories=System;
+Keywords=hardware;version;
+StartupWMClass=org.cheetah.About
+StartupNotify=true
+NoDisplay=true

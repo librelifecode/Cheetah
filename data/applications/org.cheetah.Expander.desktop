@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Expander
+GenericName=Archive Utility
+Exec=cheetah-expander %F
+Icon=cheetah-expander
+Terminal=false
+Categories=Utility;Archiving;Compression;
+Keywords=zip;tar;extract;unpack;
+StartupWMClass=org.cheetah.Expander
+StartupNotify=true
+MimeType=application/zip;application/x-tar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/gzip;application/x-bzip;application/x-xz;application/x-7z-compressed;application/x-rar;application/vnd.rar;application/x-cpio;application/x-iso9660-image;

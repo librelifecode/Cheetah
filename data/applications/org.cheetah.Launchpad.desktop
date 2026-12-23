@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Launchpad
+GenericName=Application Launcher
+Exec=cheetah-launchpad
+Icon=cheetah-launchpad
+Terminal=false
+Categories=System;Core;
+Keywords=apps;programs;launcher;start;
+StartupWMClass=org.cheetah.Launchpad
+StartupNotify=false
+OnlyShowIn=Cheetah;
