@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Draws the Cheetah icon theme as SVG. All artwork is original.
+"""Draws the Cheetah icon theme as SVG. All artwork is original and, like the rest of
+Cheetah, under the MIT licence in LICENSE. Do not add icons from elsewhere to it.
 
 Everything is built from a handful of glossy primitives, so the set stays
 consistent: gel beads, a folder, a sheet of paper, a metal slab."""
-import math, os, sys
+import math, os, shutil, sys
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "data", "icons", "Cheetah")
 
@@ -385,7 +386,7 @@ def _():
     return i.path("M64 12 L118 60 q2 4-4 4 H14 q-6 0-4-4z", i.grad((0, "#f08a72"), (1, "#b53a2a")), "#6d1d12", 2).path("M64 18 L22 56", stroke="#fff", sw=2.5, op=.5)
 
 
-def _apps(i): i.path("M-16 18 L0 -20 L16 18 M-10 6 H10", stroke=EMB, sw=6)
+def _apps(i): [i.rect(x, y, 13, 13, 3, EMB) for x in (-16, 3) for y in (-16, 3)]
 def _docs(i): i.rect(-13, -18, 26, 34, 2, "#f4f8fd", EMB, 3); [i.rect(-7, -10 + k * 7, 14, 2.6, 1, EMB) for k in range(4)]
 def _down(i): i.path("M0 -18 V8 M-13 -3 L0 11 L13 -3 M-15 19 H15", stroke=EMB, sw=6)
 def _music(i): i.path("M-7 13 V-16 L14 -20 V8", stroke=EMB, sw=4.5); i.ellipse(-12, 14, 7, 5, EMB); i.ellipse(9, 9, 7, 5, EMB)
@@ -510,7 +511,7 @@ ICONS["mimetypes/text-x-generic-template"] = lambda: page(lambda i: lines(i, y=4
 def _():
     i = Icon().shadow(64, 116, 48, 6)
     i.path("M64 8 L116 60 L64 112 L12 60z", i.grad((0, "#ffffff"), (.5, "#cfe0f4"), (1, "#6fa3dd")), "#2f5f9f", 2.4)
-    return i.path("M44 82 L64 34 L84 82 M51 68 H77", stroke="#2f5f9f", sw=8).path("M64 14 L106 56 q-42-16-84 0z", "#fff", op=.55)
+    return i.path(gear(64, 60, 25, 8, 9), "#2f5f9f", extra='fill-rule="evenodd"').path("M64 14 L106 56 q-42-16-84 0z", "#fff", op=.55)
 
 
 # preference panes
@@ -931,6 +932,91 @@ ICONS["places/user-trash"] = ICONS["actions/edit-delete-aqua"] = lambda: mesh_tr
 ICONS["places/user-trash-full"] = lambda: mesh_trash(True)
 
 
+@icon("apps/cheetah-calendar", "apps/calendar", "apps/office-calendar", "apps/x-office-calendar", "apps/org.gnome.Calendar")
+def _():
+    i = Icon().shadow(64, 117, 48, 6)
+    i.rect(16, 18, 96, 94, 7, i.grad((0, "#ffffff"), (1, "#dfe5ee")), "#6b7482", 2)
+    i.path("M16 42 V25 q0-7 7-7 h82 q7 0 7 7 v17z", i.grad((0, "#8cc2f6"), (.5, "#3d8fe0"), (1, "#2a63b0")), "#1c447c", 2)
+    for x in (34, 54, 74, 94): i.rect(x - 3, 9, 6, 20, 3, i.grad((0, "#7f8896"), (.4, "#f5f7f9"), (1, "#6b7482"), x2=1, y2=0), "#4d5563", 1.2)
+    for r in range(4):
+        for c in range(6):
+            if 1 <= r * 6 + c < 22: i.rect(25 + c * 13.4, 51 + r * 14, 10.6, 10, 2, "#c9d3e0")
+    return i.gel(48, 75, 19, 17, 5, "#f08a3c")
+
+
+@icon("apps/cheetah-dictionary", "apps/accessories-dictionary", "apps/org.xfce.Dictionary")
+def _():
+    i = Icon().shadow(64, 118, 48, 6)
+    i.path("M28 100 q0-10 10-10 H106 v22 H38 q-10 0-10-12z", i.grad((0, "#d9cfb8"), (1, "#fbf6ea")), "#5a4a2a", 1.6)
+    for y in (97, 101.5, 106): i.path("M36 %s H105" % y, stroke="#b3a585", sw=1)
+    i.path("M22 100 V22 q0-12 12-12 H106 V90 H38 q-10 0-10 11 q0 11 10 11 H106 v4 H36 q-14 0-14-16z", i.grad((0, "#4d94e6"), (.5, "#2a63b0"), (1, "#1c447c")), "#10325f", 2)
+    i.rect(44, 26, 50, 44, 4, i.grad((0, "#ffffff"), (1, "#e4eaf2")), "#10325f", 1.6)
+    i.text(69, 57, "Aa", 26, "#2b3340", weight="normal", family="DejaVu Serif, serif")
+    return i.path("M31 86 V24 q0-6 6-6", stroke="#fff", sw=2.5, op=.55)
+
+
+def _pen(i): i.group("rotate(40)", lambda i: (i.rect(-4, -20, 8, 28, 1.5, EMB), i.path("M-4 10 H4 L0 20z", EMB)))
+def _code(i): i.path("M-10 -11 L-21 0 L-10 11 M10 -11 L21 0 L10 11 M4 -15 L-4 15", stroke=EMB, sw=5)
+def _dice(i): i.rect(-17, -17, 34, 34, 6, EMB); [i.circle(x, y, 3.4, "#f4f8fd") for x, y in ((-8, -8), (8, -8), (0, 0), (-8, 8), (8, 8))]
+def _flask(i): i.path("M-6 -19 H6 M-4 -17 V-5 L-16 15 q-1 3 3 3 H13 q4 0 3-3 L4 -5 V-17", EMB, EMB, 4)
+def _play(i): i.path("M-12 -18 L18 0 L-12 18z", EMB)
+
+
+for _n, _e in (("accessories", _pen), ("development", _code), ("games", _dice), ("graphics", _pics), ("multimedia", _play), ("office", _docs), ("science", _flask), ("system", _tools)):
+    ICONS["categories/applications-" + _n] = (lambda e: lambda: folder(e))(_e)
+
+
+# the menu bar's status icons are flat shapes, painted in the colour of its text
+class Panel(Icon):
+    def svg(self): return '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">\n%s\n</svg>\n' % "\n".join(self.body)
+
+
+def volume(waves):
+    i = Panel().path("M2 8.5 H5 L9.5 4.5 V17.5 L5 13.5 H2z", "#000")
+    if not waves: return i.path("M12.5 8 l6 6 M18.5 8 l-6 6", stroke="#000", sw=1.4)
+    for k in range(waves):
+        r = 4 + k * 3
+        i.path("M%.2f %.2f A%d %d 0 0 1 %.2f %.2f" % (9 + r * .73, 11 - r * .68, r, r, 9 + r * .73, 11 + r * .68), stroke="#000", sw=1.4)
+    return i
+
+
+def wired(on):
+    i = Panel().path("M6.5 7 l-4 4 4 4 M15.5 7 l4 4 -4 4", stroke="#000", sw=1.6)
+    if on: [i.circle(11 + k * 3, 11, 1, "#000") for k in (-1, 0, 1)]
+    return i
+
+
+def signal(level):
+    i = Panel().circle(11, 16.5, 1.6, "#000", op=None if level else .3)
+    for k in range(1, 4):
+        r = 1.5 + k * 3.4
+        i.path("M%.2f %.2f A%.1f %.1f 0 0 1 %.2f %.2f" % (11 - r * .707, 16.5 - r * .707, r, r, 11 + r * .707, 16.5 - r * .707), stroke="#000", sw=1.8, op=None if level > k else .25)
+    return i
+
+
+def battery(level, charging):
+    i = Panel().rect(1.5, 6.5, 17, 9, 1, "none", "#000").rect(19, 9, 2, 4, 0, "#000")
+    if not charging: return i.rect(3, 8, 14 * level / 100, 6, 0, "#000") if level else i
+    # the bolt stands clear of the charge
+    i.rect(3, 8, 14 * level / 100, 6, 0, "#000", op=.35)
+    return i.path("M12 5 L7 11.6 H10 L8.5 17 L13.5 10 H10.4z", "#000")
+
+
+for _k, _n in enumerate(("muted", "low", "medium", "high")): ICONS["status/audio-volume-%s-panel" % _n] = (lambda k: lambda: volume(k))(_k)
+ICONS["status/nm-device-wired"] = lambda: wired(True)
+ICONS["status/nm-no-connection"] = lambda: wired(False)
+for _k, _n in enumerate(("00", "25", "50", "75", "100")): ICONS["status/nm-signal-" + _n] = (lambda k: lambda: signal(k))(_k)
+for _k in range(0, 101, 20):
+    for _c in (False, True): ICONS["status/battery-%03d%s" % (_k, "-charging" if _c else "")] = (lambda k, c: lambda: battery(k, c))(_k, _c)
+
+
+@icon("apps/cheetah-logo")
+def _():
+    """The menu bar's mark. Only the paw, so that its outline can be painted in one colour."""
+    i = Icon()
+    return paw(i, 64, 66, 72, i.add('<defs><linearGradient id="p" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="120"><stop offset="0" stop-color="#1a55b8"/><stop offset=".55" stop-color="#3a88eb"/><stop offset="1" stop-color="#8cd8ff"/></linearGradient></defs>') and "url(#p)")
+
+
 ALIAS = {
     "mimetypes": {"text-x-generic": ["text-css", "text-markdown", "text-csv", "text-x-log", "application-json", "application-xml", "text-xml", "text-x-readme"],
                   "x-office-document": ["application-msword", "application-vnd.oasis.opendocument.text", "application-rtf", "text-rtf"],
@@ -949,6 +1035,7 @@ Directories=%s
 
 
 def main():
+    shutil.rmtree(OUT, ignore_errors=True)
     dirs = {}
     for name, fn in ICONS.items():
         d, n = name.split("/")

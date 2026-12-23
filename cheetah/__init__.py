@@ -3,7 +3,7 @@ import os
 
 import gi
 
-for _n, _v in (("Gtk", "3.0"), ("Gdk", "3.0"), ("GdkX11", "3.0"), ("PangoCairo", "1.0")):
+for _n, _v in (("Gtk", "3.0"), ("Gdk", "3.0"), ("GdkX11", "3.0"), ("GdkPixbuf", "2.0"), ("PangoCairo", "1.0")):
     try: gi.require_version(_n, _v)
     except ValueError: pass                                         # not needed by every program
 

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9cfb8"/><stop offset="1" stop-color="#fbf6ea"/></linearGradient><linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d94e6"/><stop offset="0.5" stop-color="#2a63b0"/><stop offset="1" stop-color="#1c447c"/></linearGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4eaf2"/></linearGradient></defs>
+<ellipse cx="64" cy="117" rx="44.160000000000004" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="118" rx="33.599999999999994" ry="3.3000000000000003" fill="url(#g2)"/>
+<path d="M28 100 q0-10 10-10 H106 v22 H38 q-10 0-10-12z" fill="url(#g3)" stroke="#5a4a2a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M36 97 H105" fill="none" stroke="#b3a585" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M36 101.5 H105" fill="none" stroke="#b3a585" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M36 106 H105" fill="none" stroke="#b3a585" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M22 100 V22 q0-12 12-12 H106 V90 H38 q-10 0-10 11 q0 11 10 11 H106 v4 H36 q-14 0-14-16z" fill="url(#g4)" stroke="#10325f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="44" y="26" width="50" height="44" rx="4" fill="url(#g5)" stroke="#10325f" stroke-width="1.6" />
+<text x="69" y="57" font-size="26" font-weight="normal" font-family="DejaVu Serif, serif" text-anchor="middle" fill="#2b3340">Aa</text>
+<path d="M31 86 V24 q0-6 6-6" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" />
+</svg>

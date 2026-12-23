@@ -15,10 +15,8 @@ And in dark mode:
 
 ![The same desktop in dark mode](docs/screenshot-dark.png)
 
-The icons are from [Mac-OS-X-Cheetah](https://github.com/B00merang-Artwork/Mac-OS-X-Cheetah)
-by B00merang Artwork (Elbullazul). That set includes Apple's logo and artwork, states no licence
-of its own, and is not covered by this project's licence. The rest of the artwork is original and
-drawn by the scripts in `tools/`. This project has nothing to do with Apple.
+All artwork, the icons included, is original, drawn by the scripts in `tools/` and under this
+project's licence. This project has nothing to do with Apple.
 
 ## Highlights
 
@@ -136,6 +134,15 @@ System Preferences writes `~/.config/cheetah/cheetah.conf`. It is a plain text f
 work at once. [`data/etc/cheetah.conf`](data/etc/cheetah.conf) lists every key with its default, and a
 copy in `/etc/xdg/cheetah/` sets them for everyone. `man cheetah` describes the commands.
 
+### Icon themes
+
+Any icon theme on GitHub can take the place of Cheetah's icons: in System Preferences, under General,
+click Add… beside Icons and enter the address of its page. For a theme kept in a folder of a larger
+project, enter the address of that folder. Cheetah downloads it into `~/.local/share`, keeps only its
+PNG and SVG pictures, and uses its own icons for whatever the theme lacks. Add it again to update it.
+
+These themes are not part of Cheetah and have licences of their own. Check that you may use the one you add.
+
 ## Good to know
 
 - It is an **X11** desktop. It does not run on Wayland.
@@ -170,8 +177,8 @@ When reporting a problem, say which Debian version you use and include what thos
     tests/           make check
 
 `make` builds, `make check` checks the sources and runs the tests (it needs a display),
-`make assets` draws the artwork again; `tools/import_icons.py` rebuilds the icons from a copy of
-the icon set.
+`make assets` draws the artwork again. Icons are drawn in `tools/gen_icons.py`; please don't add any
+from elsewhere.
 
 GitHub builds the package on every push to `main` and publishes it to the Debian repository; pushing an
 annotated `v*` tag also makes a release, with the tag's message as its notes.

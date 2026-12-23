@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20497b"/><stop offset="0.5" stop-color="#3b86e0"/><stop offset="1" stop-color="#93bced"/></linearGradient><radialGradient id="g4" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#d7e6f8" stop-opacity="0.85"/><stop offset="1" stop-color="#9dc2ef" stop-opacity="0"/></radialGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.92"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<ellipse cx="64" cy="118" rx="42.32" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="119" rx="32.199999999999996" ry="3.3000000000000003" fill="url(#g2)"/>
+<ellipse cx="64" cy="62" rx="54" ry="54" fill="url(#g3)" stroke="#173559" stroke-width="2.4545454545454546"/>
+<ellipse cx="64" cy="90.08" rx="38.879999999999995" ry="22.68" fill="url(#g4)"/>
+<ellipse cx="64" cy="36.08" rx="35.64" ry="21.6" fill="url(#g5)"/>
+<ellipse cx="0" cy="0" rx="8.40" ry="12.18" transform="translate(37.96 64.44) rotate(-28)" fill="#ffffff"/>
+<ellipse cx="0" cy="0" rx="8.82" ry="13.02" transform="translate(54.34 46.80) rotate(-9)" fill="#ffffff"/>
+<ellipse cx="0" cy="0" rx="8.82" ry="13.02" transform="translate(73.66 46.80) rotate(9)" fill="#ffffff"/>
+<ellipse cx="0" cy="0" rx="8.40" ry="12.18" transform="translate(90.04 64.44) rotate(28)" fill="#ffffff"/>
+<path d="M64.00 68.64 c12.60 0 23.52 14.28 23.52 23.52 c0.00 10.08 -10.08 13.44 -16.80 8.40 c-3.36 -1.68 -10.08 -1.68 -13.44 0 c-6.72 5.04 -16.80 -1.68 -16.80 -8.40 c0 -9.24 10.92 -23.52 23.52 -23.52z" fill="#ffffff" />
+<ellipse cx="64" cy="32" rx="36" ry="20" fill="url(#g6)"/>
+</svg>
