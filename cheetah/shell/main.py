@@ -94,7 +94,7 @@ class Shell:
         t = Gtk.get_current_event_time
         act = lambda fn: (lambda: fn(self.screen.get_active_window()) if self.screen.get_active_window() else None)
         return {
-            "about": lambda: spawn("cheetah-about"), "preferences": lambda: self.preferences(), "setting": self.preferences,
+            "about": lambda: spawn("cheetah-about"), "welcome": lambda: spawn("cheetah-welcome"), "preferences": lambda: self.preferences(), "setting": self.preferences,
             "launch": self.launch, "open": self.open_uri, "clear-recent": self.clear_recent,
             "dock-position": lambda p: conf.set("dock", "position", p), "force-quit": self.force_quit,
             "sleep": lambda: self.dialogs.power(self, "sleep"), "restart": lambda: self.dialogs.power(self, "restart"),
@@ -121,7 +121,7 @@ class Shell:
         elif name in ("expose", "expose-app"): x11.message(x11.root, "_CHEETAH_EXPOSE", name == "expose-app")
         elif name == "terminal": self.launch("org.cheetah.Terminal.desktop")
         elif name == "finder": self.open_folder(os.path.expanduser("~"))
-        elif name in ("force-quit", "logout", "shutdown", "restart", "sleep", "lock", "quit", "about"): self.menu_actions()[name]()
+        elif name in ("force-quit", "logout", "shutdown", "restart", "sleep", "lock", "quit", "about", "welcome"): self.menu_actions()[name]()
         elif name == "preferences": self.preferences(arg or None)
         elif name == "displays-changed": self.displays_changed()
         elif name == "window-menu": self.window_menu(int(arg))

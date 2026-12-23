@@ -44,6 +44,7 @@ install: all
 	cp -P --preserve=mode,links bin/* $(BIN)
 	rm -rf $(LIB)/cheetah && cp -r cheetah $(LIB)/ && find $(LIB) -name __pycache__ -type d -prune -exec rm -rf {} +
 	cp -r data/wallpapers data/help $(DATA)/cheetah/
+	install -m644 data/updates.md $(DATA)/cheetah/
 	cp -r data/icons/Cheetah $(DATA)/icons/
 	cp -r data/themes/Cheetah data/themes/Cheetah-Graphite data/themes/Cheetah-Dark data/themes/Cheetah-Graphite-Dark $(DATA)/themes/
 	install -m644 data/applications/* $(DATA)/applications/
