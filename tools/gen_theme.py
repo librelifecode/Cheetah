@@ -72,20 +72,14 @@ button:disabled { color: #a0a0a0; border-color: #c4c4c4; background-image: linea
 button:checked:disabled { background-image: linear-gradient(to bottom, %(hi)s, %(light)s); }
 button:focus:not(:active) { box-shadow: 0 0 0 2px %(ring)s, inset 0 1px 1px #fff; }
 
-/* the default button breathes */
-@keyframes pulse {
-  from { background-image: linear-gradient(to bottom, #eef7ff 0%%, %(light)s 44%%, %(mid)s 50%%, %(light)s 76%%, #e2f6ff 100%%); }
-  to   { background-image: linear-gradient(to bottom, %(hi)s 0%%, %(mid)s 44%%, %(deep)s 50%%, %(mid)s 74%%, %(glow)s 100%%); }
-}
+/* the default button: blue, and still */
 button.default, button.suggested-action {
   color: #000; border-color: %(edge)s;
   background-image: linear-gradient(to bottom, %(hi)s 0%%, %(mid)s 44%%, %(deep)s 50%%, %(mid)s 74%%, %(glow)s 100%%);
-  animation: pulse .85s ease-in-out infinite alternate;
 }
-button.default:backdrop, button.suggested-action:backdrop, button.default:disabled, button.suggested-action:disabled { animation: none; }
 button.default:backdrop { border-color: #8b8b8b; background-image: linear-gradient(to bottom, #ffffff 0%%, #f4f4f4 42%%, #e0e0e0 50%%, #eeeeee 78%%, #ffffff 100%%); }
 button.default:disabled, button.suggested-action:disabled { color: #a0a0a0; border-color: #c4c4c4; background-image: linear-gradient(to bottom, #fafafa, #f0f0f0 50%%, #fafafa); }
-button.default:active, button.suggested-action:active { animation: none; background-image: linear-gradient(to bottom, %(mid)s 0%%, %(deep)s 50%%, %(mid)s 100%%); }
+button.default:active, button.suggested-action:active { background-image: linear-gradient(to bottom, %(mid)s 0%%, %(deep)s 50%%, %(mid)s 100%%); }
 button.destructive-action label { color: #a01a10; }
 
 /* flat, toolbar and grouped buttons */
@@ -136,22 +130,23 @@ switch slider { min-width: 22px; min-height: 16px; border-radius: 9px; border: 1
 
 /* ---- pop-up menus (combo boxes): the blue cap with arrows ----
    The cap fills the button's rounded right end: its margins reach out over the
-   button's padding and border, so it is exactly as tall as the button. */
+   button's padding and border, so it is exactly as tall as the button.
+   The arrows are a background, which keeps its own size; an icon would be stretched to fill the cap. */
 combobox button.combo, dropdown > button { min-height: 18px; padding: 2px 0 0 10px; }
 combobox arrow, dropdown arrow {
-  -gtk-icon-source: url("assets/popup-arrows.png"); min-width: 18px; min-height: 13px; margin: -3px -1px -1px 8px; padding: 0 1px; color: #000;
+  -gtk-icon-source: none; min-width: 18px; min-height: 13px; margin: -3px -1px -1px 8px; padding: 0 1px; color: #000;
   border: 1px solid %(edge)s; border-radius: 0 11px 11px 0;
-  background-image: linear-gradient(to bottom, %(hi)s 0%%, %(mid)s 44%%, %(deep)s 50%%, %(mid)s 74%%, %(glow)s 100%%);
+  background: -gtk-scaled(url("assets/popup-arrows.png"), url("assets/popup-arrows@2.png")) center no-repeat, linear-gradient(to bottom, %(hi)s 0%%, %(mid)s 44%%, %(deep)s 50%%, %(mid)s 74%%, %(glow)s 100%%);
 }
 combobox button.combo:active arrow, combobox button.combo:checked arrow, dropdown > button:active arrow, dropdown > button:checked arrow {
-  background-image: linear-gradient(to bottom, %(mid)s 0%%, %(deep)s 50%%, %(mid)s 100%%); }
-combobox:disabled arrow, dropdown:disabled arrow { background-image: none; border-color: #c4c4c4; opacity: .4; }
+  background-image: -gtk-scaled(url("assets/popup-arrows.png"), url("assets/popup-arrows@2.png")), linear-gradient(to bottom, %(mid)s 0%%, %(deep)s 50%%, %(mid)s 100%%); }
+combobox:disabled arrow, dropdown:disabled arrow { background-image: -gtk-scaled(url("assets/popup-arrows.png"), url("assets/popup-arrows@2.png")), none; border-color: #c4c4c4; opacity: .4; }
 /* beside a text field: a blue button of the field's height, joined to it */
 combobox entry + button.combo { min-height: 0; padding: 0; border: 1px solid %(edge)s; border-left-width: 0; border-radius: 0 11px 11px 0; box-shadow: none;
   background-image: linear-gradient(to bottom, %(hi)s 0%%, %(mid)s 44%%, %(deep)s 50%%, %(mid)s 74%%, %(glow)s 100%%); }
 combobox entry + button.combo:active, combobox entry + button.combo:checked { background-image: linear-gradient(to bottom, %(mid)s 0%%, %(deep)s 50%%, %(mid)s 100%%); }
 combobox entry + button.combo arrow, combobox entry + button.combo:active arrow, combobox entry + button.combo:checked arrow {
-  margin: 0; padding: 0 2px 0 1px; border: none; border-radius: 0; background: none; }
+  margin: 0; padding: 0 1px 1px; border: none; border-radius: 0; background: -gtk-scaled(url("assets/popup-arrows.png"), url("assets/popup-arrows@2.png")) center no-repeat; background-origin: content-box; }
 combobox:disabled entry + button.combo { border-color: #c4c4c4; background-image: none; }
 
 /* ---- scroll bars ---- */
@@ -207,9 +202,10 @@ menubar, .menubar { padding: 0; color: #000; background-color: #f4f4f4;
 menubar > menuitem { min-height: 20px; padding: 1px 9px; }
 menubar > menuitem:hover, menubar > menuitem:selected, menubar > item:selected { color: #fff; background-color: %(select)s;
   background-image: repeating-linear-gradient(to bottom, rgba(255,255,255,.16) 0px, rgba(255,255,255,.16) 2px, rgba(255,255,255,0) 2px, rgba(255,255,255,0) 4px); }
-menu, .menu, .context-menu, popover.menu > contents { padding: 4px 0; color: #000; border: none; border-radius: 0 0 5px 5px; background-color: rgba(250,250,250,.93);
+menu, .menu, .context-menu, popover.menu > contents { padding: 4px 0; color: #000; border: none; border-radius: 5px; background-color: rgba(250,250,250,.93);
   background-image: repeating-linear-gradient(to bottom, rgba(255,255,255,.9) 0px, rgba(255,255,255,.9) 2px, rgba(238,238,238,.55) 2px, rgba(238,238,238,.55) 4px); }
-.csd.popup, window.popup, window.popup.background { background: none; background-color: transparent; border-radius: 0 0 5px 5px; }
+.csd.popup, window.popup, window.popup.background { background: none; background-color: transparent; border-radius: 5px; }
+menu.from-bar { border-radius: 0 0 5px 5px; }  /* hangs from the menu bar */
 menu menuitem, .menu menuitem, .context-menu menuitem, modelbutton { min-height: 17px; min-width: 40px; padding: 1px 16px 1px 12px; color: #000; border: none; }
 menu menuitem:hover, menu menuitem:selected, .context-menu menuitem:hover, modelbutton:hover, modelbutton:selected { color: #fff; background-color: %(select)s;
   background-image: repeating-linear-gradient(to bottom, rgba(255,255,255,.16) 0px, rgba(255,255,255,.16) 2px, rgba(255,255,255,0) 2px, rgba(255,255,255,0) 4px); }
@@ -279,7 +275,7 @@ headerbar .title { font-weight: normal; padding: 0 8px; } headerbar .subtitle { 
 decoration { border-radius: 6px 6px 0 0; margin: 12px; box-shadow: 0 9px 22px 2px rgba(0,0,0,.42), 0 0 0 1px rgba(0,0,0,.28); }
 decoration:backdrop { box-shadow: 0 5px 13px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.2); }
 .maximized decoration, .fullscreen decoration, .tiled decoration { border-radius: 0; box-shadow: none; margin: 0; }
-.popup decoration, .solid-csd decoration { margin: 0; border-radius: 0 0 5px 5px; box-shadow: none; }
+.popup decoration, .solid-csd decoration { margin: 0; border-radius: 5px; box-shadow: none; }
 button.titlebutton, windowcontrols > button { min-width: 15px; min-height: 16px; margin: 0 3px; padding: 0; color: transparent; border: none; border-radius: 9px; background: transparent center no-repeat; box-shadow: none; -gtk-icon-source: none; -gtk-icon-shadow: none; }
 button.titlebutton.close, windowcontrols > button.close { background-image: url("assets/win-close.png"); }
 button.titlebutton.minimize, windowcontrols > button.minimize { background-image: url("assets/win-min.png"); }
@@ -550,8 +546,8 @@ def assets(d, pal, dark=False):
     parts["arrow-right"] = lambda sc: triangle(9, 9, ((8, 4.5), (1.5, .5), (1.5, 8.5)), ar, sc)
 
     def popup(sc):
-        s, c = canvas(9, 13, sc); c.set_source_rgba(.03, .06, .14, 1)
-        for p in (((4.5, 1), (8, 5.4), (1, 5.4)), ((4.5, 12), (8, 7.6), (1, 7.6))):
+        s, c = canvas(8, 13, sc); c.set_source_rgba(.03, .06, .14, 1)      # flat sides on whole pixels, so they stay crisp
+        for p in (((4, 1), (8, 5), (0, 5)), ((4, 12), (8, 8), (0, 8))):
             c.move_to(*p[0]); c.line_to(*p[1]); c.line_to(*p[2]); c.close_path(); c.fill()
         return s
     parts["popup-arrows"] = popup
@@ -560,6 +556,7 @@ def assets(d, pal, dark=False):
         parts["win-" + n] = lambda sc, cc=cc: bead(g if gr else cc, sc)
     parts["win-off"] = lambda sc: bead((.42, .43, .46) if dark else (.84, .85, .87), sc)
     for n, fn in parts.items(): fn(1).write_to_png(os.path.join(d, n + ".png"))
+    popup(2).write_to_png(os.path.join(d, "popup-arrows@2.png"))    # for sharp screens
 
 
 GTK2 = """# GTK 2 fallback colours
