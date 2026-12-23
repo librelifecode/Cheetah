@@ -119,15 +119,25 @@ switch { min-height: 18px; border-radius: 10px; border: 1px solid #8b8b8b; backg
 switch:checked { border-color: #475263; background-image: linear-gradient(to bottom, #7a8798, #c3cbd6); }
 switch slider { min-width: 22px; min-height: 16px; border-radius: 9px; border: 1px solid #808080; background-image: linear-gradient(to bottom, #fff, #e4e4e4 50%, #fff); }
 
-/* ---- pop-up menus (combo boxes): the blue cap with arrows ---- */
-combobox button.combo { padding: 3px 0 0 10px; }
+/* ---- pop-up menus (combo boxes): the blue cap with arrows ----
+   The cap fills the button's rounded right end: its margins reach out over the
+   button's padding and border, so it is exactly as tall as the button. */
+combobox button.combo, dropdown > button { min-height: 18px; padding: 2px 0 0 10px; }
 combobox arrow, dropdown arrow {
-  -gtk-icon-source: url("assets/popup-arrows.png"); min-width: 18px; min-height: 17px; margin: -1px 0 -2px 8px; padding: 1px 1px 2px; color: #000;
-  border-radius: 0 10px 10px 0; border-left: 1px solid #475263;
+  -gtk-icon-source: url("assets/popup-arrows.png"); min-width: 18px; min-height: 13px; margin: -3px -1px -1px 8px; padding: 0 1px; color: #000;
+  border: 1px solid #475263; border-radius: 0 11px 11px 0;
   background-image: linear-gradient(to bottom, #e6eaef 0%, #9aa6b6 44%, #7a8798 50%, #9aa6b6 74%, #d3dbe5 100%);
 }
-combobox:disabled arrow { background-image: none; border-left-color: #c4c4c4; opacity: .4; }
-combobox entry + button.combo { padding: 0; border-radius: 0 11px 11px 0; } combobox entry + button.combo arrow { margin-left: 0; border-left: none; }
+combobox button.combo:active arrow, combobox button.combo:checked arrow, dropdown > button:active arrow, dropdown > button:checked arrow {
+  background-image: linear-gradient(to bottom, #9aa6b6 0%, #7a8798 50%, #9aa6b6 100%); }
+combobox:disabled arrow, dropdown:disabled arrow { background-image: none; border-color: #c4c4c4; opacity: .4; }
+/* beside a text field: a blue button of the field's height, joined to it */
+combobox entry + button.combo { min-height: 0; padding: 0; border: 1px solid #475263; border-left-width: 0; border-radius: 0 11px 11px 0; box-shadow: none;
+  background-image: linear-gradient(to bottom, #e6eaef 0%, #9aa6b6 44%, #7a8798 50%, #9aa6b6 74%, #d3dbe5 100%); }
+combobox entry + button.combo:active, combobox entry + button.combo:checked { background-image: linear-gradient(to bottom, #9aa6b6 0%, #7a8798 50%, #9aa6b6 100%); }
+combobox entry + button.combo arrow, combobox entry + button.combo:active arrow, combobox entry + button.combo:checked arrow {
+  margin: 0; padding: 0 2px 0 1px; border: none; border-radius: 0; background: none; }
+combobox:disabled entry + button.combo { border-color: #c4c4c4; background-image: none; }
 
 /* ---- scroll bars ---- */
 scrollbar { background-color: #e4e4e4;    }
