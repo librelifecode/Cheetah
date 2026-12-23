@@ -9,7 +9,7 @@ gi.require_version("Wnck", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import PangoCairo, Wnck
 
-from ..ui import Gdk, Gio, GLib, Gtk, Pango, dark, see_through, spawn, x11
+from ..ui import Gdk, Gio, GLib, Gtk, Pango, dark, pinstripes, see_through, spawn, x11
 from .. import appdb
 from ..config import conf
 
@@ -176,7 +176,7 @@ class Dock(Gtk.Window):
     # --- settings and geometry
     def conf_changed(self):
         g = lambda k: conf.get("dock", k)
-        seen = (g("position"), g("size"), g("magnify"), g("magnified"), g("autohide"), g("items"), conf.get("appearance", "accent"), g("minimize_into_app"), g("indicators"), dark())
+        seen = (g("position"), g("size"), g("magnify"), g("magnified"), g("autohide"), g("items"), conf.get("appearance", "accent"), g("minimize_into_app"), g("indicators"), pinstripes(), dark())
         if seen == self.conf_seen: return
         self.conf_seen = seen
         self.pos = seen[0] if seen[0] in ("left", "right") else "bottom"
@@ -457,12 +457,12 @@ class Dock(Gtk.Window):
         a0, a1 = self.span
         x0, y0 = self.xy(a0, self.thick()); x1, y1 = self.xy(a1, -2)
         x, y, W, H = min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)
-        night = self.conf_seen[-1] if self.conf_seen else dark()
+        stripes, night = self.conf_seen[-2:] if self.conf_seen else (pinstripes(), dark())
         cr.rectangle(x, y, W, H); cr.set_source_rgba(*((.12, .125, .14, .72) if night else (.96, .97, .99, .52))); cr.fill()
         cr.save(); cr.rectangle(x, y, W, H); cr.clip()                    # pinstripes
         cr.set_source_rgba(1, 1, 1, .045 if night else .30)
         k = math.floor(y)
-        while k < y + H: cr.rectangle(x, k, W, 2); k += 4
+        while stripes and k < y + H: cr.rectangle(x, k, W, 2); k += 4
         cr.fill(); cr.restore()
         cr.set_line_width(1); cr.set_source_rgba(1, 1, 1, .16 if night else .75); cr.rectangle(x + .5, y + .5, W - 1, H + 2 if self.pos == "bottom" else H - 1); cr.stroke()
         cr.set_source_rgba(0, 0, 0, .6 if night else .22); cr.rectangle(x - .5, y - .5, W + 1, H + 4 if self.pos == "bottom" else H + 1); cr.stroke()

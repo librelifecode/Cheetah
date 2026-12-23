@@ -15,7 +15,7 @@ from gi.repository import PangoCairo
 from .. import appdb, config
 from ..appdb import UTILITIES, category
 from ..config import conf
-from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, rounded
+from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, pinstripes, rounded
 from .dock import paint_icon
 
 ME = "org.cheetah.Launchpad.desktop"
@@ -351,7 +351,7 @@ class Launchpad(Gtk.Window):
         g = cairo.LinearGradient(0, y, 0, y + h)
         g.add_color_stop_rgba(0, .93, .94, .96, .97 * a); g.add_color_stop_rgba(1, .84, .86, .90, .97 * a)
         cr.set_source(g); cr.fill_preserve(); cr.clip()
-        for yy in range(int(y), int(y + h), 4): cr.set_source_rgba(1, 1, 1, .35 * a); cr.rectangle(x, yy, w, 2); cr.fill()      # pinstripes
+        for yy in range(int(y), int(y + h), 4) if pinstripes() else (): cr.set_source_rgba(1, 1, 1, .35 * a); cr.rectangle(x, yy, w, 2); cr.fill()      # pinstripes
         cr.reset_clip(); rounded(cr, x + .5, y + .5, w - 1, h - 1, 12); cr.set_source_rgba(0, 0, 0, .35 * a); cr.set_line_width(1); cr.stroke()
         title = self.editing if self.editing is not None else self.open_folder["folder"]
         tw = self.text(cr, title + ("|" if self.editing is not None and int(time.monotonic() * 2) % 2 == 0 else ""), x + w / 2, y + 12, 15, (.12, .14, .18, a), bold=True)

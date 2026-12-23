@@ -137,19 +137,22 @@ class XTray(Gtk.Box):
 
     def start(self):
         if self.proc: return
-        from ..ui import dark
-        self.dark = dark()
-        try: self.proc = Gio.Subprocess.new(["cheetah-tray"] + (["--dark"] if self.dark else []), Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE)
+        self.look = self.wanted()
+        try: self.proc = Gio.Subprocess.new(["cheetah-tray"] + [o for o, on in zip(("--dark", "--plain"), self.look) if on], Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE)
         except GLib.Error: return
         s = Gio.DataInputStream.new(self.proc.get_stdout_pipe())
         s.read_line_async(0, None, self.line)
 
+    @staticmethod
+    def wanted():
+        from ..ui import dark, pinstripes
+        return dark(), not pinstripes()
+
     def follow(self):
         """Tell the helper which pinstripes to paint."""
-        from ..ui import dark
-        if not self.proc or dark() == self.dark: return
-        self.dark = dark()
-        try: self.proc.get_stdin_pipe().write_all(b"dark\n" if self.dark else b"light\n", None)
+        if not self.proc or self.wanted() == self.look: return
+        self.look = night, plain = self.wanted()
+        try: self.proc.get_stdin_pipe().write_all((b"dark" if night else b"light") + (b" plain" if plain else b"") + b"\n", None)
         except GLib.Error: pass
 
     def line(self, st, res):

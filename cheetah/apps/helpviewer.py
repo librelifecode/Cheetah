@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 
 from .. import data_path
 from ..config import conf
-from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, dark, run, scrolled, spawn
+from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, dark, pinstripes, run, scrolled, spawn
 
 try:
     import gi
@@ -28,6 +28,7 @@ a { color: #8fbfff !important; }
 kbd { color: #e6e6e8; background: linear-gradient(#55565a, #3e3f42) !important; border-color: #18181a !important; }
 code { color: #f0f0f2; }
 """
+PLAIN = "@media screen { body { background: %s !important; } }"          # without the pinstripes
 
 
 def page(topic=""):
@@ -56,8 +57,9 @@ class WebPage:
 
     def look(self):
         self.content.remove_all_style_sheets()
-        if dark():
-            self.content.add_style_sheet(WebKit2.UserStyleSheet(NIGHT, WebKit2.UserContentInjectedFrames.ALL_FRAMES, WebKit2.UserStyleLevel.USER, None, None))
+        style = (NIGHT if dark() else "") + ("" if pinstripes() else PLAIN % ("#2d2e31" if dark() else "#f0f0f1"))
+        if style:
+            self.content.add_style_sheet(WebKit2.UserStyleSheet(style, WebKit2.UserContentInjectedFrames.ALL_FRAMES, WebKit2.UserStyleLevel.USER, None, None))
 
     def decide(self, view, decision, kind):
         """Pages of the help stay here; anything else goes to the program for it."""

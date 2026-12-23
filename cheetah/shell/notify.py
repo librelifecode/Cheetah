@@ -19,7 +19,7 @@ PATH, IFACE = "/org/freedesktop/Notifications", "org.freedesktop.Notifications"
 def glass(win, radius=8, fill=None, stripes=True, edge=None):
 
     def draw(w, cr):
-        from ..ui import dark
+        from ..ui import dark, pinstripes
         night = dark()
         f = fill or ((.17, .175, .19, .94) if night else (.97, .98, .99, .94))
         ed = edge or ((0, 0, 0, .8) if night else (.35, .38, .45, .7))
@@ -29,7 +29,7 @@ def glass(win, radius=8, fill=None, stripes=True, edge=None):
             rounded(cr, 9 - k, 11 - k, W - 18 + 2 * k, H - 18 + 2 * k, radius + k); cr.set_source_rgba(0, 0, 0, .035); cr.fill()
         rounded(cr, 9.5, 8.5, W - 19, H - 19, radius); cr.set_source_rgba(*f); cr.fill_preserve()
         cr.save(); cr.clip()
-        if stripes:
+        if stripes and pinstripes():
             cr.set_source_rgba(*((1, 1, 1, .025) if night else (0, 0, 0, .035)))
             for y in range(8, H, 4): cr.rectangle(0, y, W, 2)
             cr.fill()

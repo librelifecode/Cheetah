@@ -85,8 +85,10 @@ void config_load(void)
     c->sloppy = !strcmp(f, "sloppy");
     g_free(f);
     f = cfg_str(merged, "appearance", "accent", "blue");
-    c->graphite = !strcmp(f, "graphite");
+    c->accent = accent_find(f);
+    c->graphite = !strcmp(c->accent->name, "graphite");
     g_free(f);
+    c->pinstripes = cfg_bool(merged, "appearance", "pinstripes", true);
     c->dark = cfg_bool(merged, "appearance", "dark", false);
     c->minimize_effect = cfg_str(merged, "windows", "minimize_effect", "genie");
     c->double_click = cfg_str(merged, "windows", "double_click", "minimize");
