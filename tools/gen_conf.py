@@ -16,6 +16,7 @@ NOTE = {
     "calendar": "view: day, week or month; day_start: hour; week_start: 0 Monday, 5 Saturday, 6 Sunday, empty for the usual one; reminder: seconds before, -1 for none; sync: minutes, 0 for never",
     "dictionary": "server: ask a dictionary server, which is then told every word; off: sources left out, separated by ';'",
     "grab": "folder: empty for the Desktop; sound: none, computer, microphone or both",
+    "welcome": "startup: open the welcome window when Cheetah starts; seen: the last update notes shown",
     "international": "locale names as 'locale -a' lists them, e.g. de_DE.UTF-8; empty keeps the system's",
 }
 print("# Settings for everyone on this computer. Each person's own choices, made in System\n# Preferences, are kept in ~/.config/cheetah/cheetah.conf and win over these.\n# Remove the '#' in front of a line to change it. Percentages, times and sizes are plain numbers.")

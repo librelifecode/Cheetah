@@ -121,7 +121,7 @@ class MenuBar(Gtk.Window):
         dock = build_menu([("Magnification", "shell.magnify"), ("Hide Automatically", "shell.autohide"), None, ("Position on Left", "shell.dock-position::left"),
                            ("Position on Bottom", "shell.dock-position::bottom"), ("Position on Right", "shell.dock-position::right"), None, ("Dock Preferences…", "shell.setting::dock")])
         fill_menu(self.paw_model, [
-            ("About This Computer", "shell.about"), None, ("System Preferences…", "shell.preferences"), ("Dock", dock), None, ("Applications", apps),
+            ("About This Computer", "shell.about"), ("Welcome to Cheetah", "shell.welcome"), None, ("System Preferences…", "shell.preferences"), ("Dock", dock), None, ("Applications", apps),
             ("Recent Items", self.recent_model), None, ("Force Quit…", "shell.force-quit"), None, ("Sleep", "shell.sleep"), ("Restart…", "shell.restart"),
             ("Shut Down…", "shell.shutdown"), None, ("Lock Screen", "shell.lock"), ("Log Out…", "shell.logout")])
         self.build_recent()

@@ -124,6 +124,7 @@ class Session:
         self.inhibitors, self.cookie, self.watches, self.clients = {}, int(time.time()) % 100000, {}, 0
         self.locker, self.locked, self.lock_wanted, self.ready, self.saver_since = None, False, False, [], 0
         self.guard, self.lid_guard, self.lid_closed, self.path = None, None, False, None
+        self.greeter = None
         self.children, self.ending, self.asleep, self.held, self.sys = [], False, False, None, None
 
     # --- starting
@@ -141,7 +142,7 @@ class Session:
         self.wm = Part(self, "cheetah-wm", ["cheetah-wm"], ["cheetah-wm", "--no-effects"])
         self.shell, self.finder = Part(self, "cheetah-shell", ["cheetah-shell"]), Part(self, "cheetah-finder", ["cheetah-finder", "--desktop"])
         self.parts = [self.wm, self.shell, self.finder]
-        self.wm.start(); self.when(self.wm_up, lambda: (self.shell.start(), self.finder.start(), self.when(self.shell_up, self.autostart, 8)), 6)
+        self.wm.start(); self.when(self.wm_up, lambda: (self.shell.start(), self.finder.start(), self.when(self.shell_up, lambda: (self.welcome(), self.autostart()), 8)), 6)
         for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT): GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, s, self.leave)
         self.conf.watch(self.changed); self.power(); self.logind()
         GLib.timeout_add_seconds(5, self.tick)
@@ -163,6 +164,11 @@ class Session:
 
     def gave_up(self, part):
         if part is self.wm: log("without a window manager the session cannot go on"); self.loop.quit()
+
+    def welcome(self):
+        if not self.conf.get("welcome", "startup"): return
+        try: self.greeter = Gio.Subprocess.new(["cheetah-welcome"], Gio.SubprocessFlags.NONE)
+        except GLib.Error as e: log("cheetah-welcome:", e.message)
 
     def autostart(self):
         if not self.conf.get("session", "autostart"): return
@@ -418,6 +424,7 @@ class Session:
         for pid in self.children:
             try: os.kill(pid, signal.SIGTERM)
             except OSError: pass
+        if self.greeter: self.greeter.send_signal(signal.SIGTERM)
         for p in reversed(self.parts): p.stop()
         end = time.monotonic() + 3; ctx = GLib.MainContext.default()
         while any(p.proc for p in self.parts) and time.monotonic() < end:

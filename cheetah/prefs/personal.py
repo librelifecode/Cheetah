@@ -6,7 +6,7 @@ import threading
 import cairo
 
 from .. import data_path, iconthemes
-from ..ui import GdkPixbuf, accent_rgb, file_dialog, human_size, real_font, rounded
+from ..ui import GdkPixbuf, accent_rgb, file_dialog, real_font, rounded
 from .kit import DRY, Gdk, Gio, GLib, Gtk, Pane, Pango, alert, button, conf, hbox, label, scrolled, spawn, themed_icon, vbox
 
 
@@ -64,7 +64,7 @@ class General(Pane):
         self.sync_theme()
 
     def ask_theme(self, address=""):
-        if self.fetching: self.fetching.set(); return                # the button says Stop now
+        if self.fetching: self.fetching.stop(); return               # the button says Stop now
         e = Gtk.Entry(text=address, activates_default=True, width_chars=40)
         alert(self.win, "Enter the GitHub address of an icon theme.",
               "Cheetah downloads the theme and switches to it. Only its pictures are used. Themes belong to the people who made them: check that you may use the one you add.",
@@ -75,33 +75,16 @@ class General(Pane):
         if self.fetching: return
         try: iconthemes.parse(address)
         except iconthemes.Trouble as e: self.theme_trouble(address, str(e)); return
-        stop = self.fetching = threading.Event()
-        self.add_theme.set_label("Stop"); self.sync_theme(); self.told.set_text("Connecting to GitHub…"); self.told.show()
-        shown = [0]
-
-        def progress(n):
-            if n is not None and n - shown[0] < 500000: return
-            shown[0] = n
-            text = "Preparing the icons…" if n is None else "Downloading: %s" % human_size(n)
-            GLib.idle_add(lambda: self.fetching is stop and self.told.set_text(text) and False)
-
-        def work():
-            ident = trouble = None
-            try: ident = iconthemes.install(address, progress, stop.is_set)
-            except iconthemes.Cancelled: pass
-            except iconthemes.Trouble as e: trouble = str(e)
-            except Exception as e: trouble = "Something unexpected happened: %s" % e
-            GLib.idle_add(done, ident, trouble)
 
         def done(ident, trouble):
-            if self.gone: return False                               # the pane was closed meanwhile
             self.fetching = None
+            if self.gone: return                                     # the pane was closed meanwhile
             self.add_theme.set_label("Add…"); self.told.hide()
             if ident: conf.set("appearance", "icon_theme", ident)
             self.list_themes()
             if trouble: self.theme_trouble(address, trouble)
-            return False
-        threading.Thread(target=work, daemon=True).start()
+        self.told.show(); self.fetching = iconthemes.Fetch(address, self.told.set_text, done)
+        self.add_theme.set_label("Stop"); self.sync_theme()
 
     def theme_trouble(self, address, text):
         alert(self.win, "The icon theme was not added.", text, ("Cancel", "Try Again"), lambda b: self.ask_theme(address) if b == "Try Again" else None)
@@ -118,7 +101,7 @@ class General(Pane):
 
     def closed(self):
         self.gone = True
-        if self.fetching: self.fetching.set()
+        if self.fetching: self.fetching.stop()
 
     def font(self, key):
         b = Gtk.FontButton(font=self.real(key)); b.set_filter_func(None)
@@ -358,6 +341,7 @@ class Login(Pane):
         self.rm = button("Remove", self.remove); t.get_selection().connect("changed", lambda *a: self.pick())
         self.pack_start(hbox(button("Add…", self.add_app), button("Add Command…", self.add_command), self.rm, None), False, False, 0)
         self.line()
+        self.pack_start(self.check("welcome", "startup", "Open the welcome window when Cheetah starts"), False, False, 0)
         self.pack_start(self.check("session", "confirm_logout", "Ask before logging out, restarting or shutting down"), False, False, 0)
         self.fill(); self.pick()
 

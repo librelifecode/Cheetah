@@ -2,7 +2,7 @@
 # Sends a command to the running shell, e.g.: cheetah-ctl launcher
 [ $# -gt 0 ] || { echo "usage: cheetah-ctl COMMAND [ARGUMENT]
 commands: launchpad expose expose-app launcher clipboard dictionary calendar terminal finder preferences [PANE] force-quit lock sleep logout
-          restart shutdown quit about grab-screen grab-window grab-selection record
+          restart shutdown quit about welcome grab-screen grab-window grab-selection record
           volume-up volume-down volume-mute brightness-up brightness-down
           media-play media-stop media-next media-prev" >&2; exit 2; }
 exec gdbus call --session --dest org.cheetah.Shell --object-path /org/cheetah/Shell \
