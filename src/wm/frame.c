@@ -179,8 +179,10 @@ void frame_draw(Client *c)
     cairo_set_source(cr, p);
     cairo_paint(cr);
     cairo_pattern_destroy(p);
-    cairo_set_source_rgba(cr, 1, 1, 1, dark ? (active ? 0.05 : 0.035) : active ? 0.50 : 0.42);           /* pinstripes */
-    for (int y = 1; y < h; y += 4) cairo_rectangle(cr, 0, y, w, 2);
+    double shine = dark ? (active ? 0.05 : 0.035) : active ? 0.50 : 0.42;
+    cairo_set_source_rgba(cr, 1, 1, 1, wm.cfg.pinstripes ? shine : shine / 2);      /* pinstripes, or as light without them */
+    if (!wm.cfg.pinstripes) cairo_rectangle(cr, 0, 0, w, h);
+    else for (int y = 1; y < h; y += 4) cairo_rectangle(cr, 0, y, w, 2);
     cairo_fill(cr);
     cairo_set_source_rgba(cr, 0, 0, 0, dark ? 0.7 : active ? 0.40 : 0.20);
     cairo_rectangle(cr, 0, h - 1, w, 1);

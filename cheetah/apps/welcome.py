@@ -1,5 +1,5 @@
 """The welcome window: a short tour, a few choices and the update notes. The session opens it when Cheetah starts."""
-from .. import VERSION, data_path, iconthemes
+from .. import accents, VERSION, data_path, iconthemes
 from ..config import conf
 from ..ui import App, Gdk, GdkPixbuf, GLib, Gtk, Window, accent, alert, button, css, hbox, label, open_help, rounded, run, scrolled, spawn, themed_icon, vbox
 
@@ -44,8 +44,7 @@ class Banner(Gtk.DrawingArea):
     def picture(self, k, wide):
         want = accent(), k, wide
         if not self.made or self.made[0] != want:
-            name = "Aqua Graphite.jpg" if accent() == "graphite" else "Aqua Blue.jpg"
-            try: pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(data_path("wallpapers", name), wide * k, -1, True)
+            try: pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(data_path("wallpapers", accents.get(accent()).picture), wide * k, -1, True)
             except GLib.Error: pb = None
             self.made = want, pb and Gdk.cairo_surface_create_from_pixbuf(pb, k, None), pb.get_height() / k if pb else 0
         return self.made[1:]
@@ -139,13 +138,20 @@ class Welcome(Window):
         for b in out: b.connect("toggled", lambda b: b.get_active() and self.put("appearance", key, b.v))
         return hbox(*out, spacing=14)
 
+    def colours(self):
+        c = Gtk.ComboBoxText()
+        for k, a in accents.ACCENTS.items(): c.append(k, a.title)
+        self.bind(lambda: c.set_active_id(conf.get("appearance", "accent")) or c.set_active_id("blue"))
+        c.connect("changed", lambda c: self.put("appearance", "accent", c.get_active_id()))
+        return hbox(c, None)
+
     def yours(self):
         pane = lambda text, k: button(text, lambda: spawn("cheetah-preferences", k))
         self.get_theme = button("", self.theme_pressed)
         self.told = label("", "aqua-small", wrap=True, max_width_chars=62); self.told.set_size_request(-1, 34); self.told.set_valign(Gtk.Align.START); self.told.set_yalign(0)
         self.bind(self.show_theme)
         g = Gtk.Grid(column_spacing=14, row_spacing=14, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        for n, (text, w) in enumerate((("Look:", self.radios("dark", ((False, "Light"), (True, "Dark")))), ("Colour:", self.radios("accent", (("blue", "Blue"), ("graphite", "Graphite")))),
+        for n, (text, w) in enumerate((("Look:", self.radios("dark", ((False, "Light"), (True, "Dark")))), ("Colour:", self.colours()),
                                        ("Desktop:", hbox(pane("Desktop Picture…", "desktop"), pane("Dock…", "dock"), pane("Menu Bar…", "menubar"))),
                                        ("Icons:", vbox(hbox(self.get_theme, button("Add Icon Theme…", lambda: spawn("cheetah-preferences", "general", "--add-icon-theme"))), self.told, spacing=6)))):
             l = label(text, "aqua-strong", x=1); l.set_valign(Gtk.Align.START); l.set_margin_top(4 if n > 1 else 0); g.attach(l, 0, n, 1, 1); g.attach(w, 1, n, 1, 1)

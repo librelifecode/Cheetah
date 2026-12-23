@@ -16,8 +16,8 @@ GROUPS = (("Personal", (personal.DesktopPane, personal.Dock, personal.General, m
 PANES = {c.ident: c for _, cs in GROUPS for c in cs}
 ALIAS = {"wallpaper": "desktop", "background": "desktop", "appearance": "general", "power": "energy", "date": "datetime", "autostart": "login", "users": "accounts",
          "language": "international", "region": "international", "accessibility": "access", "universal-access": "access", "print": "printers", "notify": "notifications"}
-KEYWORDS = {"general": "appearance accent blue graphite dark mode light night look color theme icons font text size smoothing scroll bar recent items",
-            "desktop": "wallpaper background picture photo icons rotate", "dock": "magnification size position hide minimize genie bounce",
+KEYWORDS = {"general": "appearance accent colour blue purple pink red orange green teal graphite lines stripes pinstripes dark mode light night look color theme icons font text size smoothing scroll bar recent items",
+            "desktop": "wallpaper background picture photo folder icons rotate", "dock": "magnification size position hide minimize genie bounce",
             "menubar": "clock time date battery volume network workspaces global menu clipboard history copy paste", "screensaver": "saver lock password idle hot corners",
             "login": "startup autostart login items open at login", "displays": "monitor screen resolution rotation brightness mirror refresh",
             "energy": "power sleep battery lid suspend display", "keyboard": "layout repeat caps lock language input num lock",

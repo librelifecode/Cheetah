@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Cheetah-Green-Dark
+Comment=Pinstripes and gel, at night
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Cheetah-Green-Dark
+IconTheme=Cheetah

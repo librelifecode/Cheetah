@@ -39,8 +39,9 @@ void xsettings_update(void)
     serial++;
 #define STR(xs, group, key, def) do { char *v = cfg_str(k, group, key, def); add_str(b, xs, v); g_free(v); } while (0)
 #define INT(xs, group, key, def) add_int(b, xs, cfg_int(k, group, key, def))
-    char *theme = cfg_str(k, "appearance", "theme", "");
-    add_str(b, "Net/ThemeName", *theme ? theme : wm.cfg.graphite ? (wm.cfg.dark ? "Cheetah-Graphite-Dark" : "Cheetah-Graphite") : (wm.cfg.dark ? "Cheetah-Dark" : "Cheetah"));
+    char *theme = cfg_str(k, "appearance", "theme", ""), own[64];
+    snprintf(own, sizeof own, "%s%s%s", wm.cfg.accent->theme, wm.cfg.pinstripes ? "" : "-Plain", wm.cfg.dark ? "-Dark" : "");
+    add_str(b, "Net/ThemeName", *theme ? theme : own);
     g_free(theme);
     STR("Net/IconThemeName", "appearance", "icon_theme", "Cheetah");
     STR("Gtk/FontName", "appearance", "font", "Lucida Grande,DejaVu Sans 9");

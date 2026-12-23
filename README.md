@@ -25,7 +25,7 @@ project's licence. This project has nothing to do with Apple.
 - The Finder, with icon, list and column views, Quick Look, undo, archives and picture conversion.
 - Exposé, screen recording and a clipboard history.
 - Calendar, which keeps in step with CalDAV servers, and a Dictionary.
-- System Preferences with 24 panes, light or dark, in blue or graphite.
+- System Preferences with 24 panes, light or dark, in eight colours, with or without the pinstripes.
 - Its own session, lock screen, screen savers, notifications and everyday applications.
 
 ## Install

@@ -5,6 +5,9 @@ import os, sys
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from cheetah.accents import ACCENTS, mix  # noqa: E402
+
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "data", "wallpapers")
 W, H = 2560, 1600
 y, x = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -39,6 +42,11 @@ base = 0.18 + 0.16 * (1 - y) + 0.10 * np.exp(-((x - .8) ** 2 + (y - .45) ** 2) /
 os.makedirs(OUT, exist_ok=True)
 render("Aqua Blue", [(0, "#0b2a63"), (.25, "#1f55a8"), (.5, "#3f83d3"), (.75, "#79b3ec"), (1.05, "#d6ecfd")], base)
 render("Aqua Graphite", [(0, "#2b323d"), (.25, "#4d5866"), (.5, "#7b8797"), (.75, "#aab4c1"), (1.05, "#e6eaef")], base)
+for a in ACCENTS.values():                                                   # one to go with each of the other accents
+    if a.title in ("Blue", "Graphite"): continue
+    g, k, w = a.gel[1], (0, 0, 0), (1, 1, 1)
+    h = lambda c: "#%02x%02x%02x" % tuple(int(round(v * 255)) for v in c)
+    render("Aqua " + a.title, [(0, h(mix(a.rgb, k, .68))), (.25, h(mix(a.rgb, k, .28))), (.5, h(mix(g, k, .06))), (.75, h(mix(g, w, .38))), (1.05, h(mix(g, w, .82)))], base)
 render("Deep Water", [(0, "#04101f"), (.3, "#0b3350"), (.55, "#146a86"), (.8, "#3fb0b8"), (1.05, "#c8f2ea")], base * .8)
 render("Savanna", [(0, "#4a2208"), (.25, "#97521a"), (.5, "#d1892f"), (.75, "#efbd62"), (1.05, "#fff1cc")], base)
 print("wallpapers in", OUT)

@@ -80,6 +80,16 @@ class Pane(Gtk.Box):
     def line(self): self.pack_start(Gtk.Separator(), False, False, 2)
 
     # --- widgets bound to a setting
+    def restore(self, group, key, text="Reset to Default"):
+        """A button that forgets what the user chose; it is dim while there is nothing to forget."""
+        def go():
+            if (group, key) in self.late: GLib.source_remove(self.late.pop((group, key))[0])
+            conf.unset(group, key); self.sync()
+        b = button(text, go)
+        f = lambda: b.set_sensitive(conf.get(group, key) != conf.default(group, key))
+        f(); self.syncs.append(f)
+        return b
+
     def check(self, group, key, text, invert=False):
         b = Gtk.CheckButton(label=text)
         f = lambda: b.set_active(conf.get(group, key) != invert)
