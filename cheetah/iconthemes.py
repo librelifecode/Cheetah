@@ -8,6 +8,7 @@ index.theme is written anew from the few values that are needed.
 A repository goes into ~/.local/share/cheetah/icon-themes/OWNER.NAME, and each theme found
 in it gets a link in ~/.local/share/icons, where every program looks. The link's name
 starts with "github.", so it can never stand in for a theme of the system."""
+import glob
 import http.client
 import os
 import posixpath
@@ -30,6 +31,7 @@ PREFIX = "github."
 HOSTS = ("github.com", "codeload.github.com")
 MAX_DOWNLOAD, MAX_UNPACKED, MAX_ENTRIES = 300 << 20, 1 << 30, 300000
 MAX_PICTURE, MAX_PIXELS, MAX_INDEX, MAX_THEMES = 2 << 20, 1024, 1 << 20, 16
+FOLDERS = dict(actions="Actions", apps="Applications", categories="Categories", devices="Devices", emblems="Emblems", mimetypes="MimeTypes", places="Places", status="Status")
 CONTEXTS = re.compile(r"[A-Za-z ]{1,40}")
 
 # Cheetah's own icon names, and the usual names under which a theme may have something fitting.
@@ -54,7 +56,7 @@ ALIASES = {
     "cheetah-clock": "clock gnome-clocks org.gnome.clocks preferences-system-time",
     "cheetah-expander": "file-roller ark org.gnome.FileRoller",
     "cheetah-preview": "image-viewer eog org.gnome.eog",
-    "cheetah-player": "multimedia-video-player media-player totem org.gnome.Totem multimedia-player",
+    "cheetah-player": "multimedia-video-player quicktime media-player totem org.gnome.Totem multimedia-player",
     "cheetah-force-quit": "gnome-panel-force-quit",
     "cheetah-launchpad": "launchpad launcher-program view-app-grid",
     "pref-general": "preferences-system preferences-desktop",
@@ -82,7 +84,7 @@ ALIASES = {
     "pref-sound": "preferences-desktop-sound multimedia-volume-control audio-card",
     "pref-windows": "preferences-system-windows",
     "dialog-warning-aqua": "dialog-warning",
-    "edit-delete-aqua": "edit-clear user-trash",
+    "edit-delete-aqua": "user-trash edit-clear",
     "changes-prevent-aqua": "dialog-password",
     # the programs Debian adds
     "org.gnome.Logs": "gnome-logs logviewer utilities-log-viewer",
@@ -101,8 +103,8 @@ ALIASES = {
     "libreoffice-writer": "ooo-writer",
     "libreoffice-calc": "ooo-calc",
     "libreoffice-impress": "ooo-impress",
-    "folder-applications": "folder",
-    "folder-utilities": "folder",
+    "folder-applications": "folder2 folder",
+    "folder-utilities": "folder4 folder",
     "folder-favorites": "user-bookmarks folder-bookmarks folder",
     "folder-drag-accept": "folder-open",
     "folder-home": "user-home",
@@ -116,11 +118,24 @@ ALIASES = {
     "dialog-error": "gtk-dialog-error error",
     "process-stop": "stock_stop gtk-stop",
     "system-search": "search",
-    "zoom-fit-best": "zoom-best-fit",
     "application-gzip": "application-x-gzip package-x-generic",
     "application-x-xz-compressed-tar": "application-x-compressed-tar package-x-generic",
     "application-vnd.debian.binary-package": "application-x-deb package-x-generic",
-    "application-json": "application-javascript application-x-javascript text-x-generic",
+    "application-json": "application-javascript text-x-script application-x-javascript text-x-generic",
+    "thunderbird-generic": "thunderbird internet-mail emblem-mail email",
+    "audio-card": "gnome-sound-properties sound multimedia-volume-control",
+    "drive-multidisk": "drive-harddisk",
+    "application-x-generic": "unknown application-octet-stream",
+    "zoom-in": "gtk-zoom-in stock_zoom-in",
+    "zoom-out": "gtk-zoom-out stock_zoom-out",
+    "zoom-original": "gtk-zoom-100 stock_zoom-1",
+    "list-add": "gtk-add stock_add",
+    "media-playback-start": "gtk-media-play-ltr stock_media-play player_play",
+    "media-playback-pause": "gtk-media-pause stock_media-pause player_pause",
+    "media-playback-stop": "gtk-media-stop stock_media-stop player_stop",
+    "media-skip-forward": "gtk-media-next-ltr stock_media-next player_end",
+    "media-skip-backward": "gtk-media-previous-ltr stock_media-prev player_start",
+    "text-xml": "application-xml text-html",
     "text-csv": "x-office-spreadsheet",
     "text-markdown": "text-x-readme text-x-generic",
     "text-rtf": "application-rtf x-office-document",
@@ -191,19 +206,53 @@ def fetch(owner, name, ref, out, progress=lambda n: None, stopped=lambda: False)
         raise Trouble("The theme could not be downloaded: %s" % (getattr(e, "reason", None) or e)) from None
 
 
-def picture_ok(name, data):
-    """Whether this really is a PNG or SVG picture of a sensible size."""
-    if name.endswith(".png"):
-        if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR" or len(data) < 33: return False
+def picture(data):
+    """(".png" or ".svg", the picture) if this is one of a sensible size, else None. What it is
+    called does not count: old sets have SVG drawings and Windows icons that are named .png."""
+    if data[:4] == b"\0\0\1\0": data = from_ico(data) or b""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        if data[12:16] != b"IHDR" or len(data) < 33: return None
         w, h = struct.unpack(">II", data[16:24])
-        return 0 < w <= MAX_PIXELS and 0 < h <= MAX_PIXELS
-    return b"<svg" in data and b"<!ENTITY" not in data
+        return (".png", data) if 0 < w <= MAX_PIXELS and 0 < h <= MAX_PIXELS else None
+    return (".svg", data) if b"<svg" in data and entities_ok(data) else None
+
+
+def entities_ok(data):
+    """Drawing programs define short names for long addresses. Nothing else may be defined: no
+    files, and no names made of other names, which can grow without end."""
+    known = re.findall(rb"""<!ENTITY\s+([A-Za-z_][\w.-]{0,40})\s+(?:"([^"&%<]{0,300})"|'([^'&%<]{0,300})')\s*>""", data)
+    return len(known) == data.count(b"<!ENTITY") <= 40 and (not known or data.count(b"&") <= 2000)
+
+
+def from_ico(data):
+    """The largest full-colour picture of a Windows icon, as PNG, or None."""
+    best = None
+    try:
+        for k in range(min(struct.unpack_from("<H", data, 4)[0], 64)):
+            size, start = struct.unpack_from("<II", data, 6 + 16 * k + 8)
+            part = data[start:start + size]
+            if part[:8] == b"\x89PNG\r\n\x1a\n": w, h = struct.unpack_from(">II", part, 16)
+            else:
+                head, w, h, _, bits, packed = struct.unpack_from("<IiiHHI", part)
+                h //= 2                                                # the second half is a mask
+                if bits != 32 or packed or head != 40 or not (0 < w <= 256 and 0 < h <= 256) or len(part) < 40 + w * h * 4: continue
+            if not best or w * h > best[0] * best[1]: best = w, h, part
+    except struct.error: return None
+    if not best or best[2][:4] == b"\x89PNG": return best and best[2]
+    w, h, part = best
+    rows = bytearray()
+    for y in range(h - 1, -1, -1):
+        row = bytearray(part[40 + y * w * 4:40 + (y + 1) * w * 4])
+        row[0::4], row[2::4] = row[2::4], row[0::4]                    # blue first there, red first here
+        rows += b"\0" + row
+    chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b"")
 
 
 def unpack(archive, root, stopped=lambda: False):
     """Put the archive's pictures and index.theme files under root, which must be empty.
     Links are made last, and only to things that are there, so no file can be written through one."""
-    links, total, count = {}, 0, 0
+    links, renamed, total, count = {}, {}, 0, 0
     try:
         with tarfile.open(archive, "r|gz") as tar:
             for m in tar:
@@ -218,7 +267,11 @@ def unpack(archive, root, stopped=lambda: False):
                 index = parts[-1] == "index.theme"
                 if not m.isreg() or m.size > (MAX_INDEX if index else MAX_PICTURE) or not (index or rel.endswith((".png", ".svg"))): continue
                 data = tar.extractfile(m).read()
-                if not index and not picture_ok(rel, data): continue
+                if not index:
+                    found = picture(data)
+                    if not found: continue
+                    ext, data = found
+                    if not rel.endswith(ext): renamed[rel] = rel = rel[:-4] + ext
                 path = os.path.join(root, rel)
                 try:
                     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -231,6 +284,7 @@ def unpack(archive, root, stopped=lambda: False):
     made = []
     for rel in links:
         target = follow(rel, links)
+        if target in renamed and rel.endswith((".png", ".svg")): target = renamed[target]; rel = rel[:-4] + target[-4:]
         path = os.path.join(root, rel)
         if target is None or any(p in links for p in parents(rel)) or os.path.lexists(path): continue
         if os.path.isfile(os.path.join(root, target)):
@@ -291,6 +345,9 @@ def read_index(path):
             if number(d, key): v[key] = number(d, key)
         if CONTEXTS.fullmatch(get(d, "Context")): v["Context"] = get(d, "Context")
         dirs.append((d, v))
+    for d in sorted(glob.glob("*/*", root_dir=top)):                   # folders of a plain size that were forgotten
+        m = re.fullmatch(r"([1-9]\d{1,2})x\1/([a-z]+)", d)
+        if m and d not in seen and m[2] in FOLDERS and os.path.isdir(os.path.join(top, d)): dirs.append((d, {"Size": int(m[1]), "Type": "Fixed", "Context": FOLDERS[m[2]]}))
     name = "".join(c for c in get("Icon Theme", "Name") if c.isprintable())[:60].strip()
     return (name, dirs, [x.strip() for x in get("Icon Theme", "Inherits").split(",") if x.strip()]) if dirs else None
 
@@ -344,13 +401,20 @@ def grey(path):
 
 def drop_grey(top, dirs, big):
     """Some sets draw places in grey at the smallest size only. They look out of place beside the
-    coloured ones and vanish on a selected row, so the larger drawing is scaled down instead."""
+    coloured ones and vanish on a selected row, so the larger drawing is scaled down instead.
+    Returns the names that were only links to those, with what they led to."""
+    lost = {}
     for d, v in dirs:
         if v["Size"] > 16 or v["Type"] == "Scalable" or v.get("Context") != "Places" or os.path.islink(os.path.join(top, d)): continue
         folder = os.path.join(top, d)
         doomed = [f for f in os.listdir(folder) if "-symbolic" not in f and big.get(os.path.splitext(f)[0], ("", 0))[1] >= 32
                   and grey(os.path.join(folder, f)) and not grey(big[os.path.splitext(f)[0]][0])]
+        gone = {os.path.splitext(f)[0] for f in doomed}
+        for f in os.listdir(folder):
+            stem, to = os.path.splitext(f)[0], os.path.splitext(os.path.basename(os.path.realpath(os.path.join(folder, f))))[0]
+            if to in gone and stem not in gone and "-symbolic" not in f and big[stem][1] < 32: lost[stem] = to
         for f in doomed: os.unlink(os.path.join(folder, f))
+    return lost
 
 
 def drop_undeclared(themes):
@@ -369,10 +433,16 @@ def drop_undeclared(themes):
 
 
 def own_names():
-    """What Cheetah draws itself."""
+    """What Cheetah draws itself: {name: the other names of the same drawing}."""
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
     top = next((p for p in (os.path.join(d, "icons", "Cheetah") for d in [here] + GLib.get_system_data_dirs()) if os.path.isdir(p)), None)
-    return {os.path.splitext(f)[0] for _, _, names in os.walk(top) for f in names} if top else set()
+    drawn = {}
+    for d, _, names in os.walk(top or os.devnull):
+        for f in names:
+            if not f.endswith(".svg"): continue
+            with open(os.path.join(d, f), "rb") as h: drawn.setdefault(h.read(), []).append((os.path.basename(d), f[:-4]))
+    # those of the same kind come first: a program before a kind of file that looks like it
+    return {n: [m for c, m in sorted(same, key=lambda x: (x[0] != kind, x)) if m != n] for same in drawn.values() for kind, n in same}
 
 
 def drop_tiny(top, dirs, own):
@@ -380,7 +450,7 @@ def drop_tiny(top, dirs, own):
     The menu bar's icons and those of buttons are meant to be small."""
     dirs = [(d, v) for d, v in dirs if v.get("Context") in ("Places", "Devices", "MimeTypes", "Applications")]
     big = drawings(top, dirs)
-    tiny = {n for n, (_, size) in big.items() if size < 32} & own
+    tiny = {n for n, (_, size) in big.items() if size < 32} & set(own)
     # GTK would take the flat variant of a theme before the full drawing of the next one
     tiny |= {n for n in big if n.endswith("-symbolic") and n[:-9] in own and (n[:-9] in tiny or n[:-9] not in big)}
     for d, _ in dirs:
@@ -389,15 +459,18 @@ def drop_tiny(top, dirs, own):
             if os.path.splitext(f)[0] in tiny: os.unlink(os.path.join(top, d, f))
 
 
-def add_names(top, big):
-    """Give Cheetah's own icon names to the theme's fitting drawings. True if there were any."""
+def add_names(top, big, own, lost):
+    """Give the names Cheetah uses to the theme's fitting drawings. True if there were any.
+    A name without a drawing of its own shares that of a name which means the same to Cheetah."""
     lower = {}
     for n in sorted(big): lower.setdefault(n.casefold(), n)
     folder = os.path.join(top, "cheetah-names")
     shutil.rmtree(folder, ignore_errors=True)
-    for name, others in ALIASES.items():
+    for name in sorted({*ALIASES, *own, *lost}):
         if name in big: continue
-        source = next((big[lower[o.casefold()]] for o in others.split() if o.casefold() in lower and big[lower[o.casefold()]][1] >= 32), None)
+        others = ALIASES.get(name, "").split() + ([lost[name]] if name in lost else [])
+        for same in own.get(name, ()): others += [same] + ALIASES.get(same, "").split()
+        source = next((big[lower[o.casefold()]] for o in others if o.casefold() in lower and big[lower[o.casefold()]][1] >= 32), None)
         if not source: continue
         os.makedirs(folder, exist_ok=True)
         os.symlink(os.path.relpath(os.path.realpath(source[0]), os.path.realpath(folder)), os.path.join(folder, name + os.path.splitext(source[0])[1]))
@@ -445,14 +518,14 @@ def build(root, store, name):
         top = os.path.normpath(os.path.join(root, folder))
         dirs = arrange(dirs)
         drop_stretched(top, dirs)
-        drop_grey(top, dirs, drawings(top, dirs))
+        lost = drop_grey(top, dirs, drawings(top, dirs))
         drop_tiny(top, dirs, own)
-        ready.append((folder, top, title, dirs, inherits))
+        ready.append((folder, top, title, dirs, inherits, lost))
     for d, _, names in os.walk(root):                                  # links to what is gone
         for f in names:
             if not os.path.exists(os.path.join(d, f)): os.unlink(os.path.join(d, f))
-    for folder, top, title, dirs, inherits in ready:                   # once nothing more goes away
-        if add_names(top, drawings(top, dirs)): dirs = dirs + [("cheetah-names", {"Size": 128, "MinSize": 8, "MaxSize": 512, "Type": "Scalable", "Context": "Applications"})]
+    for folder, top, title, dirs, inherits, lost in ready:                   # once nothing more goes away
+        if add_names(top, drawings(top, dirs), own, lost): dirs = dirs + [("cheetah-names", {"Size": 128, "MinSize": 8, "MaxSize": 512, "Type": "Scalable", "Context": "Applications"})]
         write_index(top, title or name, dirs, [beside[x] for x in inherits if x in beside and beside[x] != ids[folder]] + ["Cheetah", "Adwaita", "gnome", "hicolor"])
     return [(folder, ids[folder]) for folder, *_ in ready]
 
