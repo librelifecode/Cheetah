@@ -29,6 +29,7 @@ class Item:
         self.grow = 1.0            # 0..1 while appearing
         self.grow_to = 1.0         # 0 while dragged off the Dock, so its gap closes
         self.pos = (0, 0)          # centre along the edge, scale
+        self.half = 0.0            # half the length of the Dock that belongs to it
         self.slide = 0.0           # drawn this far from pos, easing to 0, when the order changes
 
 
@@ -243,23 +244,25 @@ class Dock(Gtk.Window):
         start = (self.length() - sum(ws)) / 2
         p, reach = self.pointer, self.S * 2.4
         peak = (self.M / self.S - 1) * self.zoom
-        scales, a = [], start
+        # Icons are spaced by the area under the magnification curve, not by its value at
+        # each icon, so the Dock's length does not change as the pointer travels along it.
+        def area(x):
+            d = min(max(x - p, -reach), reach)
+            return peak * (d / 2 + reach / (2 * math.pi) * math.sin(math.pi * d / reach))
+        if p is None: place = lambda x: x
+        else:                                               # the point under the pointer stays put
+            still = area(min(max(p, start), start + sum(ws)))
+            place = lambda x: x + area(x) - still
+        a, first = start, place(start)
+        left = first
         for w, i in zip(ws, self.items):
             d = abs(p - (a + w / 2)) if p is not None else reach
-            scales.append(1 + peak * math.cos(d / reach * math.pi / 2) ** 2 if d < reach and i.kind != "sep" else 1.0)
+            s = 1 + peak * math.cos(d / reach * math.pi / 2) ** 2 if d < reach and i.kind != "sep" else 1.0
             a += w
-        big = [w * s for w, s in zip(ws, scales)]
-        if p is not None and self.items:                     # the point under the pointer stays put
-            q, a, b = min(max(p, start), start + sum(ws)), start, 0.0
-            for w, g in zip(ws, big):
-                if q <= a + w: b += g * (q - a) / w if w else 0; break
-                a += w; b += g
-            start = p - b - (p - q) if p != q else p - b
-        a = start
-        for w, s, i in zip(big, scales, self.items):
-            i.pos = (a + w / 2, s * fit)
-            a += w
-        self.span = (start - 7, a + 7)
+            right = place(a)
+            i.pos, i.half = ((left + right) / 2, s * fit), (right - left) / 2
+            left = right
+        self.span = (first - 7, left + 7)
         self.update_input()
 
     def update_input(self):
@@ -511,8 +514,8 @@ class Dock(Gtk.Window):
     # --- pointer
     def at(self, a):
         for i in self.items:
-            c, s = i.pos
-            if abs(a - c) <= self.width_of(i) * s / 2 + .5: return i
+            c = i.pos[0]
+            if abs(a - c) <= i.half + .5: return i
 
     def motion(self, w, e):
         a = self.along(e.x, e.y)
