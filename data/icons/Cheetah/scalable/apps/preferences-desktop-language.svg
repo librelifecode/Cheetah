@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#214e7b"/><stop offset="0.5" stop-color="#3d8fe0"/><stop offset="1" stop-color="#94c1ed"/></linearGradient><radialGradient id="g4" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#d8e8f8" stop-opacity="0.85"/><stop offset="1" stop-color="#9ec7ef" stop-opacity="0"/></radialGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.92"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe5ee"/></linearGradient></defs>
+<ellipse cx="64" cy="117" rx="42.32" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="118" rx="32.199999999999996" ry="3.3000000000000003" fill="url(#g2)"/>
+<ellipse cx="56" cy="66" rx="48" ry="48" fill="url(#g3)" stroke="#183959" stroke-width="2.1818181818181817"/>
+<ellipse cx="56" cy="90.96000000000001" rx="34.56" ry="20.16" fill="url(#g4)"/>
+<ellipse cx="56" cy="42.96" rx="31.68" ry="19.200000000000003" fill="url(#g5)"/>
+<path d="M22 50 q14-16 28-8 q6 8-4 14 q-12 4-8 14 q-8 8-16 0 q-6-10 0-20z M64 72 q14-10 30 0 q2 18-10 30 q-10 2-12-10 q-12-8-8-20z" fill="#7cc76a" stroke="#3c7f33" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9" />
+<ellipse cx="56" cy="38" rx="32" ry="16" fill="url(#g6)"/>
+<path d="M74 10 h40 q8 0 8 8 v24 q0 8-8 8 h-18 l-12 10 v-10 h-10 q-8 0-8-8 v-24 q0-8 8-8z" fill="url(#g7)" stroke="#5b6472" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<text x="94" y="39" font-size="20" font-weight="normal" font-family="DejaVu Serif, serif" text-anchor="middle" fill="#2b3340">Aa</text>
+</svg>

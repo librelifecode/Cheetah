@@ -2,7 +2,7 @@
 and the menu extras on the right."""
 import os
 
-from ..ui import Gdk, Gio, GLib, Gtk, Pango, build_menu, dark, fill_menu, ink, mask_icon, rounded, x11
+from ..ui import Gdk, Gio, GLib, Gtk, Pango, build_menu, dark, fill_menu, ink, rounded, x11
 from .. import appdb
 from ..config import conf
 from . import appmenu, extras, sni
@@ -13,12 +13,16 @@ H = 22
 def draw_logo(cr, widget, lit=False):
     """The mark at the left end of the bar: the icon theme's logo, white when
     the menu is open and light on the dark bar."""
-    if lit or dark():
-        cr.set_source_rgb(*((1, 1, 1) if lit else ink()))
-        mask_icon(cr, widget, "cheetah", 0, 2, 16)
-        return
-    info = Gtk.IconTheme.get_default().lookup_icon_for_scale("cheetah", 16, widget.get_scale_factor(), Gtk.IconLookupFlags.FORCE_SIZE)
-    if info: cr.set_source_surface(info.load_surface(None), 0, 2); cr.paint()
+    info = Gtk.IconTheme.get_default().lookup_icon_for_scale("cheetah-logo", 16, widget.get_scale_factor(), Gtk.IconLookupFlags.FORCE_SIZE)
+    try: pb = info.load_icon() if info else None
+    except GLib.Error: pb = None
+    if not pb: return
+    surface = Gdk.cairo_surface_create_from_pixbuf(pb, widget.get_scale_factor(), None)
+    alpha = pb.get_pixels()[3::4] if pb.get_n_channels() == 4 else b"\xff"
+    # a logo that fills its square, such as a badge, would only be a blot in one colour
+    if (lit or dark()) and sum(alpha) < .72 * 255 * len(alpha):
+        cr.set_source_rgb(*((1, 1, 1) if lit else ink())); cr.mask_surface(surface, 0, 2)
+    else: cr.set_source_surface(surface, 0, 2); cr.paint()
 
 
 class MenuBar(Gtk.Window):
