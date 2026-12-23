@@ -85,7 +85,8 @@ Debian's own tools fill in the rest, and in Cheetah they go by the names a Mac o
 Disk Utility (gnome-disk-utility), Console (gnome-logs), System Profiler (hardinfo2), Network Utility
 (gnome-nettool), Print Center (system-config-printer), Image Capture (simple-scan), Address Book
 (gnome-contacts) and Chess, with icons drawn to match. Other desktops still show their usual names.
-LibreOffice opens office documents. The package recommends all of them; leave out what you don't want.
+The package recommends all of them; leave out what you don't want. For office documents, the package
+only suggests LibreOffice, so that installing Cheetah does not remove Apache OpenOffice.
 No web browser or mail program is chosen for you: install the ones you like, and pick them in
 System Preferences, under Default Programs.
 
