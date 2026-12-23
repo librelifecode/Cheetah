@@ -1,7 +1,7 @@
 # Cheetah desktop environment
 PREFIX  ?= /usr
 DESTDIR ?=
-VERSION := 1.3.2
+VERSION := 1.3.3
 CC      ?= gcc
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
