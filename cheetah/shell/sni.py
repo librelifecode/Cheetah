@@ -69,6 +69,7 @@ class Item(Gtk.EventBox):
     def popup(self, e):
         if not self.dbm: return False
         self.menu = Gtk.Menu.new_from_model(self.dbm.menu)
+        self.menu.get_style_context().add_class("from-bar")
         self.menu.attach_to_widget(self, None)
         self.menu.insert_action_group("dbm", self.dbm.actions)
         self.dbm._send("AboutToShow", GLib.Variant("(i)", (0,)))
