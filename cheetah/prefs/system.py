@@ -7,7 +7,7 @@ import shutil
 import time
 
 from .. import appdb
-from ..ui import GdkPixbuf, ask_text, file_dialog, x11
+from ..ui import GdkPixbuf, app_button, ask_text, file_dialog, x11
 from .kit import DRY, Gdk, Gio, GLib, Gtk, Pane, Pango, alert, button, conf, hbox, label, output, run_async, scrolled, spawn, system, themed_icon, vbox
 
 
@@ -146,7 +146,7 @@ class Defaults(Pane):
         self.pack_start(label("Double-clicked files and links open with these programs."), False, False, 0)
         self.form()
         for name, types in self.KINDS:
-            b = Gtk.AppChooserButton(content_type=types[0], show_default_item=True); b.set_size_request(260, -1)
+            b = app_button(types[0]); b.set_size_request(260, -1)
             b.append_separator(); b.append_custom_item("other", "Other…", Gio.ThemedIcon.new("folder-open")); b.set_active(0); b.now = Gio.AppInfo.get_default_for_type(types[0], False)
             b.connect("changed", self.chosen, types); b.connect("custom-item-activated", lambda b, n, t=types: choose_app(self.win, "Choose a program:", lambda a: self.use(a, t)))
             self.row(name + ":", b)

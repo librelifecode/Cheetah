@@ -359,6 +359,18 @@ def button(text, fn=None, default=False, width=0):
     return b
 
 
+def app_button(kind, dialog_item=False):
+    """A drop-down of the programs that open this kind of file, the present one first."""
+    b = Gtk.AppChooserButton(content_type=kind)
+    b.set_show_default_item(True)                                # given to the constructor, GTK lists everything twice
+    if dialog_item: b.set_show_dialog_item(True)
+    m, now = b.get_model(), Gio.AppInfo.get_default_for_type(kind, False)
+    for row in list(m):                                          # hidden launchers repeat a program under the same name
+        a = row[0]
+        if a and not a.should_show() and not (now and a.get_id() == now.get_id()): m.remove(row.iter)
+    return b
+
+
 def themed_icon(name, size):
     i = Gtk.Image()
     i.set_from_gicon(name, Gtk.IconSize.DIALOG) if isinstance(name, Gio.Icon) else i.set_from_icon_name(name, Gtk.IconSize.DIALOG)
