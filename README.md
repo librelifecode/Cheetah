@@ -3,7 +3,7 @@
 A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 26,000 lines of C and Python you can read.
 
-**Version 1.3.0, beta.** Expect rough edges. It is installed beside your present desktop, so you can
+**Version 1.3.1, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
 
 [Install](#install) · [What is in it](#what-is-in-it) · [Keys](#keys) · [Settings](#settings) ·
@@ -36,10 +36,10 @@ You need Debian 13 (trixie) or newer, using an X11 session.
 
 ### From the release package (64-bit Intel and AMD)
 
-Download `cheetah-desktop_1.3.0_amd64.deb` from the
+Download `cheetah-desktop_1.3.1_amd64.deb` from the
 [releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
 
-    sudo apt install ./cheetah-desktop_1.3.0_amd64.deb
+    sudo apt install ./cheetah-desktop_1.3.1_amd64.deb
 
 Log out and choose **Cheetah** on the login screen. Your present desktop stays installed and
 untouched; choose it again there whenever you like.
@@ -52,7 +52,7 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
       libcairo2-dev libpango1.0-dev libglib2.0-dev
     make deb
-    sudo apt install ./dist/cheetah-desktop_1.3.0_*.deb
+    sudo apt install ./dist/cheetah-desktop_1.3.1_*.deb
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
