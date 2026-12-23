@@ -11,6 +11,10 @@ go back to that one at any time.
 
 ![The desktop, with the Finder, a preferences pane and the Calculator](docs/screenshot.png)
 
+And in dark mode:
+
+![The same desktop in dark mode](docs/screenshot-dark.png)
+
 The icons are from [Mac-OS-X-Cheetah](https://github.com/B00merang-Artwork/Mac-OS-X-Cheetah)
 by B00merang Artwork (Elbullazul). That set includes Apple's logo and artwork, states no licence
 of its own, and is not covered by this project's licence. The rest of the artwork is original and
