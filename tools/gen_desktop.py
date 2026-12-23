@@ -32,6 +32,7 @@ APPS = [  # id, name, generic, command, icon, categories, keywords, mime, extra
     ("Expander", "Expander", "Archive Utility", "cheetah-expander %F", "cheetah-expander", "Utility;Archiving;Compression;", "zip;tar;extract;unpack;", ARCH, ""),
     ("Launchpad", "Launchpad", "Application Launcher", "cheetah-launchpad", "cheetah-launchpad", "System;Core;", "apps;programs;launcher;start;", "", "SHELL"),
     ("HelpViewer", "Help Viewer", "Help", "cheetah-help-viewer", "cheetah-help-viewer", "Utility;Documentation;", "help;manual;guide;", "", ""),
+    ("Welcome", "Welcome to Cheetah", "Welcome", "cheetah-welcome", "cheetah", "System;Documentation;", "tour;start;new;update;notes;", "", ""),
     ("About", "About This Computer", "System Information", "cheetah-about", "cheetah", "System;", "hardware;version;", "", ""),
 ]
 

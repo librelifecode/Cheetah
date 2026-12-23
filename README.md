@@ -134,12 +134,21 @@ System Preferences writes `~/.config/cheetah/cheetah.conf`. It is a plain text f
 work at once. [`data/etc/cheetah.conf`](data/etc/cheetah.conf) lists every key with its default, and a
 copy in `/etc/xdg/cheetah/` sets them for everyone. `man cheetah` describes the commands.
 
+### Welcome window
+
+It opens when Cheetah starts, with a short tour, a few choices and the update notes, until you untick
+"Open this window when Cheetah starts" in it or in System Preferences, under Login Items. The paw menu
+always has it. The notes are in [`data/updates.md`](data/updates.md): add a heading at the top for each update.
+
 ### Icon themes
 
 Any icon theme on GitHub can take the place of Cheetah's icons: in System Preferences, under General,
 click Add… beside Icons and enter the address of its page. For a theme kept in a folder of a larger
 project, enter the address of that folder. Cheetah downloads it into `~/.local/share`, keeps only its
 PNG and SVG pictures, and uses its own icons for whatever the theme lacks. Add it again to update it.
+
+The welcome window has a button that does this for one theme, Mac OS X Cheetah by B00merang Artwork,
+whose page states no licence. Nothing is downloaded until you press it.
 
 These themes are not part of Cheetah and have licences of their own. Check that you may use the one you add.
 
@@ -175,6 +184,8 @@ When reporting a problem, say which Debian version you use and include what thos
     data/            icons, GTK themes, wallpapers, desktop entries, defaults
     tools/           the scripts that draw and write data/
     tests/           make check
+
+Say what is new for the people who use it in `data/updates.md`; the welcome window shows it after the update.
 
 `make` builds, `make check` checks the sources and runs the tests (it needs a display),
 `make assets` draws the artwork again. Icons are drawn in `tools/gen_icons.py`; please don't add any

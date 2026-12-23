@@ -17,6 +17,7 @@ import ssl
 import struct
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -500,6 +501,11 @@ def links_of(store):
     return out
 
 
+def installed(store):
+    """The ids of the themes a store holds."""
+    return [os.path.basename(p) for p in links_of(store)]
+
+
 def unlink(store):
     for p in links_of(store): os.unlink(p)
 
@@ -519,3 +525,29 @@ def remove(ident):
     if not store: return
     unlink(store)
     shutil.rmtree(os.path.join(homes()[0], store), ignore_errors=True)
+
+
+class Fetch:
+    """install() in the background. told(text) says how far it is, and done(id, trouble) ends it, both
+    on the main loop; after stop(), done gets neither."""
+
+    def __init__(self, address, told, done):
+        self.told, self.done, self.stopped, self.shown = told, done, threading.Event(), 0
+        told("Connecting to GitHub…")
+        threading.Thread(target=self.work, args=(address,), daemon=True).start()
+
+    def stop(self): self.stopped.set()
+
+    def progress(self, n):
+        if n is not None and n - self.shown < 500000: return
+        self.shown = n
+        text = "Preparing the icons…" if n is None else "Downloading: %.1f MB" % (n / 1e6)
+        GLib.idle_add(lambda: not self.stopped.is_set() and self.told(text) and False)
+
+    def work(self, address):
+        ident = trouble = None
+        try: ident = install(address, self.progress, self.stopped.is_set)
+        except Cancelled: pass
+        except Trouble as e: trouble = str(e)
+        except Exception as e: trouble = "Something unexpected happened: %s" % e
+        GLib.idle_add(lambda: self.done(ident, trouble) and False)

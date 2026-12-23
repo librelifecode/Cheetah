@@ -1,6 +1,7 @@
 """System Preferences.
 
-cheetah-preferences [PANE]"""
+cheetah-preferences [PANE]
+cheetah-preferences general --add-icon-theme    asks for the address of an icon theme"""
 import time
 
 from .. import appdb
@@ -114,6 +115,12 @@ class Prefs(Window):
         if self.now == k and not again: return
         self.now = k; self.put(PANES[k](self), PANES[k].title)
 
+    def add_icon_theme(self):
+        """Open General with its question for an address, unless it is busy with one."""
+        self.open_pane("general"); pane = self.body.get_children()[0]
+        asking = any(x.get_transient_for() is self and x.get_visible() for x in Gtk.Window.list_toplevels())
+        if not pane.fetching and not asking: pane.ask_theme()
+
     def search(self, go=False):
         t = self.find.get_text().strip().casefold()
         if t and self.now is not None: self.now = None; self.put(self.grid(), "System Preferences")
@@ -180,6 +187,7 @@ class Preferences(App):
         a = [x for x in cl.get_arguments()[1:] if not x.startswith("-")]; w = self.win()
         if a: w.open_pane(a[0])
         w.present_with_time(Gtk.get_current_event_time())
+        if "--add-icon-theme" in cl.get_arguments(): w.add_icon_theme()
         return 0
 
 

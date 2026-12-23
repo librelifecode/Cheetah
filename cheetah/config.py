@@ -29,6 +29,7 @@ DEFAULTS = {
     "dictionary": dict(server=False, host="dict.org", database="*", off="", asked=False, size=10),
     "grab": dict(folder="", pointer=False, sound="none"),
     "session": dict(confirm_logout=True, autostart=True),
+    "welcome": dict(startup=True, seen=""),
     "terminal": dict(font="Monaco,DejaVu Sans Mono 10", foreground="#000000", background="#ffffff", opacity=1.0, scrollback=10000, cursor="block", bell=False, columns=80, rows=24),
 }
 
