@@ -268,7 +268,7 @@ def view_options(win):
         c = Gtk.CheckButton(label=text, active=conf.get(g, key)); c.connect("toggled", lambda b: conf.set(g, key, b.get_active())); v.pack_start(c, False, False, 0)
     v.pack_start(Gtk.Separator(), False, False, 6)
     if desk:
-        check("Show icons on the desktop", "desktop", "icons"); check("Show disks", "desktop", "show_disks"); check("Show home folder", "desktop", "show_home")
+        check("Show icons on the desktop", "desktop", "icons"); check("Show disks", "desktop", "show_disks"); check("Show home folder", "desktop", "show_home"); check("Hide .desktop files", "desktop", "hide_desktop_files")
     else:
         v.pack_start(label("Arrange by:", "aqua-strong"), False, False, 0)
         first = None

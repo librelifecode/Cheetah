@@ -10,7 +10,7 @@ DEFAULTS = {
     "appearance": dict(accent="blue", theme="", icon_theme="Cheetah", font="Lucida Grande,DejaVu Sans 9", mono_font="Monaco,DejaVu Sans Mono 9",
                        cursor_theme="default", cursor_size=24, dpi=96, animations=True, antialias=1, hint_style="hintslight", rgba="none", click_jumps=False, recent_items=10, dark=False),
     "windows": dict(compositing=True, shadows=True, sheets=True, snap=True, focus="click", minimize_effect="genie", double_click="minimize", workspaces=4, mouse_modifier="Super"),
-    "desktop": dict(wallpaper="", mode="fill", color="#2f5b9d", icons=True, icon_size=48, show_disks=True, show_home=False, single_click=False, rotate=0, random=False),
+    "desktop": dict(wallpaper="", mode="fill", color="#2f5b9d", icons=True, icon_size=48, show_disks=True, show_home=False, hide_desktop_files=False, single_click=False, rotate=0, random=False),
     "dock": dict(items="", position="bottom", size=48, magnify=True, magnified=96, autohide=False, bounce=True, minimize_into_app=False, indicators=True, has_launchpad=False),
     "menubar": dict(global_menu=True, clock=True, clock_24h=False, clock_seconds=False, clock_day=True, clock_date=False, volume=True, battery=True, battery_percent=False, network=True, workspaces=True, clipboard=False),
     "keyboard": dict(repeat=True, repeat_delay=400, repeat_rate=30, layout="", variant="", options="", numlock=False),
