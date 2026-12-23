@@ -3,7 +3,7 @@
 A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 26,000 lines of C and Python you can read.
 
-**Version 1.3.1, beta.** Expect rough edges. It is installed beside your present desktop, so you can
+**Version 1.3.2, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
 
 [Install](#install) · [What is in it](#what-is-in-it) · [Keys](#keys) · [Settings](#settings) ·
@@ -34,12 +34,23 @@ drawn by the scripts in `tools/`. This project has nothing to do with Apple.
 
 You need Debian 13 (trixie) or newer, using an X11 session.
 
+### From the Debian repository (recommended, 64-bit Intel and AMD)
+
+Add the repository once:
+
+    sudo install -d -m 755 /etc/apt/keyrings
+    sudo wget -O /etc/apt/keyrings/cheetah.gpg https://librelifecode.github.io/Cheetah/apt/cheetah.gpg
+    printf 'Types: deb\nURIs: https://librelifecode.github.io/Cheetah/apt\nSuites: beta\nComponents: main\nArchitectures: amd64\nSigned-By: /etc/apt/keyrings/cheetah.gpg\n' | sudo tee /etc/apt/sources.list.d/cheetah.sources
+
+Then `sudo apt update && sudo apt install cheetah-desktop`. Updates arrive with your usual `apt upgrade`.
+The [web page](https://librelifecode.github.io/Cheetah/) has the same steps.
+
 ### From the release package (64-bit Intel and AMD)
 
-Download `cheetah-desktop_1.3.1_amd64.deb` from the
+Download `cheetah-desktop_1.3.2_amd64.deb` from the
 [releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
 
-    sudo apt install ./cheetah-desktop_1.3.1_amd64.deb
+    sudo apt install ./cheetah-desktop_1.3.2_amd64.deb
 
 Log out and choose **Cheetah** on the login screen. Your present desktop stays installed and
 untouched; choose it again there whenever you like.
@@ -52,7 +63,7 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
       libcairo2-dev libpango1.0-dev libglib2.0-dev
     make deb
-    sudo apt install ./dist/cheetah-desktop_1.3.1_*.deb
+    sudo apt install ./dist/cheetah-desktop_1.3.2_*.deb
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
@@ -161,6 +172,9 @@ When reporting a problem, say which Debian version you use and include what thos
 `make` builds, `make check` checks the sources and runs the tests (it needs a display),
 `make assets` draws the artwork again; `tools/import_icons.py` rebuilds the icons from a copy of
 the icon set.
+
+GitHub builds the package on every push to `main` and publishes it to the Debian repository; pushing an
+annotated `v*` tag also makes a release, with the tag's message as its notes.
 
 ## Licence
 
