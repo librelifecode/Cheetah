@@ -68,7 +68,7 @@ It has its own settings there, and sleep, restart and network changes are only p
 | xfce4-session, light-locker | `cheetah-session` and `cheetah-lock`: login, autostart, idle, sleep, screen savers, lock screen |
 | xfce4-notifyd, polkit agent | notifications and administrator password dialogs, built in |
 | appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders and search; Sherlock and the launcher (Super+Space) |
-| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal, Player; Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
+| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, subtitles, frame by frame); Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
 | taskmanager, screenshooter, xarchiver | Process Viewer, Grab, Expander (expand, or browse an archive and take out only what you need) |
 | and more | Calculator, Clock, Stickies, Key Caps, and Help Viewer for the help (F1 in any Cheetah program) |
 

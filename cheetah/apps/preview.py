@@ -9,7 +9,6 @@ import math
 import os
 import re
 import subprocess
-import tempfile
 import threading
 from collections import OrderedDict
 
@@ -18,7 +17,7 @@ import cairo
 from .. import pictures
 from ..config import conf                                           # noqa: E402
 from ..docapp import DocApp, takes_files                            # noqa: E402
-from ..ui import HELP, WINDOW, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, alert, button, file_dialog, hbox, human_size, label, run, scrolled, spawn, vbox  # noqa: E402
+from ..ui import HELP, WINDOW, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, alert, button, dark, file_dialog, hbox, human_size, label, popup, run, scrolled, spawn, vbox  # noqa: E402
 
 R = GdkPixbuf.PixbufRotation
 GAP = 14                    # between PDF pages, in document pixels
@@ -39,7 +38,15 @@ class Picture:
         else: self.anim = a; self.it = a.get_iter(None); self.pb = self.it.get_pixbuf()
         self.svg = path.lower().endswith((".svg", ".svgz"))
         self.size = self.pb.get_width(), self.pb.get_height()
-        self.sharp = {}
+        self.sharp, self.ready = {}, None
+
+    def shown(self, pb, k):
+        """The picture ready to put on the screen, k times its size. Kept, for scaling a photo takes far longer than showing it."""
+        k = min(1, k)
+        if not self.ready or self.ready[0] is not pb or self.ready[1] != k:
+            small = pb if k == 1 else pb.scale_simple(max(1, round(pb.get_width() * k)), max(1, round(pb.get_height() * k)), GdkPixbuf.InterpType.BILINEAR)
+            self.ready = pb, k, Gdk.cairo_surface_create_from_pixbuf(small, 1, None)
+        return self.ready[2]
 
     def paint(self, cr, page, zoom, again):
         pb = self.pb
@@ -51,8 +58,9 @@ class Picture:
                 try: self.sharp[want] = GdkPixbuf.Pixbuf.new_from_file_at_size(self.path, want, -1)
                 except GLib.Error: self.sharp[want] = pb
             pb = self.sharp[want]; k = self.size[0] / pb.get_width()
-        cr.scale(zoom * k, zoom * k)
-        Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0)
+        im = self.shown(pb, zoom * k * cr.get_target().get_device_scale()[0])
+        cr.scale(self.size[0] * zoom / im.get_width(), self.size[1] * zoom / im.get_height())
+        cr.set_source_surface(im, 0, 0)
         cr.get_source().set_filter(cairo.FILTER_NEAREST if zoom * k >= 3 else cairo.FILTER_GOOD)
         cr.paint()
 
@@ -108,6 +116,15 @@ def pdf_words(path, sizes):
     return pages
 
 
+def pdf_page(path, n, *size):
+    """One page as a pixbuf. Plain pixels through a pipe: packing them as PNG first takes ten times as long."""
+    data = subprocess.run(["pdftoppm", "-singlefile", *size, "-f", str(n), "-l", str(n), path], timeout=120, capture_output=True).stdout
+    m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+    if not m: raise ValueError("The page could not be drawn.")
+    w, h = int(m.group(1)), int(m.group(2))
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(data[m.end():m.end() + w * h * 3]), GdkPixbuf.Colorspace.RGB, False, 8, w, h, w * 3)
+
+
 class Pdf:
     """Pages drawn by poppler's pdftoppm in the background, one under the other."""
     anim, edits, pb = None, 0, None
@@ -120,7 +137,6 @@ class Pdf:
         self.tops, y = [], 0
         for _, h in self.sizes: self.tops.append(y); y += h + GAP
         self.size = (self.width, y - GAP)
-        self.tmp = tempfile.TemporaryDirectory(prefix="cheetah-pdf")
         self.cache, self.wanted, self.busy, self.again = OrderedDict(), [], False, None
         self.words, self.reading = None, False
 
@@ -135,38 +151,39 @@ class Pdf:
     def paint(self, cr, page, zoom, again):
         x0, y0, x1, y1 = cr.clip_extents()
         dpi = max(36, min(400, round(96 * zoom)))
-        want = []
+        want, last = [], 0
         for n in range(self.page_at(y0 / zoom - GAP), self.pages + 1):
             px, py, w, h = (v * zoom for v in self.rect(n))
             if py > y1: break
+            last = n
             cr.set_source_rgba(0, 0, 0, .25); cr.rectangle(px + 2, py + 3, w, h); cr.fill()
             cr.set_source_rgb(1, 1, 1); cr.rectangle(px, py, w, h); cr.fill()
             got = self.cache.get((n, dpi)) or next((v for (p, _), v in reversed(list(self.cache.items())) if p == n), None)
             if (n, dpi) not in self.cache: want.append((n, dpi))
             if got:
                 cr.save(); cr.translate(px, py); cr.scale(w / got.get_width(), h / got.get_height())
-                Gdk.cairo_set_source_pixbuf(cr, got, 0, 0); cr.get_source().set_filter(cairo.FILTER_GOOD); cr.paint(); cr.restore()
+                cr.set_source_surface(got, 0, 0); cr.get_source().set_filter(cairo.FILTER_GOOD); cr.paint(); cr.restore()
+        if last and last < self.pages and (last + 1, dpi) not in self.cache: want.append((last + 1, dpi))         # the page that comes next
         self.wanted, self.again = want, again
         self.work()
 
     def work(self):
         if self.busy or not self.wanted: return
         (page, dpi), self.busy = self.wanted.pop(0), True
-        out = os.path.join(self.tmp.name, "p%d-%d" % (page, dpi))
 
         def go():
-            pb = None
-            try:
-                subprocess.run(["pdftoppm", "-png", "-singlefile", "-r", str(dpi), "-f", str(page), "-l", str(page), self.path, out], timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                pb = GdkPixbuf.Pixbuf.new_from_file(out + ".png"); os.unlink(out + ".png")
-            except (OSError, GLib.Error, subprocess.TimeoutExpired): pass
-            GLib.idle_add(done, pb)
+            im = None
+            try: im = Gdk.cairo_surface_create_from_pixbuf(pdf_page(self.path, page, "-r", str(dpi)), 1, None)
+            except (OSError, ValueError, GLib.Error, subprocess.TimeoutExpired): pass
+            GLib.idle_add(done, im)
 
-        def done(pb):
+        def done(im):
             self.busy = False
-            if pb:
-                self.cache[(page, dpi)] = pb
-                while len(self.cache) > 16: self.cache.popitem(last=False)
+            if im:
+                self.cache[(page, dpi)] = im; room = 160 << 20                       # keep pages up to 160 MB
+                for k, v in reversed(list(self.cache.items())):
+                    room -= v.get_stride() * v.get_height()
+                    if room < 0 and k != (page, dpi): del self.cache[k]
                 if self.again: self.again()
             self.work()
             return False
@@ -184,11 +201,7 @@ class Pdf:
             GLib.idle_add(lambda: (setattr(self, "words", words), then(), False)[-1])
         threading.Thread(target=go, daemon=True).start()
 
-    def page_picture(self, n, dpi=150):
-        out = os.path.join(self.tmp.name, "export%d" % n)
-        subprocess.run(["pdftoppm", "-png", "-singlefile", "-r", str(dpi), "-f", str(n), "-l", str(n), self.path, out], stderr=subprocess.DEVNULL, timeout=120)
-        pb = GdkPixbuf.Pixbuf.new_from_file(out + ".png"); os.unlink(out + ".png")
-        return pb
+    def page_picture(self, n, dpi=150): return pdf_page(self.path, n, "-r", str(dpi))
 
 
 def adjusted(pb, exposure, contrast, saturation):
@@ -214,7 +227,9 @@ class Viewer(Window):
     def __init__(self, app, path):
         super().__init__(app, os.path.basename(path), 640, 520)
         self.doc, self.path, self.page, self.zoom, self.fit, self.sel, self.crop, self.slides, self.kin = None, path, 1, 1.0, True, None, False, 0, []
-        self.tsel, self.selecting, self.found, self.at_found, self.thumb_gen, self.syncing = None, False, [], -1, 0, False
+        self.tsel, self.selecting, self.found, self.at_found, self.syncing = None, False, [], -1, False
+        self.past, self.future, self.near, self.loading, self.items, self.images, self.todo, self.drawing = [], [], OrderedDict(), None, None, [], set(), False
+        self.settling, self.spot, self._shown_zoom = False, 0, 0
         t = self.add_toolbar()
         self.b = {n: t.tool(i, l, f) for n, i, l, f in (("prev", "go-previous", "Previous", self.act_previous), ("next", "go-next", "Next", self.act_next))}
         t.space(False, line=True)
@@ -246,12 +261,14 @@ class Viewer(Window):
         self.sw = scrolled(self.area, corner=True); self.sw.get_style_context().add_class("viewer")
         self.sw.connect("size-allocate", lambda *a: self.fit and GLib.idle_add(self.fitted))
         self.sw.get_vadjustment().connect("value-changed", lambda *a: self.scrolled_to())
+        self.sw.get_child().set_focus_vadjustment(Gtk.Adjustment())     # or GTK goes to the top whenever the page gets the focus
 
         # sidebar: pages, or the pictures in the folder
         self.thumbs = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True)
         self.thumbs.get_style_context().add_class("view")
         self.thumbs.connect("row-selected", self.thumb_chosen)
         ts = self.thumb_sw = scrolled(self.thumbs, Gtk.PolicyType.NEVER); ts.set_size_request(THUMB + 44, -1)
+        for x in ("value-changed", "changed"): ts.get_vadjustment().connect(x, lambda *a: self.draw_thumbs())
         self.side = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT, reveal_child=False)
         sb = Gtk.Box(); sb.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0); sb.pack_start(ts, True, True, 0)
         self.side.add(sb)
@@ -269,18 +286,18 @@ class Viewer(Window):
     def _gone(self, *a):
         for i in (self.anim_id, self.slides):
             if i: GLib.source_remove(i)
-        self.thumb_gen += 1
-        self.doc = None
+        self.doc, self.todo = None, set()
 
     def pdf(self): return isinstance(self.doc, Pdf)
 
     # --- loading
     def load(self, path):
-        try: doc = Pdf(path) if Gio.content_type_guess(path, None)[0] == "application/pdf" else Picture(path)
+        try: doc = Pdf(path) if Gio.content_type_guess(path, None)[0] == "application/pdf" else self.take_near(path) or Picture(path)
         except (GLib.Error, ValueError, OSError, subprocess.TimeoutExpired) as e:
             alert(self if self.get_visible() else None, "“%s” could not be opened." % os.path.basename(path), getattr(e, "message", str(e))); return False
         if self.anim_id: GLib.source_remove(self.anim_id); self.anim_id = 0
-        self.doc, self.path, self.page, self.sel, self.crop, self.tsel = doc, path, 1, None, False, None
+        was = self.path
+        self.doc, self.path, self.page, self.sel, self.crop, self.tsel, self.past, self.future = doc, path, 1, None, False, None, [], []
         self._shown_zoom = 0
         if isinstance(doc, Pdf) and doc.pages <= 400: doc.read_text(lambda: self.area.queue_draw())
         self.found, self.at_found = [], -1
@@ -295,13 +312,44 @@ class Viewer(Window):
         if doc.anim: self.anim_id = GLib.timeout_add(max(20, doc.it.get_delay_time()), self.frame)
         if self.fit: self.fitted()
         else: self.resized()
-        if self.pdf() or self.kin is not old_kin or not self.thumbs.get_children(): self.fill_thumbs()
+        if self.pdf() or self.kin is not old_kin: self.fill_thumbs()
         else: self.sync_thumbs()
+        if not self.pdf(): self.look_ahead(was)
         if self.findbar.get_reveal_child():
             if self.pdf(): self.search()
             else: self.close_find()
         self.update()
         return True
+
+    def take_near(self, path):
+        """A picture made ready beforehand, unless the file has changed since."""
+        when, doc = self.near.pop(path, (None, None))
+        try: return doc if doc and when == os.stat(path).st_mtime_ns else None
+        except OSError: return None
+
+    def look_ahead(self, was):
+        """Open the next picture in the background, so that leafing through a folder does not wait."""
+        if len(self.kin) < 2 or self.path not in self.kin: return
+        n = self.kin.index(self.path); by = -1 if was == self.kin[(n + 1) % len(self.kin)] and len(self.kin) > 2 else 1
+        p = self.kin[(n + by) % len(self.kin)]
+        if p in self.near or self.loading: return
+        self.loading = p
+
+        def go():
+            got = None
+            try:
+                _, w, h = GdkPixbuf.Pixbuf.get_file_info(p)
+                if 0 < w * h <= 50e6: got = os.stat(p).st_mtime_ns, Picture(p)
+            except (GLib.Error, OSError): pass
+            GLib.idle_add(done, got)
+
+        def done(got):
+            self.loading = None
+            if self.doc and got and not got[1].anim:
+                self.near[p] = got
+                while len(self.near) > 2: self.near.popitem(last=False)
+            return False
+        threading.Thread(target=go, daemon=True).start()
 
     def frame(self):
         d = self.doc
@@ -325,6 +373,7 @@ class Viewer(Window):
         for n in ("left", "right", "crop", "desk"): self.b[n].set_sensitive(not pdf)
         self.b["find"].set_visible(pdf)
         for n in ("rotate-left", "rotate-right", "flip-h", "flip-v", "crop", "save", "save-as", "wallpaper", "adjust-size", "adjust-color", "black-white"): self.enable(n, not pdf)
+        self.enable("undo", bool(self.past)); self.enable("redo", bool(self.future))
         for n in ("find", "find-next", "find-previous", "go-to-page"): self.enable(n, pdf)
         z = "%d%%" % round(self.zoom * 100)
         if pdf:
@@ -348,6 +397,7 @@ class Viewer(Window):
     def fitted(self):
         if not self.doc: return False
         a = self.sw.get_allocation()
+        if a.width < 40: return False                                # not laid out yet
         w, h = self.doc.sizes[self.page - 1] if self.pdf() else self.doc.size
         if self.pdf(): w = self.doc.width
         z = max(.01, min((a.width - 18) / w, (a.height - 4) / h))
@@ -358,13 +408,20 @@ class Viewer(Window):
 
     def resized(self):
         w, h = self.doc.size
-        top = self.doc.tops[self.page - 1] if self.pdf() else 0
         if self.pdf(): self.area.set_size_request(int(w * self.zoom), int(h * self.zoom))
         else: self.area.set_size_request(-1 if self.fit else int(w * self.zoom), -1 if self.fit else int(h * self.zoom))
-        if self.pdf() and abs(self.zoom - getattr(self, "_shown_zoom", 0)) > 1e-4:       # keep the same page in view at the new size
+        if self.pdf() and abs(self.zoom - self._shown_zoom) > 1e-4:       # keep the same lines in view at the new size
+            if not self.settling: self.spot = self.sw.get_vadjustment().get_value() / self._shown_zoom if self._shown_zoom else 0; self.settling = self.syncing = True; GLib.idle_add(self.settle)
             self._shown_zoom = self.zoom
-            GLib.idle_add(lambda: (self.sw.get_vadjustment().set_value(top * self.zoom), False)[1])
         self.area.queue_draw(); self.update()
+
+    def scroll(self, y): self.spot = y / self.zoom; self.sw.get_vadjustment().set_value(y)
+
+    def settle(self):
+        """The document has its new size: go back to where one was reading."""
+        self.settling = False
+        if self.doc: self.sw.get_vadjustment().set_value(self.spot * self.zoom); self.syncing = False; self.scrolled_to()
+        return False
 
     def set_zoom(self, z): self.fit = False; self.zoom = max(.02, min(20, z)); self.resized()
     def act_zoom_in(self): self.set_zoom(self.zoom * 1.25)
@@ -374,10 +431,11 @@ class Viewer(Window):
 
     def offset(self):
         w, h = self.doc.size[0] * self.zoom, self.doc.size[1] * self.zoom
-        return max(0, round((self.area.get_allocated_width() - w) / 2)), max(0, round((self.area.get_allocated_height() - h) / 2))
+        high = min(self.area.get_allocated_height(), max(h, self.sw.get_vadjustment().get_page_size()))           # a new size takes a moment to arrive
+        return max(0, round((self.area.get_allocated_width() - w) / 2)), max(0, round((high - h) / 2))
 
     def scrolled_to(self):
-        if not self.pdf() or self.syncing: return
+        if not self.pdf() or self.syncing or self.sw.get_allocated_width() < 40: return
         v = self.sw.get_vadjustment()
         _, oy = self.offset()
         p = self.doc.page_at((v.get_value() + v.get_page_size() / 3 - oy) / self.zoom)
@@ -385,7 +443,6 @@ class Viewer(Window):
 
     def draw(self, w, cr):
         full = getattr(self, "full", False)
-        from ..ui import dark
         cr.set_source_rgb(*((0, 0, 0) if full else (.16, .165, .18) if dark() else (.86, .87, .89))); cr.paint()
         if not self.doc: return
         ox, oy = self.offset()
@@ -510,7 +567,7 @@ class Viewer(Window):
         ox, oy = self.offset()
         v, h = self.sw.get_vadjustment(), self.sw.get_hadjustment()
         y = oy + (py + y0) * self.zoom
-        if not v.get_value() + 20 < y < v.get_value() + v.get_page_size() - 40: v.set_value(max(0, y - v.get_page_size() / 3))
+        if not v.get_value() + 20 < y < v.get_value() + v.get_page_size() - 40: self.scroll(max(0, y - v.get_page_size() / 3))
         x = ox + (px + x0) * self.zoom
         if not h.get_value() < x < h.get_value() + h.get_page_size() - 40: h.set_value(max(0, x - h.get_page_size() / 3))
 
@@ -601,8 +658,7 @@ class Viewer(Window):
         else: rows += [None, ("Set as Desktop Picture", "win.wallpaper"), None, ("Rotate Left", "win.rotate-left"), ("Rotate Right", "win.rotate-right"), ("Adjust Size…", "win.adjust-size"), ("Adjust Color…", "win.adjust-color")]
         rows += [None, ("Export…", "win.export"), ("Show in Finder", "win.reveal"), ("Show Info", "win.info")]
         if not pdf: rows += [None, ("Move to Trash", "win.trash")]
-        from ..ui import build_menu
-        m = Gtk.Menu.new_from_model(build_menu(rows)); m.attach_to_widget(self, None); m.popup_at_pointer(e)
+        popup(self, rows, e)
 
     # --- moving about
     def go_page(self, p):
@@ -610,8 +666,8 @@ class Viewer(Window):
         _, oy = self.offset()
         self.page = p
         self.syncing = True
-        self.sw.get_vadjustment().set_value(oy + self.doc.tops[p - 1] * self.zoom - (6 if p > 1 else 0))
-        self.syncing = False
+        self.scroll(oy + self.doc.tops[p - 1] * self.zoom - (6 if p > 1 else 0))
+        self.syncing = self.settling
         self.update(); self.sync_thumbs()
 
     def turn(self, by):
@@ -651,39 +707,49 @@ class Viewer(Window):
         self.sync_thumbs()
 
     def fill_thumbs(self):
+        """A row for every page or picture, made only once the sidebar is open."""
+        self.items, self.todo = None, set()
         for c in self.thumbs.get_children(): c.destroy()
-        self.thumb_gen += 1
-        gen = self.thumb_gen
-        if self.pdf(): items = [(str(n), None) for n in range(1, min(self.doc.pages, 1000) + 1)]
-        else: items = [(os.path.basename(p), p) for p in self.kin[:600]]
-        images = []
-        for text, path in items:
+        if self.side.get_reveal_child(): self.sync_thumbs()
+
+    def rows(self):
+        if self.items is not None: return
+        self.items = list(range(1, min(self.doc.pages, 1000) + 1)) if self.pdf() else self.kin[:600]
+        self.images = []
+        for t in self.items:
+            path = isinstance(t, str)
             im = Gtk.Image(); im.set_size_request(THUMB, THUMB if path else int(THUMB * 1.3))
-            l = Gtk.Label(label=text, ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=16); l.get_style_context().add_class("aqua-small")
-            row = Gtk.ListBoxRow(); row.add(vbox(im, l, spacing=3, margin=6)); row.target = path or int(text)
-            self.thumbs.add(row); images.append(im)
-        self.thumbs.show_all()
-        doc = self.doc
+            l = Gtk.Label(label=os.path.basename(t) if path else str(t), ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=16); l.get_style_context().add_class("aqua-small")
+            row = Gtk.ListBoxRow(); row.add(vbox(im, l, spacing=3, margin=6)); row.target = t
+            self.thumbs.add(row); self.images.append(im)
+        self.thumbs.show_all(); self.todo = set(range(len(self.items)))
+
+    def draw_thumbs(self):
+        """The small pictures in view and just below, one after another in the background."""
+        if self.drawing or not self.todo or not self.side.get_reveal_child(): return
+        a, n = self.thumb_sw.get_vadjustment(), len(self.items)
+        if a.get_upper() <= a.get_page_size() * 1.01 and n > 20: return                      # not laid out yet
+        first = int(a.get_value() / a.get_upper() * n); last = int((a.get_value() + 1.5 * a.get_page_size()) / a.get_upper() * n) + 1
+        k = min((i for i in self.todo if first <= i <= last), default=None)
+        if k is None: return
+        items, t, path, self.drawing = self.items, self.items[k], self.path, True; self.todo.discard(k)
 
         def go():
-            for k, (text, path) in enumerate(items):
-                if gen != self.thumb_gen: return
-                pb = None
-                try:
-                    if path: pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, THUMB, THUMB, True)
-                    else:
-                        out = os.path.join(doc.tmp.name, "t%d" % (k + 1))
-                        subprocess.run(["pdftoppm", "-png", "-singlefile", "-scale-to", str(THUMB), "-f", str(k + 1), "-l", str(k + 1), doc.path, out], timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        pb = GdkPixbuf.Pixbuf.new_from_file(out + ".png"); os.unlink(out + ".png")
-                except (GLib.Error, OSError, subprocess.TimeoutExpired): pass
-                if pb: GLib.idle_add(lambda im=images[k], pb=pb: gen == self.thumb_gen and im.set_from_pixbuf(pb) and False)
-        if self.side.get_reveal_child(): threading.Thread(target=go, daemon=True).start()
-        else: self._pending_thumbs = go
-        self.sync_thumbs()
+            pb = None
+            try: pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(t, THUMB, THUMB, True).apply_embedded_orientation() if isinstance(t, str) else pdf_page(path, t, "-scale-to", str(THUMB))
+            except (GLib.Error, OSError, ValueError, subprocess.TimeoutExpired): pass
+            GLib.idle_add(done, pb)
+
+        def done(pb):
+            self.drawing = False
+            if pb and items is self.items: self.images[k].set_from_pixbuf(pb)
+            self.draw_thumbs()
+            return False
+        threading.Thread(target=go, daemon=True).start()
 
     def sync_thumbs(self):
-        go = getattr(self, "_pending_thumbs", None)
-        if go and self.side.get_reveal_child(): self._pending_thumbs = None; threading.Thread(target=go, daemon=True).start()
+        if not self.side.get_reveal_child() or not self.doc: return
+        self.rows(); GLib.idle_add(lambda: self.draw_thumbs())
         want = self.page if self.pdf() else self.path
         for row in self.thumbs.get_children():
             if row.target == want:
@@ -701,7 +767,18 @@ class Viewer(Window):
             self.fit = True; self.area.set_size_request(-1, -1); self.load(row.target)
 
     # --- changes
-    def altered(self, pb): self.doc.change(pb); self.set_modified(True); self.sel = None; self.fitted() if self.fit else self.resized()
+    def altered(self, pb):
+        self.past.append((self.doc.pb, self.modified)); del self.past[:-12]; self.future.clear()
+        self.changed(pb, True)
+
+    def changed(self, pb, dirty): self.doc.change(pb); self.set_modified(dirty); self.sel = None; self.fitted() if self.fit else self.resized()
+
+    def step_back(self, a, b):
+        if not a: return
+        pb, dirty = a.pop(); b.append((self.doc.pb, self.modified)); self.changed(pb, dirty)
+
+    def act_undo(self): self.step_back(self.past, self.future)
+    def act_redo(self): self.step_back(self.future, self.past)
     def act_rotate_left(self): self.altered(self.doc.pb.rotate_simple(R.COUNTERCLOCKWISE))
     def act_rotate_right(self): self.altered(self.doc.pb.rotate_simple(R.CLOCKWISE))
     def act_flip_h(self): self.altered(self.doc.pb.flip(True))
@@ -801,6 +878,8 @@ class Viewer(Window):
         except (GLib.Error, OSError) as e: alert(self, "The picture could not be saved.", getattr(e, "message", str(e))); return
         if pb is not None: self.say("Exported as “%s”." % os.path.basename(path)); return
         self.set_modified(False)
+        self.past, self.future = [(p, True) for p, _ in self.past], [(p, True) for p, _ in self.future]        # what is on the disk is this one now
+        self.near.pop(path, None)
         if then: then()
         elif path != self.path: self.kin = []; self.load(path)
 
@@ -838,7 +917,7 @@ class Viewer(Window):
                 if not os.path.splitext(p)[1]: p += "." + ext
                 if self.pdf():
                     try: pb = self.doc.page_picture(self.page, int(dpi.get_active_id()))
-                    except (GLib.Error, OSError, subprocess.TimeoutExpired) as e: alert(self, "The page could not be exported.", getattr(e, "message", str(e))); return
+                    except (GLib.Error, OSError, ValueError, subprocess.TimeoutExpired) as e: alert(self, "The page could not be exported.", getattr(e, "message", str(e))); return
                     self.write(p, kind=kind, quality=quality, pb=pb)
                 elif keep: self.write(p, then, kind, quality)
                 else: self.write(p, kind=kind, quality=quality, pb=self.doc.pb)
@@ -922,7 +1001,7 @@ class Preview(DocApp):
                                  ("Show Info", "win.info", "<Primary>i"), ("Show in Finder", "win.reveal", "<Primary><Alt>r"), ("Set as Desktop Picture", "win.wallpaper", "<Primary><Shift>d"),
                                  ("Move to Trash", "win.trash", "<Primary>BackSpace"), None, ("Print…", "win.print", "<Primary>p"))
         return [(f, rows[1:]),
-                ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Select All", "win.select-all", "<Primary>a"), None, ("Find…", "win.find", "<Primary>f"), ("Find Next", "win.find-next", "<Primary>g"), ("Find Previous", "win.find-previous", "<Primary><Shift>g")]),
+                ("Edit", [("Undo", "win.undo", "<Primary>z"), ("Redo", "win.redo", "<Primary><Shift>z"), None, ("Copy", "win.copy", "<Primary>c"), ("Select All", "win.select-all", "<Primary>a"), None, ("Find…", "win.find", "<Primary>f"), ("Find Next", "win.find-next", "<Primary>g"), ("Find Previous", "win.find-previous", "<Primary><Shift>g")]),
                 ("View", [("Sidebar", "win.sidebar", "<Primary><Alt>s"), None, ("Zoom In", "win.zoom-in", "<Primary>plus"), ("Zoom Out", "win.zoom-out", "<Primary>minus"), ("Actual Size", "win.actual", "<Primary>1"), ("Fit in Window", "win.fit", "<Primary>0"), None,
                           ("Next", "win.next"), ("Previous", "win.previous"), ("Go to Page…", "win.go-to-page", "<Primary>l"), None,
                           ("Full Screen", "win.fullscreen", "<Primary><Shift>f"), ("Slideshow", "win.slideshow", "<Primary><Alt>p")]),

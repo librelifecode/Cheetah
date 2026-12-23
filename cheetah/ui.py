@@ -82,6 +82,12 @@ def fill_menu(menu, spec):
     for i in range(new.get_n_items()): menu.append_item(Gio.MenuItem.new_from_model(new, i))
 
 
+def popup(widget, spec, event=None):
+    """The menu for a right click; spec as in build_menu."""
+    m = Gtk.Menu.new_from_model(build_menu(spec)); m.attach_to_widget(widget, None); m.popup_at_pointer(event)
+    return m
+
+
 def add_actions(target, group=None):
     """Every method named act_foo_bar becomes an action foo-bar."""
     group = group or target

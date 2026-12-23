@@ -249,7 +249,7 @@ class Grab(App):
 
     def menus(self):
         return [("File", [("Close", "win.close", "<Primary>w"), ("Save…", "win.save", "<Primary>s")]), ("Edit", [("Copy", "win.copy", "<Primary>c")]),
-                ("Capture", [("Selection", "app.take::selection", "<Primary><Shift>a"), ("Window", "app.take::window", "<Primary><Shift>w"), ("Screen", "app.take::screen", "<Primary>z")])]
+                ("Capture", [("Selection", "app.take::selection", "<Primary><Shift>a"), ("Window", "app.take::window", "<Primary><Shift>w"), ("Screen", "app.take::screen", "<Primary>z"), ("Timed Screen", "app.take::timed", "<Primary><Shift>z")])]
 
     states = {"take": ""}
 
@@ -260,7 +260,8 @@ class Grab(App):
         def got(pb):
             if pb: shutter(); Shot(self, pb).present()
             [w.show() if pb is None else w.destroy() for w in self.get_windows() if isinstance(w, Panel)]; self.release()
-        GLib.timeout_add(350, lambda: self.capture(kind, got) and False)
+        if kind == "timed": GLib.timeout_add_seconds(10, lambda: self.capture("screen", got, True) and False)      # time to open a menu
+        else: GLib.timeout_add(350, lambda: self.capture(kind, got) and False)
 
     def capture(self, kind, done, pointer=False):
         if kind == "screen": done(screen_pixbuf(pointer=pointer))

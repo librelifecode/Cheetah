@@ -1,0 +1,407 @@
+"""Playing music and movies: the part of Player that has no window.
+
+Movies are not handed to a video sink of the X server. Such a sink paints into a
+window of its own, on its own time (and, inside Xephyr, straight onto the screen of
+the desktop outside), so the picture trails behind when its window is moved. Here
+every frame arrives as a plain image instead, already converted and scaled down by
+GStreamer's own threads, and the program paints it like anything else it draws."""
+import os
+import random
+import threading
+
+import cairo
+import gi
+
+gi.require_version("Gst", "1.0"); gi.require_version("GstVideo", "1.0")
+from gi.repository import GLib, Gst, GstVideo                       # noqa: E402
+
+AUDIO = (".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".aac", ".wma", ".aif", ".aiff", ".ape", ".mpc", ".wv", ".mid", ".mka", ".ac3")
+VIDEO = (".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".mpg", ".mpeg", ".ogv", ".wmv", ".flv", ".3gp", ".ts", ".m2ts", ".vob")
+LISTS = (".m3u", ".m3u8", ".pls")
+SUBTITLES = (".srt", ".ass", ".ssa", ".vtt", ".sub")
+F_TEXT, F_COLOR = 0x4, 0x400                                   # GstPlayFlags has no binding
+SECOND = Gst.SECOND
+
+
+def clock(ns):
+    s = max(0, int(ns // SECOND)); h, s = divmod(s, 3600)
+    return "%d:%02d:%02d" % (h, *divmod(s, 60)) if h else "%d:%02d" % divmod(s, 60)
+
+
+def expand(paths):
+    """Folders and playlists become the tracks in them."""
+    from .finder.model import natural
+    out = []
+    for p in paths:
+        if "://" in p: out.append(p)
+        elif os.path.isdir(p):
+            for d, dirs, files in os.walk(p):
+                dirs.sort(key=natural)
+                out += [os.path.join(d, f) for f in sorted(files, key=natural) if f.lower().endswith(AUDIO + VIDEO)]
+        elif p.lower().endswith(LISTS): out += read_list(p)
+        elif os.path.exists(p): out.append(p)
+    return out
+
+
+def read_list(path):
+    out = []
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f: lines = [l.strip() for l in f]
+    except OSError: return out
+    for l in lines:
+        if path.lower().endswith(".pls"):
+            if not l.lower().startswith("file"): continue
+            l = l.partition("=")[2].strip()
+        if not l or l.startswith("#"): continue
+        if "://" in l: out.append(l)
+        else:
+            l = os.path.join(os.path.dirname(path), l)
+            if os.path.exists(l): out.append(l)
+    return out
+
+
+def subtitles_for(path):
+    """movie.srt or movie.en.srt beside movie.mkv, if there is one."""
+    folder, stem = os.path.dirname(path) or ".", os.path.splitext(os.path.basename(path))[0]
+    try: names = sorted(os.listdir(folder), key=lambda n: (len(n), n))
+    except OSError: return None
+    return next((os.path.join(folder, n) for n in names if n.startswith(stem + ".") and n.lower().endswith(SUBTITLES)), None)
+
+
+def fit_in(size, box):
+    """The largest (w, h) with the shape of size inside box."""
+    k = min(box[0] / size[0], box[1] / size[1])
+    return max(2, round(size[0] * k)), max(2, round(size[1] * k))
+
+
+class Order:
+    """Which track comes after which, in order or shuffled."""
+
+    def __init__(self, shuffle=False, repeat="none"): self.shuffle, self.repeat, self.seq = shuffle, repeat, []
+
+    def reset(self): self.seq = []
+
+    def _shuffled(self, n, first=None):
+        s = random.sample(range(n), n)
+        if first in s: s.remove(first); s.insert(0, first)
+        return s
+
+    def step(self, now, n, by=1):
+        """The place to go to from now (-1 for none) in a list of n, or None at the end."""
+        if not n: return None
+        if self.shuffle:
+            if len(self.seq) != n: self.seq = self._shuffled(n, now)
+            k = (self.seq.index(now) if now in self.seq else -1) + by
+            if 0 <= k < n: return self.seq[k]
+            if self.repeat != "all": return None
+            self.seq = self._shuffled(n)
+            return self.seq[0 if by > 0 else -1]
+        to = now + by
+        if 0 <= to < n: return to
+        return to % n if self.repeat == "all" else None
+
+    def peek(self, now, n):
+        """What will follow by itself, if that is certain already."""
+        if self.repeat == "one": return now if 0 <= now < n else None
+        if self.shuffle and (len(self.seq) != n or now not in self.seq or self.seq.index(now) + 1 >= n): return None
+        return self.step(now, n)
+
+
+class Engine:
+    """Plays one address at a time. tell(what, …) is always called on the main loop, with
+    "frame", "shape", "measured", "tags", "cover", "levels", "state", "moved", "ended" or "error"."""
+
+    def __init__(self, tell):
+        Gst.init(None)
+        self.tell, self.uri, self.want, self.speed = tell, None, "stopped", 1.0
+        self.length, self.can_seek, self.live = 0, True, False
+        self.video, self.shape, self.fps = False, None, 0.0           # shape: the size a movie wants to be shown at
+        self.picture, self.box, self.asked = None, None, None         # picture: a cairo image of the present frame
+        self.coming, self._handed = None, None                        # the address to go on with, without a gap
+        self._fresh, self._lock, self._info, self._caps = None, threading.Lock(), None, None
+        self._seeking, self._next_seek, self._scrubbing = False, None, False
+        self.pipe = Gst.ElementFactory.make("playbin", None)
+        if not self.pipe: raise RuntimeError("The package gstreamer1.0-plugins-base is missing.")
+        self.pipe.set_property("video-sink", self._screen())
+        self.pipe.set_property("audio-filter", self._filter())
+        self._flags(~F_COLOR, 0)             # no extra pass over every frame for colours nobody changes
+        name = os.environ.get("CHEETAH_AUDIO_SINK")
+        if name: a = Gst.ElementFactory.make(name, None); a.set_property("sync", True); self.pipe.set_property("audio-sink", a)
+        self.pipe.connect("about-to-finish", self._soon_over)
+        self.bus = self.pipe.get_bus(); self.bus.add_signal_watch(); self.bus.connect("message", self._message)
+
+    # --- the parts
+    def _screen(self):
+        make = Gst.ElementFactory.make
+        b = Gst.Bin.new(None)
+        turn, size, self.caps, self.sink = make("videoflip", None), make("videoconvertscale", None), make("capsfilter", None), make("appsink", None)
+        if turn: turn.set_property("video-direction", 8)             # as the camera was held (GST_VIDEO_ORIENTATION_AUTO)
+        size.set_property("n-threads", min(4, os.cpu_count() or 1))
+        self.caps.set_property("caps", self._format())
+        for k, v in (("max-buffers", 1), ("drop", True), ("emit-signals", True), ("qos", True), ("enable-last-sample", False)): self.sink.set_property(k, v)
+        self.sink.connect("new-sample", self._arrived, "pull-sample"); self.sink.connect("new-preroll", self._arrived, "pull-preroll")
+        chain = [e for e in (turn, size, self.caps, self.sink) if e]
+        for e in chain: b.add(e)
+        for x, y in zip(chain, chain[1:]): x.link(y)
+        b.add_pad(Gst.GhostPad.new("sink", chain[0].get_static_pad("sink")))
+        size.get_static_pad("sink").connect("notify::caps", self._shaped)
+        return b
+
+    def _filter(self):
+        """Keeps voices at their pitch when the speed changes, and measures the bands for the visualizer."""
+        make = Gst.ElementFactory.make
+        tempo, self.spectrum = make("scaletempo", None), make("spectrum", None)
+        chain = [e for e in (tempo, self.spectrum) if e]
+        if not chain: return None
+        if self.spectrum:
+            for k, v in (("bands", 128), ("interval", 50 * Gst.MSECOND), ("threshold", -70), ("post-messages", False)): self.spectrum.set_property(k, v)
+        b = Gst.Bin.new(None)
+        for e in chain: b.add(e)
+        for x, y in zip(chain, chain[1:]): x.link(y)
+        b.add_pad(Gst.GhostPad.new("sink", chain[0].get_static_pad("sink"))); b.add_pad(Gst.GhostPad.new("src", chain[-1].get_static_pad("src")))
+        return b
+
+    def _flags(self, keep, add): Gst.util_set_object_arg(self.pipe, "flags", "0x%x" % (int(self.pipe.get_property("flags")) & keep | add))
+
+    def watch_levels(self, on):
+        if self.spectrum: self.spectrum.set_property("post-messages", on)
+
+    # --- frames
+    @staticmethod
+    def _format(size=None): return Gst.Caps.from_string("video/x-raw,format=BGRx,pixel-aspect-ratio=1/1" + (",width=%d,height=%d" % size if size else ""))
+
+    def _shaped(self, pad, _):
+        """On a streaming thread: the movie says how large it is."""
+        caps = pad.get_current_caps()
+        i = GstVideo.VideoInfo.new_from_caps(caps) if caps else None
+        if not i or not i.width or not i.height: return
+        w, h = round(i.width * i.par_n / max(1, i.par_d)), i.height
+        GLib.idle_add(self._new_shape, self.uri, (w, h), i.fps_n / i.fps_d if i.fps_d else 0.0)
+
+    def _new_shape(self, uri, shape, fps):
+        if uri == self.uri:
+            self.fps, self.video = fps, True
+            if shape != self.shape: self.shape = shape; self.asked = None; self._ask(); self.tell("shape")
+        return False
+
+    def show_in(self, w, h):
+        """The room there is for the picture, in device pixels."""
+        if (w, h) != self.box and w > 1 and h > 1: self.box = w, h; self._ask()
+
+    def _ask(self):
+        """Frames come no larger than they are shown. Enlarging is left to the display, which does it faster."""
+        if not self.box or not self.shape: return
+        size = fit_in(self.shape, self.box)
+        if size[0] >= self.shape[0]: size = self.shape
+        if size == self.asked: return
+        self.asked = size; self.caps.set_property("caps", self._format(size))
+        if self.want == "paused" and self.picture and self.can_seek: self.seek(self.position())      # the same frame again at the new size
+
+    def _arrived(self, sink, pull):
+        """On a streaming thread. Only the newest frame counts: a busy main loop skips some instead of falling behind."""
+        s = sink.emit(pull)
+        if s:
+            with self._lock: waiting, self._fresh = self._fresh is not None, s
+            if not waiting: GLib.idle_add(self._take, priority=GLib.PRIORITY_HIGH_IDLE)
+        return Gst.FlowReturn.OK
+
+    def _take(self):
+        with self._lock: s, self._fresh = self._fresh, None
+        if s is None or self.want == "stopped": return False
+        caps = s.get_caps()
+        if self._caps is None or not caps.is_equal(self._caps): self._caps, self._info = caps, GstVideo.VideoInfo.new_from_caps(caps)
+        i, buf = self._info, s.get_buffer()
+        p = self.picture
+        if not p or (p.get_width(), p.get_height()) != (i.width, i.height): p = cairo.ImageSurface(cairo.FORMAT_RGB24, i.width, i.height)
+        data = buf.extract_dup(0, buf.get_size())
+        p.flush(); to = p.get_data()
+        if len(data) < len(to): return False
+        to[:] = data[:len(to)] if len(data) > len(to) else data
+        p.mark_dirty(); self.picture = p
+        self.tell("frame")
+        return False
+
+    # --- what the pipeline reports
+    def _message(self, bus, m):
+        t, T = m.type, Gst.MessageType
+        if t == T.EOS: self.tell("ended")
+        elif t == T.ERROR:
+            e, _ = m.parse_error(); self._halt()
+            miss = e.matches(Gst.CoreError.quark(), Gst.CoreError.MISSING_PLUGIN) or e.matches(Gst.StreamError.quark(), Gst.StreamError.CODEC_NOT_FOUND)
+            self.tell("error", e.message, miss)
+        elif t == T.TAG: self._tags(m.parse_tag())
+        elif t == T.STREAM_START and self._handed:
+            self.uri, self._handed = self._handed, None; self._forget(); self._measured = True; self.tell("moved"); self._measure()
+        elif t == T.ASYNC_DONE:
+            self._seeking = False
+            if self._next_seek is not None: ns, self._next_seek = self._next_seek, None; self._seek(ns, not self._scrubbing)
+            elif not self._measured or not self.length: self._measure(); self._measured = True
+            if self.speed != self._rate: self.seek(self.position())
+        elif t == T.DURATION_CHANGED and self._measured: self._measure()
+        elif t == T.STATE_CHANGED and m.src == self.pipe: self.tell("state")
+        elif t == T.BUFFERING and not self.live:
+            if self.want == "playing": self.pipe.set_state(Gst.State.PAUSED if m.parse_buffering() < 100 else Gst.State.PLAYING)
+        elif t == T.CLOCK_LOST and self.want == "playing": self.pipe.set_state(Gst.State.PAUSED); self.pipe.set_state(Gst.State.PLAYING)
+        elif t == T.ELEMENT and m.get_structure() and m.get_structure().get_name() == "spectrum": self.tell("levels", self.parse_levels(m.get_structure().to_string()))
+
+    def _tags(self, l):
+        new = {}
+        for k in ("title", "artist", "album", "video-codec", "audio-codec", "container-format"):
+            ok, v = l.get_string(k)
+            if ok and v and self.tags.get(k) != v: new[k] = v
+        ok, v = l.get_uint("bitrate")
+        if ok and v and "bitrate" not in self.tags: new["bitrate"] = v
+        if new: self.tags.update(new)
+        if new.keys() & {"title", "artist", "album"}: self.tell("tags")
+        for k in ("image", "preview-image"):
+            ok, s = l.get_sample(k)
+            if ok and not self.has_cover:
+                b = s.get_buffer(); self.has_cover = True; self.tell("cover", bytes(b.extract_dup(0, b.get_size()))); break
+
+    @staticmethod
+    def parse_levels(s):
+        """The band levels in a spectrum message. Lists of numbers inside one cannot be had any other way from Python."""
+        i = s.find("magnitude=")
+        if i < 0: return []
+        a, b = s.find("{", i), s.find("}", i)
+        if a < 0: a, b = s.find("<", i), s.find(">", i)
+        try: return [float(x) for x in s[a + 1:b].replace("(float)", "").split(",")]
+        except ValueError: return []
+
+    def _measure(self):
+        ok, n = self.pipe.query_duration(Gst.Format.TIME); self.length = n if ok and n > 0 else 0
+        q = Gst.Query.new_seeking(Gst.Format.TIME); self.can_seek = bool(self.pipe.query(q) and q.parse_seeking()[1])
+        self.video = self.pipe.get_property("n-video") > 0 and not self._still()
+        self.tell("measured")
+
+    def _still(self):
+        """Some music files carry their cover as a film of one frame."""
+        t = self.pipe.emit("get-video-tags", 0)
+        return bool(self.uri and self.uri.lower().endswith(AUDIO) and (not self.fps or t and t.get_sample("image")[0]))
+
+    def _soon_over(self, pipe):
+        """On a streaming thread: go straight on with the next song."""
+        nxt = self.coming
+        if nxt and not self.video and self.speed == 1: self._handed = nxt; pipe.set_property("uri", nxt)
+
+    # --- commands
+    def _forget(self):
+        self.tags, self.has_cover, self.length, self.video, self.shape, self.fps, self.can_seek, self._measured, self._rate = {}, False, 0, False, None, 0.0, True, False, 1.0
+    tags, has_cover, _measured, _rate = {}, False, False, 1.0
+
+    def _halt(self):
+        self.pipe.set_state(Gst.State.NULL); self.want = "stopped"
+        with self._lock: self._fresh = None
+        self._seeking, self._next_seek, self._scrubbing, self._handed = False, None, False, None
+
+    def load(self, uri, suburi=None):
+        self._halt(); self._forget(); self.picture = self.asked = None
+        self.uri, self.want = uri, "playing"
+        self.caps.set_property("caps", self._format())
+        self.pipe.set_property("uri", uri); self.pipe.set_property("suburi", suburi)
+        self.live = self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.NO_PREROLL
+
+    def play(self): self.want = "playing"; self._scrubbing or self.pipe.set_state(Gst.State.PLAYING)
+    def pause(self): self.want = "paused"; self.pipe.set_state(Gst.State.PAUSED)
+    def stop(self): self._halt(); self.length = 0; self.picture = None
+    def close(self): self._halt(); self.uri = None; self.bus.remove_signal_watch(); self.tell = lambda *a: None
+
+    def position(self):
+        if self._next_seek is not None: return self._next_seek
+        ok, n = self.pipe.query_position(Gst.Format.TIME)
+        return n if ok else 0
+
+    def _seek(self, ns, exact):
+        F = Gst.SeekFlags
+        self._seeking, self._rate = True, self.speed
+        if not self.pipe.seek(self.speed, Gst.Format.TIME, F.FLUSH | (F.ACCURATE if exact else F.KEY_UNIT | F.SNAP_NEAREST), Gst.SeekType.SET, ns, Gst.SeekType.NONE, 0): self._seeking = False
+
+    def seek(self, ns, exact=True):
+        """While one jump is under way only the latest of the next ones is kept, so that dragging never piles up work."""
+        ns = int(max(0, min(ns, self.length or ns)))
+        if self.want == "stopped" or not self.can_seek: return ns
+        if self._seeking: self._next_seek = ns
+        else: self._seek(ns, exact)
+        return ns
+
+    def scrub(self, ns):
+        """Follow the pointer along the track: hold still and show the nearest picture."""
+        if not self._scrubbing: self._scrubbing = True; self.pipe.set_state(Gst.State.PAUSED)
+        return self.seek(ns, not self.video)
+
+    def end_scrub(self, ns):
+        self._scrubbing = False
+        ns = self.seek(ns)
+        if self.want == "playing": self.pipe.set_state(Gst.State.PLAYING)
+        return ns
+
+    def frame(self, by):
+        """One picture on or back, standing still."""
+        if not self.video or not self.can_seek: return
+        if self.want == "playing": self.pause()
+        if by > 0 and self.pipe.send_event(Gst.Event.new_step(Gst.Format.BUFFERS, 1, 1.0, True, False)): return
+        self.seek(self.position() + by * SECOND / (self.fps or 25))
+
+    def set_speed(self, v):
+        self.speed = v
+        if self.want != "stopped": self.seek(self.position())
+
+    def set_volume(self, v): self.pipe.set_property("volume", v ** 3)
+    def set_mute(self, on): self.pipe.set_property("mute", on)
+
+    # --- soundtracks and subtitles
+    def tracks(self, kind):
+        """The names of the "audio" or "text" streams."""
+        out = []
+        for i in range(self.pipe.get_property("n-" + kind)):
+            t = self.pipe.emit("get-%s-tags" % kind, i)
+            names = [t.get_string(k)[1] for k in ("title", "language-name", "language-code") if t.get_string(k)[0]] if t else []
+            code = next((n for n in names), None)
+            if code and len(code) in (2, 3): code = _language(code)
+            out.append(code or "Track %d" % (i + 1))
+        return out
+
+    def track(self, kind): return self.pipe.get_property("current-" + kind) if kind == "audio" or int(self.pipe.get_property("flags")) & F_TEXT else -1
+
+    def pick_track(self, kind, n):
+        if kind == "text": self._flags(~F_TEXT, F_TEXT if n >= 0 else 0)
+        if n >= 0: self.pipe.set_property("current-" + kind, n)
+
+
+def _language(code):
+    try:
+        gi.require_version("GstTag", "1.0")
+        from gi.repository import GstTag
+        return GstTag.tag_get_language_name(code) or code
+    except (ImportError, ValueError): return code
+
+
+class Teller:
+    """Reads the names and lengths of files in the background, one after the other."""
+
+    def __init__(self, found):
+        self.found, self.d = found, None
+
+    def ask(self, uris):
+        if not uris: return
+        if not self.d:
+            try:
+                gi.require_version("GstPbutils", "1.0")
+                from gi.repository import GstPbutils
+                self.d = GstPbutils.Discoverer.new(5 * SECOND)
+            except (ImportError, ValueError, GLib.Error): return
+            self.d.connect("discovered", self._got); self.d.start()
+        for u in uris: self.d.discover_uri_async(u)
+
+    def _got(self, d, info, err):
+        if err: return
+        tags = {}
+        for s in info.get_stream_list():
+            t = s.get_tags()
+            for k in ("title", "artist", "album"):
+                ok, v = t.get_string(k) if t else (False, None)
+                if ok and v: tags.setdefault(k, v)
+        self.found(info.get_uri(), info.get_duration(), tags)
+
+    def close(self):
+        if self.d: self.d.stop(); self.d = None

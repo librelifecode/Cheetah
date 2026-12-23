@@ -2,7 +2,7 @@
 import json
 import os
 
-from ..ui import EDIT_PLAIN, HELP, App, Gdk, Gio, GLib, Gtk, Pango, alert, build_menu, run
+from ..ui import EDIT_PLAIN, HELP, App, Gdk, Gio, GLib, Gtk, Pango, alert, file_dialog, popup, run
 
 COLORS = {"Yellow": ("#fef49c", "#fdea3d"), "Blue": ("#adf4ff", "#7ee3f6"), "Green": ("#b2ff9b", "#8af06c"), "Pink": ("#ffc7e9", "#ff9fd9"), "Purple": ("#d6c9ff", "#b9a6fb"), "Gray": ("#eeeeee", "#d2d2d2")}
 FILE = os.path.join(GLib.get_user_data_dir(), "cheetah", "stickies.json")
@@ -33,7 +33,7 @@ class Note(Gtk.ApplicationWindow):
         self.provider = Gtk.CssProvider()
         for w in (self, self.view): w.get_style_context().add_provider(self.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         for n, fn in (("close", self.shut), ("cut", lambda: self.view.emit("cut-clipboard")), ("copy", lambda: self.view.emit("copy-clipboard")), ("paste", lambda: self.view.emit("paste-clipboard")), ("select-all", lambda: self.view.emit("select-all", True)),
-                      ("bigger", lambda: self.size(1)), ("smaller", lambda: self.size(-1)), ("roll", self.roll)):
+                      ("bigger", lambda: self.size(1)), ("smaller", lambda: self.size(-1)), ("roll", self.roll), ("export", self.export)):
             a = Gio.SimpleAction.new(n, None); a.connect("activate", lambda a, p, fn=fn: fn()); self.add_action(a)
         a = Gio.SimpleAction.new_stateful("color", GLib.VariantType("s"), GLib.Variant("s", d.get("color", "Yellow"))); a.connect("activate", self.recolor); self.add_action(a)
         a = Gio.SimpleAction.new_stateful("front", None, GLib.Variant("b", d.get("front", False))); a.connect("activate", self.front); self.add_action(a)
@@ -63,7 +63,7 @@ class Note(Gtk.ApplicationWindow):
 
     def press(self, w, e):
         if e.button == 3:
-            m = Gtk.Menu.new_from_model(build_menu([(c, "win.color::" + c) for c in COLORS] + [None, ("Keep in Front", "win.front"), ("Roll Up", "win.roll"), None, ("New Note", "app.new"), ("Delete Note…", "win.close")])); m.attach_to_widget(self, None); m.popup_at_pointer(e); return True
+            popup(self, [(c, "win.color::" + c) for c in COLORS] + [None, ("Keep in Front", "win.front"), ("Roll Up", "win.roll"), None, ("New Note", "app.new"), ("Delete Note…", "win.close")], e); return True
         if e.button != 1: return False
         if e.type == Gdk.EventType._2BUTTON_PRESS: self.roll()
         elif e.x < 13 and self.is_active(): self.shut()
@@ -80,6 +80,13 @@ class Note(Gtk.ApplicationWindow):
     def front(self, a, v): on = not a.get_state().unpack(); a.set_state(GLib.Variant("b", on)); self.d["front"] = on; self.set_keep_above(on); self.app.save_soon()
     def size(self, by): self.d["size"] = max(7, min(40, self.d.get("size", 11) + by)); self.dress(); self.app.save_soon()
     def text(self): return self.buf.get_text(self.buf.get_start_iter(), self.buf.get_end_iter(), True)
+
+    def export(self):
+        def go(p):
+            try:
+                with open(p if os.path.splitext(p)[1] else p + ".txt", "w", encoding="utf-8") as f: f.write(self.text())
+            except OSError as e: alert(self, "The note could not be exported.", e.strerror)
+        file_dialog(self, save=True, title="Export Text", name=(self.text().strip().split("\n")[0][:40].replace("/", "-") or "Note") + ".txt", done=go)
 
     def shut(self):
         def gone(b="Delete"):
@@ -102,16 +109,16 @@ class Stickies(App):
     @property
     def states(self): return {"at-login": os.path.exists(self.AUTO)}
 
-    def __init__(self): super().__init__(); self.notes, self.timer, self.broken = [], 0, False
+    def __init__(self): super().__init__(); self.notes, self.timer, self.kept = [], 0, None
 
     def menus(self):
-        return [("File", [("New Note", "app.new", "<Primary>n"), ("Import Text…", "app.import"), None, ("Delete Note…", "win.close", "<Primary>w"), None, ("Open at Login", "app.at-login")]), EDIT_PLAIN,
+        return [("File", [("New Note", "app.new", "<Primary>n"), ("Import Text…", "app.import"), ("Export Text…", "win.export"), None, ("Delete Note…", "win.close", "<Primary>w"), None, ("Open at Login", "app.at-login")]), EDIT_PLAIN,
                 ("Note", [("Bigger Text", "win.bigger", "<Primary>plus"), ("Smaller Text", "win.smaller", "<Primary>minus"), None, ("Keep in Front", "win.front"), ("Roll Up", "win.roll", "<Primary>r")]), ("Color", [(c, "win.color::" + c) for c in COLORS]), HELP]
 
     def do_activate(self):
         if self.notes: [n.present() for n in self.notes]; return
         try:
-            with open(FILE) as f: notes = json.load(f)
+            with open(FILE, encoding="utf-8") as f: notes = json.load(f)
         except FileNotFoundError: notes = [{"text": WELCOME, "w": 260, "h": 230}]
         except (OSError, ValueError) as e:                          # never overwrite notes that could not be read
             os.path.exists(FILE) and os.replace(FILE, FILE + ".damaged"); notes = [{"text": "The saved notes could not be read (%s). The old file was kept as %s.damaged" % (e, FILE)}]
@@ -123,8 +130,6 @@ class Stickies(App):
         n = Note(self, d); self.notes.append(n); n.present()
 
     def act_import(self):
-        from ..ui import file_dialog
-
         def got(p):
             try:
                 with open(p, errors="replace") as f: self.notes.append(Note(self, {"text": f.read(200000)})); self.save_soon()
@@ -142,11 +147,12 @@ class Stickies(App):
 
     def save(self):
         if self.timer: GLib.source_remove(self.timer) if GLib.main_context_default().find_source_by_id(self.timer) else None
-        self.timer = 0
+        self.timer, now = 0, json.dumps([n.data() for n in self.notes], ensure_ascii=False, indent=1)
+        if now == self.kept: return False                            # a window event, but nothing to write
         os.makedirs(os.path.dirname(FILE), exist_ok=True)
         tmp = FILE + ".new"
-        with open(tmp, "w") as f: json.dump([n.data() for n in self.notes], f, ensure_ascii=False, indent=1)
-        os.replace(tmp, FILE)
+        with open(tmp, "w", encoding="utf-8") as f: f.write(now)
+        os.replace(tmp, FILE); self.kept = now
         return False
 
     def act_quit(self): self.save(); [n.destroy() for n in self.notes]; self.quit()

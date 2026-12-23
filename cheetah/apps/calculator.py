@@ -108,11 +108,11 @@ SCI = [["(", ")", "%"], ["sin", "cos", "tan"], ["asin", "acos", "atan"], ["x²",
 
 
 class Calc(Window):
-    states = {"scientific": conf.get("calculator", "scientific", False), "tape": False, "degrees": False}
+    states = {"scientific": conf.get("calculator", "scientific", False), "tape": conf.get("calculator", "tape", False), "degrees": conf.get("calculator", "degrees", False)}
 
     def __init__(self, app):
         super().__init__(app, "Calculator", resizable=False)
-        self.e = Engine()
+        self.e, self.caps = Engine(), {}
         self.lcd = label("0", x=1, ellipsize=Pango.EllipsizeMode.START)
         self.lcd.set_attributes(self._big(20))
         self.mark = label("", "aqua-small", x=0)
@@ -127,8 +127,8 @@ class Calc(Window):
         self.box.pack_start(h, True, True, 0)
         self.connect("key-press-event", self.key)
         self.show_all()
-        self.sci.set_visible(self.states["scientific"]); self.tape_box.hide()
-        self.act_degrees(False)
+        self.sci.set_visible(conf.get("calculator", "scientific", False)); self.tape_box.set_visible(conf.get("calculator", "tape", False))
+        self.e.rad = not conf.get("calculator", "degrees", False)
 
     def _big(self, pt):
         a = Pango.AttrList(); a.insert(Pango.attr_size_new(pt * Pango.SCALE)); return a
@@ -138,7 +138,7 @@ class Calc(Window):
         for y, r in enumerate(rows):
             for x, k in enumerate(r):
                 if k is None: continue
-                b = Gtk.Button(label=k, can_focus=False)
+                b = self.caps[k] = Gtk.Button(label=k, can_focus=False)
                 b.connect("clicked", lambda w, k=k: self.push(k))
                 if k == "=": b.get_style_context().add_class("default")
                 g.attach(b, x, y, 2 if k == "0" else 1, 2 if k == "=" else 1)
@@ -164,18 +164,24 @@ class Calc(Window):
         a, dot, b = t.partition(".")
         return sign + "{:,}".format(int(a)) + dot + b
 
+    def flash(self, k):
+        """The key goes down on the screen as well when it is typed."""
+        b = self.caps.get(k)
+        if not b or not b.get_mapped(): return
+        b.set_state_flags(Gtk.StateFlags.ACTIVE, False); GLib.timeout_add(110, lambda: b.unset_state_flags(Gtk.StateFlags.ACTIVE))
+
     def key(self, w, e):
         if e.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK): return False
         n = Gdk.keyval_name(e.keyval)
         c = chr(Gdk.keyval_to_unicode(e.keyval) or 0)
         k = {"Return": "=", "KP_Enter": "=", "Escape": "C", "Delete": "C", "KP_Decimal": ".", "KP_Separator": "."}.get(n) or {"*": "×", "/": "÷", "-": "−", ",": ".", "^": "xʸ", "!": "x!", "p": "π"}.get(c, c)
         if n == "BackSpace": self.e.back(); self.lcd.set_text(self.pretty(self.e.text)); return True
-        if k in ("%", "(", ")", "=", ".", "+", "C", "π", "x!") or k in OPS or k.isdigit(): self.push(k); return True
+        if k in ("%", "(", ")", "=", ".", "+", "C", "π", "x!") or k in OPS or k.isdigit(): self.push(k); self.flash(k); return True
         return False
 
     def act_scientific(self, on): self.sci.set_visible(on); conf.set("calculator", "scientific", on); self.resize(1, 1)
-    def act_tape(self, on): self.tape_box.set_visible(on); self.resize(1, 1)
-    def act_degrees(self, on): self.e.rad = not on
+    def act_tape(self, on): self.tape_box.set_visible(on); conf.set("calculator", "tape", on); self.resize(1, 1)
+    def act_degrees(self, on): self.e.rad = not on; conf.set("calculator", "degrees", on)
     def act_copy(self): Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(self.e.text, -1)
 
     def act_paste(self):

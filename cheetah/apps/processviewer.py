@@ -9,7 +9,7 @@ import cairo
 
 from .. import appdb
 from ..config import conf
-from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, accent_rgb, alert, button, hbox, human_size, label, run, run_async, scrolled, vbox
+from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, accent_rgb, alert, button, hbox, human_size, label, popup, run, run_async, scrolled, vbox
 
 TICK, PAGE, CPUS = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"), os.cpu_count() or 1
 STATES = {"R": "Running", "S": "Sleeping", "D": "Waiting for disk", "T": "Stopped", "t": "Traced", "Z": "Ended", "I": "Idle"}
@@ -28,15 +28,18 @@ def mem():
 
 class Proc:
     names = {}
-    __slots__ = ("pid", "uid", "user", "name", "state", "ticks", "cpu", "rss", "ppid", "start", "cmd", "nice", "threads")
+    __slots__ = ("pid", "uid", "user", "name", "state", "ticks", "cpu", "rss", "ppid", "start", "cmd", "nice", "threads", "comm", "seen")
 
-    def __init__(self, pid):
+    def __init__(self, pid, was=None):
+        """was: the same process a moment ago. What seldom changes is taken from there, for there are hundreds of them."""
         base = "/proc/%d/" % pid
         with open(base + "stat") as f: s = f.read()
         a, b = s.index("("), s.rindex(")")
         r = s[b + 2:].split()
-        self.pid, self.name, self.state, self.ppid = pid, s[a + 1:b], r[0], int(r[1])
+        self.pid, self.name, self.state, self.ppid = pid, s[a + 1:b], r[0], int(r[1]); self.comm = self.name
         self.ticks, self.nice, self.threads, self.start, self.rss, self.cpu = int(r[11]) + int(r[12]), int(r[16]), int(r[17]), int(r[19]), max(0, int(r[21])) * PAGE, 0.0
+        if was and was.start == self.start and was.comm == self.comm and was.seen % 8: self.uid, self.user, self.cmd, self.name, self.seen = was.uid, was.user, was.cmd, was.name, was.seen + 1; return
+        self.seen = was.seen + 1 if was and was.start == self.start else 0
         self.uid = os.stat(base).st_uid
         if self.uid not in Proc.names:
             try: Proc.names[self.uid] = pwd.getpwuid(self.uid).pw_name
@@ -88,8 +91,8 @@ class Viewer(Window):
     states = {"rate": str(conf.get("processes", "rate", 2)), "show": conf.get("processes", "show", "mine")}
 
     def __init__(self, app):
-        super().__init__(app, "Process Listing", 600, 480)
-        self.procs, self.last, self.rows, self.timer = {}, total_time(), {}, 0
+        super().__init__(app, "Process Listing", 640, 480)
+        self.procs, self.last, self.rows, self.told, self.timer, self.asleep = {}, total_time(), {}, {}, 0, False
         self.which = conf.get("processes", "show", "mine")
         self.pick = Gtk.ComboBoxText()
         for k, t in (("mine", "My Processes"), ("apps", "Applications"), ("active", "Active Processes"), ("admin", "Administrator Processes"), ("all", "All Processes")): self.pick.append(k, t)
@@ -100,7 +103,7 @@ class Viewer(Window):
         flt = self.store.filter_new(); flt.set_visible_column(SHOW); self.model = Gtk.TreeModelSort(model=flt)
         self.tree = t = Gtk.TreeView(model=self.model, enable_search=False, tooltip_column=-1)
         t.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE); t.get_selection().connect("changed", lambda *a: self.selected())
-        for title, col, sort, w, right in (("Name", NAME, NAME, 170, 0), ("User", USER, USER, 80, 0), ("Status", STATE, STATE, 90, 0), ("% CPU", CPU_T, CPU, 62, 1), ("Memory", RSS_T, RSS, 74, 1), ("Process ID", None, PID, 70, 1)):
+        for title, col, sort, w, right in (("Name", NAME, NAME, 170, 0), ("User", USER, USER, 80, 0), ("Status", STATE, STATE, 90, 0), ("% CPU", CPU_T, CPU, 62, 1), ("Memory", RSS_T, RSS, 74, 1), ("Process ID", None, PID, 98, 1)):
             c = Gtk.TreeViewColumn(title)
             if col == NAME: p = Gtk.CellRendererPixbuf(xpad=3); c.pack_start(p, False); c.add_attribute(p, "gicon", ICON); c.set_expand(True)
             r = Gtk.CellRendererText(xalign=right, ellipsize=Pango.EllipsizeMode.END); c.pack_start(r, True); c.add_attribute(r, "text", PID if col is None else col)
@@ -112,12 +115,19 @@ class Viewer(Window):
         self.end = button("Quit Process…", self.act_quit_process)
         self.cpu, self.ram = Graph("Processor"), Graph("Memory")
         self.box.pack_start(vbox(hbox((self.cpu,), (self.ram,), spacing=8), hbox(self.count, None, self.end), spacing=8, margin=10), False, False, 0)
-        self.connect("destroy", lambda *a: self.timer and GLib.source_remove(self.timer))
+        self.connect("destroy", lambda *a: self.timer and GLib.source_remove(self.timer)); self.connect("window-state-event", self.stated)
         self.show_all(); self.refresh(); self.act_rate(str(conf.get("processes", "rate", 2))); self.selected(); t.grab_focus()
         GLib.timeout_add(500, lambda: self.get_realized() and self.refresh() and False)
 
     # --- sampling
+    def stated(self, w, e):
+        """Nobody looks at a minimized window, so it does not count either."""
+        was, self.asleep = self.asleep, bool(e.new_window_state & Gdk.WindowState.ICONIFIED)
+        if was and not self.asleep: self.refresh()
+        return False
+
     def refresh(self):
+        if self.asleep: return True
         now, idle = total_time()
         span = max(1, now - self.last[0])
         busy = 1 - (idle - self.last[1]) / span if now > self.last[0] else 0
@@ -125,18 +135,19 @@ class Viewer(Window):
         old, self.procs = self.procs, {}
         for n in os.listdir("/proc"):
             if not n.isdigit(): continue
-            try: p = Proc(int(n))
+            q = old.get(int(n))
+            try: p = Proc(int(n), q)
             except (OSError, ValueError, IndexError): continue
-            q = old.get(p.pid)
             if q and q.start == p.start: p.cpu = max(0, (p.ticks - q.ticks) * CPUS * 100 / span)
             self.procs[p.pid] = p
         windows = self.window_pids()
         gone = set(self.rows) - set(self.procs)
-        for pid in gone: self.store.remove(self.rows.pop(pid))
+        for pid in gone: self.store.remove(self.rows.pop(pid)); del self.told[pid]
         for pid, p in self.procs.items():
             show = self.wanted(p, windows)
-            cpu, rss = "%.1f" % p.cpu, human_size(p.rss) if p.rss else "--"
-            it = self.rows.get(pid)
+            it, new = self.rows.get(pid), (p.name, p.state, round(p.cpu, 1), p.rss >> 16, show)
+            if it and self.told[pid] == new: continue
+            self.told[pid] = new; cpu, rss = "%.1f" % p.cpu, human_size(p.rss) if p.rss else "--"
             if it is None: self.rows[pid] = self.store.append([pid, p.name, p.user, STATES.get(p.state, p.state), p.cpu, cpu, float(p.rss), rss, self.icon_for(p), show, p.cmd or p.name])
             else: self.store.set(it, [NAME, STATE, CPU, CPU_T, RSS, RSS_T, SHOW], [p.name, STATES.get(p.state, p.state), p.cpu, cpu, float(p.rss), rss, show])
         tot, used, st, su = mem()
@@ -165,7 +176,9 @@ class Viewer(Window):
 
     def filter(self):
         ws = self.window_pids()
-        for pid, it in self.rows.items(): self.store.set_value(it, SHOW, self.wanted(self.procs[pid], ws))
+        for pid, it in self.rows.items():
+            show = self.wanted(self.procs[pid], ws)
+            if show != self.told[pid][-1]: self.told[pid] = self.told[pid][:-1] + (show,); self.store.set_value(it, SHOW, show)
 
     def set_show(self, k):
         self.which = k; conf.set("processes", "show", k); self.lookup_action("show").set_state(GLib.Variant("s", k))
@@ -233,8 +246,7 @@ class Viewer(Window):
         r = w.get_path_at_pos(int(e.x), int(e.y))
         if r and not w.get_selection().path_is_selected(r[0]): w.set_cursor(r[0], None, False)
         if not r: return True
-        from ..ui import build_menu
-        m = Gtk.Menu.new_from_model(build_menu([("Show Details", "win.inspect"), None, ("Pause", "win.pause"), ("Resume", "win.resume"), None, ("Quit Process…", "win.quit-process")])); m.attach_to_widget(self, None); m.popup_at_pointer(e)
+        popup(self, [("Show Details", "win.inspect"), None, ("Pause", "win.pause"), ("Resume", "win.resume"), None, ("Quit Process…", "win.quit-process")], e)
         return True
 
 

@@ -22,7 +22,7 @@ class Face(Gtk.Window):
         self.size_()
         x, y = conf.get("clock", "x", -1), conf.get("clock", "y", -1)
         if x >= 0: self.move(x, y)
-        self.tick = GLib.timeout_add(200, self.step); self.last = None
+        self.tick, self.last = 0, None; self.step()
         self.show()
 
     def size_(self):
@@ -30,6 +30,8 @@ class Face(Gtk.Window):
         self.digital = conf.get("clock", "digital", False)
         self.set_size_request(s, s if not self.digital else int(s * .42)); self.resize(1, 1)
         self.set_keep_above(conf.get("clock", "above", False))
+        self.back = None
+        if getattr(self, "tick", 0): GLib.source_remove(self.tick); self.step()
         self.queue_draw()
 
     def moved(self, w, e):
@@ -47,7 +49,10 @@ class Face(Gtk.Window):
         t = time.localtime()
         k = t[3:6] if conf.get("clock", "seconds", True) else t[3:5]
         if k != self.last: self.last = k; self.queue_draw()
-        return True
+        ms = 1000 - int(time.time() * 1000) % 1000                    # wake as the second turns; without a second hand every ten are enough
+        if not len(k) == 3: ms += (9 - t[5] % 10) * 1000
+        self.tick = GLib.timeout_add(ms + 5, self.step)
+        return False
 
     def press(self, w, e):
         if e.button == 1 and e.type == Gdk.EventType.BUTTON_PRESS: self.begin_move_drag(1, int(e.x_root), int(e.y_root), e.time)
@@ -60,6 +65,12 @@ class Face(Gtk.Window):
         W, H = self.get_allocated_width(), self.get_allocated_height()
         now, sec = time.localtime(), conf.get("clock", "seconds", True)
         if self.digital: return self.lcd(cr, W, H, now, sec)
+        if not self.back:                                             # all but the hands is painted once
+            self.back = cr.get_target().create_similar(cairo.CONTENT_COLOR_ALPHA, W, H); self.dial(cairo.Context(self.back), W, H)
+        cr.set_source_surface(self.back, 0, 0); cr.paint()
+        self.hands(cr, W, H, now, sec)
+
+    def dial(self, cr, W, H):
         R = W / 2 - 6
         cr.translate(W / 2, H / 2 - 2)
         g = cairo.RadialGradient(0, 5, R * .8, 0, 5, R + 6)                   # shadow
@@ -81,6 +92,9 @@ class Face(Gtk.Window):
             for n in range(1, 13):
                 a = n * math.pi / 6; e = cr.text_extents(str(n))
                 cr.move_to(math.sin(a) * r * .69 - e.width / 2 - e.x_bearing, -math.cos(a) * r * .69 - e.y_bearing - e.height / 2); cr.show_text(str(n))
+
+    def hands(self, cr, W, H, now, sec):
+        r = (W / 2 - 6) * .88; cr.translate(W / 2, H / 2 - 2)
         s = now.tm_sec if sec else 0
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
 
