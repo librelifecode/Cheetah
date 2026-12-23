@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheetah, a small desktop for Debian</title>
+<meta name="description" content="A small, complete desktop for Debian, with the look and feel of the first Mac OS X.">
+<style>
+:root { --bg: #ececee; --stripe: #f4f4f4; --card: #fff; --ink: #16171a; --soft: #55585f; --line: #c4c5ca; --link: #1a5fc4; --code: #f1f2f5; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1b1c1f; --stripe: #202125; --card: #27282c; --ink: #ececef; --soft: #a9abb3; --line: #3d3f45; --link: #7db4ff; --code: #1c1d20; } }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 16px; font: 16px/1.6 "Lucida Grande", "DejaVu Sans", system-ui, sans-serif; color: var(--ink);
+       background: repeating-linear-gradient(var(--stripe) 0 2px, var(--bg) 2px 4px); }
+main { max-width: 860px; margin: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px #0003; padding: 32px clamp(18px, 5vw, 48px); }
+h1 { margin: 0; font-size: 40px; } h2 { margin: 36px 0 8px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 20px; }
+a { color: var(--link); } p.lead { font-size: 19px; color: var(--soft); margin-top: 4px; }
+img { display: block; width: 100%; height: auto; margin: 20px 0; border: 1px solid var(--line); border-radius: 6px; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 14px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+.button { display: inline-block; margin: 4px 10px 4px 0; padding: 7px 20px; border-radius: 20px; border: 1px solid #2a62b8; text-decoration: none; color: #06224a;
+          background: linear-gradient(#cfe6ff, #6fb0f7 48%, #4a96ee 52%, #a5dcff); }
+footer { margin-top: 36px; font-size: 13px; color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+<h1>Cheetah</h1>
+<p class="lead">A small, complete desktop for Debian, with the look and feel of the first Mac OS X.</p>
+<p><a class="button" href="#install">Install</a> <a class="button" href="https://github.com/librelifecode/Cheetah">Source code</a> <a class="button" href="https://github.com/librelifecode/Cheetah/releases">Releases</a></p>
+<img src="screenshot.png" width="1280" height="800" alt="The Cheetah desktop with the Finder, System Preferences and the Calculator">
+
+<h2>What is in it</h2>
+<ul>
+<li>Its own window manager and compositor, with shadows, sheets, the genie effect, Exposé and workspaces.</li>
+<li>A shared menu bar, a magnifying Dock and a full-screen Launchpad.</li>
+<li>The Finder, with Quick Look, undo, archives and picture conversion.</li>
+<li>Calendar with CalDAV, Dictionary, screen recording and a clipboard history.</li>
+<li>System Preferences, a lock screen, notifications and everyday applications, light or dark.</li>
+</ul>
+<img src="screenshot-dark.png" width="1280" height="800" alt="The same desktop in dark mode" loading="lazy">
+
+<h2 id="install">Install</h2>
+<p>Cheetah is in beta. It needs Debian 13 (trixie) or newer on a 64-bit Intel or AMD computer, with X11. Add the repository once:</p>
+<pre><code>sudo install -d -m 755 /etc/apt/keyrings
+sudo wget -O /etc/apt/keyrings/cheetah.gpg https://librelifecode.github.io/Cheetah/apt/cheetah.gpg
+printf 'Types: deb\nURIs: https://librelifecode.github.io/Cheetah/apt\nSuites: beta\nComponents: main\nArchitectures: amd64\nSigned-By: /etc/apt/keyrings/cheetah.gpg\n' | sudo tee /etc/apt/sources.list.d/cheetah.sources</code></pre>
+<p>Then install it:</p>
+<pre><code>sudo apt update
+sudo apt install cheetah-desktop</code></pre>
+<p>Log out and choose <strong>Cheetah</strong> on the login screen. Your present desktop stays installed. Updates arrive with your usual <code>apt upgrade</code>.</p>
+<p>To remove it: <code>sudo apt remove cheetah-desktop</code>, then delete the two files added above.</p>
+
+<footer>
+<p>The code is under the MIT licence. The icons are from <a href="https://github.com/B00merang-Artwork/Mac-OS-X-Cheetah">Mac-OS-X-Cheetah</a> by B00merang Artwork (Elbullazul). That set includes Apple's logo and artwork, states no licence, and is not covered by this project's licence.</p>
+<p>This project is not affiliated with or endorsed by Apple.</p>
+</footer>
+</main>
+</body>
+</html>

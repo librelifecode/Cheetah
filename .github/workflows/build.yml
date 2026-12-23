@@ -1,0 +1,98 @@
+# Builds the .deb on every update. A push to main also publishes the web page and the
+# Debian repository; a v* tag also makes a GitHub release with the package attached.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install what is needed
+        run: |
+          apt-get update
+          apt-get install -y git ca-certificates
+          apt-get install -y --no-install-recommends build-essential pkg-config desktop-file-utils \
+            libx11-dev libxext-dev libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev \
+            libxrandr-dev libxi-dev libcairo2-dev libpango1.0-dev libglib2.0-dev \
+            xvfb xauth dbus zip unzip bzip2 xz-utils zstd 7zip gvfs gvfs-daemons libglib2.0-bin \
+            apt-utils gnupg
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install what Cheetah depends on, for the tests
+        run: |
+          deps=$(sed -n 's/^Depends: @SHLIBS@, //p' packaging/control.in | tr ',' '\n' | sed 's/|.*//; s/(.*//')
+          apt-get install -y --no-install-recommends $deps
+      - name: Test
+        run: |
+          useradd -m builder
+          chown -R builder . "$GITHUB_WORKSPACE"
+          runuser -u builder -- xvfb-run -a -s "-screen 0 1280x800x24" make check
+      - name: Build the package
+        run: |
+          git config --global --add safe.directory "$PWD"
+          sh tools/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+      - name: Make the Debian repository and web page
+        if: github.ref == 'refs/heads/main'
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: sh tools/make-site.sh public
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: public
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: deb
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: deb
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # checkout leaves a lightweight copy of the tag; fetch the real one for its message
+          git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+          (cd dist && sha256sum *.deb > SHA256SUMS)
+          pre=; case $GITHUB_REF_NAME in *-alpha*|*-beta*|*-rc*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" $pre --verify-tag --notes-from-tag \
+            --title "Cheetah $(echo "${GITHUB_REF_NAME#v}" | sed 's/-/ /')" dist/*
