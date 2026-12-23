@@ -5,6 +5,11 @@ import subprocess
 import sys
 import threading
 
+# appmenu-gtk-module, which hands programs' menus to the menu bar, would hide the
+# bar's own. It reads this as GTK starts; programs opened from here must not inherit it.
+_proxy = os.environ.get("UBUNTU_MENUPROXY")
+os.environ["UBUNTU_MENUPROXY"] = "0"
+
 import gi
 gi.require_version("Wnck", "3.0")
 from ..ui import Gdk, Gio, GLib, Gtk, alert, prepare, spawn, x11  # noqa: E402
@@ -12,6 +17,9 @@ from gi.repository import Wnck  # noqa: E402
 from .. import appdb, displays  # noqa: E402
 from ..audio import Audio  # noqa: E402
 from ..config import conf  # noqa: E402
+
+if _proxy is None: del os.environ["UBUNTU_MENUPROXY"]
+else: os.environ["UBUNTU_MENUPROXY"] = _proxy
 
 XML = """<node><interface name="org.cheetah.Shell"><method name="Command"><arg name="command" type="s" direction="in"/></method>
 <method name="Notify"><arg type="s" direction="in"/><arg type="s" direction="in"/></method></interface></node>"""
