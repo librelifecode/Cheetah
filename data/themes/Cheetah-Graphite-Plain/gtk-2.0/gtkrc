@@ -1,0 +1,4 @@
+# GTK 2 fallback colours
+gtk-color-scheme = "bg_color:#ececec\nfg_color:#000000\nbase_color:#ffffff\ntext_color:#000000\nselected_bg_color:#748397\nselected_fg_color:#ffffff"
+style "default" { bg[NORMAL] = @bg_color  fg[NORMAL] = @fg_color  base[NORMAL] = @base_color  text[NORMAL] = @text_color  bg[SELECTED] = @selected_bg_color  fg[SELECTED] = @selected_fg_color  base[SELECTED] = @selected_bg_color  text[SELECTED] = @selected_fg_color  base[ACTIVE] = "#d0d0d0"  text[ACTIVE] = "#000000" }
+class "GtkWidget" style "default"

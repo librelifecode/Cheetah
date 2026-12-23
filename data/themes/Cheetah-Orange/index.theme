@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Cheetah-Orange
+Comment=Pinstripes and gel
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Cheetah-Orange
+IconTheme=Cheetah

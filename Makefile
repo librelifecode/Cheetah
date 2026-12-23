@@ -19,13 +19,13 @@ all: build/cheetah-wm build/cheetah-tray build/cheetah-lock
 build:
 	mkdir -p build
 
-build/cheetah-wm: $(WM_SRC) src/wm/wm.h | build
+build/cheetah-wm: $(WM_SRC) src/wm/wm.h src/accent.h | build
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(WM_PKGS)) -o $@ $(WM_SRC) $(LDFLAGS) $(shell pkg-config --libs $(WM_PKGS)) -ldl -lm
 
 build/cheetah-tray: src/tray/tray.c | build
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(TRAY_PKGS)) -o $@ $< $(LDFLAGS) $(shell pkg-config --libs $(TRAY_PKGS))
 
-build/cheetah-lock: src/lock/lock.c | build
+build/cheetah-lock: src/lock/lock.c src/accent.h | build
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(LOCK_PKGS)) -o $@ $< $(LDFLAGS) $(shell pkg-config --libs $(LOCK_PKGS)) -ldl -lm
 
 clean:
@@ -36,6 +36,7 @@ BIN  = $(DESTDIR)$(PREFIX)/bin
 LIB  = $(DESTDIR)$(PREFIX)/lib/cheetah
 DATA = $(DESTDIR)$(PREFIX)/share
 ETC  = $(DESTDIR)/etc
+THEMES := $(wildcard data/themes/Cheetah*)
 
 install: all
 	install -d $(BIN) $(LIB) $(DATA)/cheetah $(DATA)/applications $(DATA)/icons $(DATA)/themes $(DATA)/xsessions $(DATA)/man/man7 \
@@ -46,7 +47,7 @@ install: all
 	cp -r data/wallpapers data/help $(DATA)/cheetah/
 	install -m644 data/updates.md $(DATA)/cheetah/
 	cp -r data/icons/Cheetah $(DATA)/icons/
-	cp -r data/themes/Cheetah data/themes/Cheetah-Graphite data/themes/Cheetah-Dark data/themes/Cheetah-Graphite-Dark $(DATA)/themes/
+	cp -r $(THEMES) $(DATA)/themes/
 	install -m644 data/applications/* $(DATA)/applications/
 	sed 's|/usr/bin/|$(PREFIX)/bin/|' data/xsessions/cheetah.desktop > $(DATA)/xsessions/cheetah.desktop
 	install -m644 data/man/cheetah.7 $(DATA)/man/man7/
@@ -58,7 +59,7 @@ install: all
 
 uninstall:
 	for f in cheetah-wm cheetah-tray cheetah-lock $(notdir $(wildcard bin/*)); do rm -f "$(BIN)/$$f"; done
-	rm -rf $(LIB) $(DATA)/cheetah $(DATA)/icons/Cheetah $(DATA)/themes/Cheetah $(DATA)/themes/Cheetah-Graphite $(DATA)/themes/Cheetah-Dark $(DATA)/themes/Cheetah-Graphite-Dark $(DATA)/doc/cheetah-desktop
+	rm -rf $(LIB) $(DATA)/cheetah $(DATA)/icons/Cheetah $(addprefix $(DATA)/themes/,$(notdir $(THEMES))) $(DATA)/doc/cheetah-desktop
 	rm -f $(DATA)/applications/org.cheetah.*.desktop $(DATA)/applications/cheetah-mimeapps.list $(DATA)/xsessions/cheetah.desktop \
 	  $(DATA)/man/man7/cheetah.7 $(DATA)/xdg-desktop-portal/cheetah-portals.conf $(ETC)/pam.d/cheetah-lock $(ETC)/xdg/cheetah/cheetah.conf
 

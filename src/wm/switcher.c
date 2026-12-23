@@ -50,7 +50,7 @@ static void draw(void)
     cairo_save(cr);
     cairo_clip(cr);
     cairo_set_source_rgba(cr, 1, 1, 1, 0.35);
-    for (int y = 0; y < H; y += 4) cairo_rectangle(cr, 0, y, W, 2);
+    for (int y = 0; wm.cfg.pinstripes && y < H; y += 4) cairo_rectangle(cr, 0, y, W, 2);
     cairo_fill(cr);
     cairo_restore(cr);
     rounded(cr, 0.5, 0.5, W - 1, H - 1, 18);
@@ -67,13 +67,9 @@ static void draw(void)
             sel = c;
             rounded(cr, x + 2, y, CELL - 4, CELL - 8, 12);
             cairo_pattern_t *g = cairo_pattern_create_linear(0, y, 0, y + CELL - 8);
-            if (wm.cfg.graphite) {
-                cairo_pattern_add_color_stop_rgba(g, 0, 0.66, 0.70, 0.76, 0.9);
-                cairo_pattern_add_color_stop_rgba(g, 1, 0.42, 0.47, 0.55, 0.9);
-            } else {
-                cairo_pattern_add_color_stop_rgba(g, 0, 0.55, 0.77, 0.98, 0.9);
-                cairo_pattern_add_color_stop_rgba(g, 1, 0.16, 0.48, 0.90, 0.9);
-            }
+            const Accent *ac = wm.cfg.accent;
+            cairo_pattern_add_color_stop_rgba(g, 0, ac->light[0], ac->light[1], ac->light[2], 0.9);
+            cairo_pattern_add_color_stop_rgba(g, 1, ac->deep[0], ac->deep[1], ac->deep[2], 0.9);
             cairo_set_source(cr, g);
             cairo_fill(cr);
             cairo_pattern_destroy(g);

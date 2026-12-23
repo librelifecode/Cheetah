@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Cheetah-Graphite-Plain-Dark
+Comment=Gel, without pinstripes, at night
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Cheetah-Graphite-Plain-Dark
+IconTheme=Cheetah

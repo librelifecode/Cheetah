@@ -3,6 +3,7 @@
 #ifndef CHEETAH_WM_H
 #define CHEETAH_WM_H
 
+#include "../accent.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
@@ -87,7 +88,8 @@ struct Client {
 typedef struct { Rect r; bool primary; } Monitor;
 
 typedef struct {
-    bool compositing, shadows, sheets, snap, sloppy, graphite, dark, animations;
+    bool compositing, shadows, sheets, snap, sloppy, graphite, pinstripes, dark, animations;
+    const Accent *accent;
     char *minimize_effect;   /* genie | scale | none */
     char *double_click;      /* minimize | shade | zoom | none */
     char *font;

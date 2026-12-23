@@ -127,6 +127,8 @@ static pid_t check_password(int *fd)
 
 typedef struct { int x, y, w, h; } Rect;
 static Display *dpy;
+#include "../accent.h"
+
 static int scr, W, H;
 static Window root, win;
 static Pixmap back;
@@ -139,7 +141,8 @@ static double U;                                      /* one "point" on a 1080-l
 static Rect mon[16];
 static int n_mon;
 static char *style, *real_name;
-static bool graphite, h24;
+static bool graphite, pinstripes = true, h24;
+static const Accent *accent = &accents[0];
 static cairo_surface_t *face;
 
 static bool dialog;                                   /* is the password panel up? */
@@ -165,7 +168,8 @@ static void backdrop(cairo_t *c)
 {
     cairo_pattern_t *g = cairo_pattern_create_linear(0, 0, 0, H);
     if (graphite) { cairo_pattern_add_color_stop_rgb(g, 0, .05, .06, .07); cairo_pattern_add_color_stop_rgb(g, 1, .16, .18, .21); }
-    else { cairo_pattern_add_color_stop_rgb(g, 0, .01, .03, .10); cairo_pattern_add_color_stop_rgb(g, 1, .04, .13, .32); }
+    else if (accent == &accents[0]) { cairo_pattern_add_color_stop_rgb(g, 0, .01, .03, .10); cairo_pattern_add_color_stop_rgb(g, 1, .04, .13, .32); }
+    else { const double *d = accent->deep; cairo_pattern_add_color_stop_rgb(g, 0, d[0] * .09, d[1] * .09, d[2] * .09); cairo_pattern_add_color_stop_rgb(g, 1, d[0] * .34, d[1] * .34, d[2] * .34); }
     cairo_set_source(c, g);
     cairo_paint(c);
     cairo_pattern_destroy(g);
@@ -387,11 +391,19 @@ static void gel(cairo_t *c, Rect b, const char *text, bool def, bool down, doubl
 {
     cairo_pattern_t *g = cairo_pattern_create_linear(0, b.y, 0, b.y + b.h);
     double k = down ? .82 : 1;
-    if (def && !graphite) { cairo_pattern_add_color_stop_rgb(g, 0, .80 * k, .91 * k, 1 * k); cairo_pattern_add_color_stop_rgb(g, .48, .45 * k, .72 * k, .98 * k); cairo_pattern_add_color_stop_rgb(g, .52, .29 * k, .60 * k, .95 * k); cairo_pattern_add_color_stop_rgb(g, 1, .68 * k, .90 * k, 1 * k); }
+    const double *a = accent->light, *z = accent->deep;
+    if (def && !graphite) {
+        static const double at[4] = { 0, .48, .52, 1 }, white[4] = { .55, 0, 0, .35 };
+        for (int i = 0; i < 4; i++) {
+            const double *from = i == 2 ? z : a; double q = white[i];
+            cairo_pattern_add_color_stop_rgb(g, at[i], (from[0] + (1 - from[0]) * q) * k, (from[1] + (1 - from[1]) * q) * k, (from[2] + (1 - from[2]) * q) * k);
+        }
+    }
     else { double d = def ? .86 : 1; cairo_pattern_add_color_stop_rgb(g, 0, k * d, k * d, k * d); cairo_pattern_add_color_stop_rgb(g, .5, .88 * k * d, .88 * k * d, .89 * k * d); cairo_pattern_add_color_stop_rgb(g, 1, k * d, k * d, k * d); }
     rounded(c, b.x + .5, b.y + .5, b.w - 1, b.h - 1, (b.h - 1) / 2.0);
     cairo_set_source(c, g); cairo_fill_preserve(c); cairo_pattern_destroy(g);
-    cairo_set_source_rgb(c, def && !graphite ? .15 : .5, def && !graphite ? .30 : .5, def && !graphite ? .60 : .52); cairo_set_line_width(c, 1); cairo_stroke(c);
+    if (def && !graphite) cairo_set_source_rgb(c, z[0] * .62, z[1] * .62, z[2] * .62); else cairo_set_source_rgb(c, .5, .5, .52);
+     cairo_set_line_width(c, 1); cairo_stroke(c);
     PangoLayout *l = layout(text, "", 12 * s);
     int w, h;
     pango_layout_get_pixel_size(l, &w, &h);
@@ -425,7 +437,8 @@ static void draw_panel(void)
     rounded(c, p.x, p.y, w, h, 8 * s); cairo_save(c); cairo_clip(c);
     cairo_set_source_rgb(c, .95, .95, .95); cairo_paint(c);
     cairo_set_source_rgb(c, .915, .915, .92);
-    for (int y = p.y; y < p.y + h; y += 4) cairo_rectangle(c, p.x, y, w, 2);
+    if (!pinstripes) cairo_set_source_rgb(c, .932, .932, .935), cairo_paint(c);
+    for (int y = p.y; pinstripes && y < p.y + h; y += 4) cairo_rectangle(c, p.x, y, w, 2);
     cairo_fill(c);
     cairo_restore(c);
 
@@ -435,8 +448,9 @@ static void draw_panel(void)
         cairo_save(c); rounded(c, x, y, pic, pic, 5 * s); cairo_clip(c); cairo_translate(c, x, y); cairo_scale(c, k, k); cairo_set_source_surface(c, face, 0, 0); cairo_paint(c); cairo_restore(c);
     } else {
         cairo_pattern_t *g = cairo_pattern_create_radial(x + pic / 2, y + pic * .25, pic * .05, x + pic / 2, y + pic / 2, pic / 2);
-        cairo_pattern_add_color_stop_rgb(g, 0, graphite ? .80 : .72, graphite ? .83 : .88, graphite ? .88 : 1);
-        cairo_pattern_add_color_stop_rgb(g, 1, graphite ? .40 : .10, graphite ? .44 : .33, graphite ? .50 : .74);
+        const double *a = accent->light, *z = accent->deep;
+        cairo_pattern_add_color_stop_rgb(g, 0, a[0] + (1 - a[0]) * .5, a[1] + (1 - a[1]) * .5, a[2] + (1 - a[2]) * .5);
+        cairo_pattern_add_color_stop_rgb(g, 1, z[0] * .75, z[1] * .75, z[2] * .75);
         cairo_arc(c, x + pic / 2, y + pic / 2, pic / 2, 0, 2 * M_PI); cairo_set_source(c, g); cairo_fill(c); cairo_pattern_destroy(g);
         cairo_save(c); cairo_translate(c, x + pic / 2, y + pic * .50); cairo_set_source_rgb(c, 1, 1, 1); paw(c, pic * .38); cairo_restore(c);
     }
@@ -449,7 +463,7 @@ static void draw_panel(void)
     cairo_set_source_rgb(c, .22, .22, .25); cairo_move_to(c, tx, y + 23 * s); pango_cairo_show_layout(c, l); g_object_unref(l);
 
     double fx = tx, fy = y + 48 * s, fw = p.x + w - 24 * s - tx, fh = 24 * s;
-    for (int i = 3; i > 0; i--) { rounded(c, fx - i, fy - i, fw + 2 * i, fh + 2 * i, 2 + i); if (graphite) cairo_set_source_rgba(c, .5, .55, .62, .28); else cairo_set_source_rgba(c, .30, .55, .95, .28); cairo_fill(c); }
+    for (int i = 3; i > 0; i--) { rounded(c, fx - i, fy - i, fw + 2 * i, fh + 2 * i, 2 + i); cairo_set_source_rgba(c, accent->deep[0], accent->deep[1], accent->deep[2], .28); cairo_fill(c); }
     cairo_rectangle(c, fx, fy, fw, fh); cairo_set_source_rgb(c, 1, 1, 1); cairo_fill_preserve(c); cairo_set_source_rgb(c, .45, .45, .5); cairo_set_line_width(c, 1); cairo_stroke(c);
     int glyphs = (int)g_utf8_strlen(pw, -1), room = (int)((fw - 16 * s) / (10 * s));
     cairo_set_source_rgb(c, .1, .1, .1);
@@ -574,7 +588,10 @@ static void settings(void)
     if (!g_key_file_load_from_file(k, path, G_KEY_FILE_NONE, NULL)) g_key_file_load_from_file(k, "/etc/xdg/cheetah/cheetah.conf", G_KEY_FILE_NONE, NULL);
     if (!style) style = g_key_file_get_string(k, "screensaver", "style", NULL);
     char *a = g_key_file_get_string(k, "appearance", "accent", NULL);
-    graphite = a && !strcmp(a, "graphite");
+    accent = accent_find(a); graphite = !strcmp(accent->name, "graphite");
+    g_free(a);
+    a = g_key_file_get_string(k, "appearance", "pinstripes", NULL);
+    pinstripes = !a || !g_ascii_strcasecmp(a, "true") || !strcmp(a, "1") || !g_ascii_strcasecmp(a, "yes");
     g_free(a);
     a = g_key_file_get_string(k, "menubar", "clock_24h", NULL);
     h24 = a && (!strcmp(a, "true") || !strcmp(a, "1"));

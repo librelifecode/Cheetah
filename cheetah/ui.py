@@ -7,7 +7,7 @@ import sys
 
 from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango  # noqa: E402,F401
 
-from . import VERSION, x11  # noqa: E402
+from . import VERSION, accents, x11  # noqa: E402
 from .config import conf  # noqa: E402
 
 MIN = "<Super>m"
@@ -19,13 +19,21 @@ def in_cheetah(): return "Cheetah" in os.environ.get("XDG_CURRENT_DESKTOP", "")
 def accent(): return conf.get("appearance", "accent")
 
 
-def accent_rgb(): return (.33, .40, .49) if accent() == "graphite" else (.18, .44, .82)
+def accent_rgb(): return accents.get(accent()).rgb
+
+
+def accent_gel():
+    """What is switched on, from top to bottom: light, deep, glow."""
+    return accents.get(accent()).gel
 
 
 def dark(): return bool(conf.get("appearance", "dark"))
 
 
-def theme_name(): return ("Cheetah-Graphite" if accent() == "graphite" else "Cheetah") + ("-Dark" if dark() else "")
+def pinstripes(): return bool(conf.get("appearance", "pinstripes"))
+
+
+def theme_name(): return accents.theme_name(accent(), not pinstripes(), dark())
 
 
 def ink(): return (.90, .90, .92) if dark() else (0, 0, 0)
