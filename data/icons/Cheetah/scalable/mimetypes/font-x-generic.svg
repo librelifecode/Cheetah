@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9edf3"/></linearGradient><linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dee6"/></linearGradient></defs>
-<ellipse cx="64" cy="118" rx="40.480000000000004" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
-<ellipse cx="64" cy="119" rx="30.799999999999997" ry="3.3000000000000003" fill="url(#g2)"/>
-<path d="M24 8 h56 l24 24 v82 q0 4-4 4 H24 q-4 0-4-4 V12 q0-4 4-4z" fill="url(#g3)" stroke="#8b929d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M80 8 v20 q0 4 4 4 h20z" fill="url(#g4)" stroke="#8b929d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-<text x="62" y="92" font-size="44" font-weight="normal" font-family="DejaVu Serif, serif" text-anchor="middle" fill="#2b3340">Aa</text>
-</svg>
