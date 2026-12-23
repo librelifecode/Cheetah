@@ -22,7 +22,9 @@ APPS = [  # id, name, generic, command, icon, categories, keywords, mime, extra
     ("Player", "Player", "Media Player", "cheetah-player %U", "cheetah-player", "AudioVideo;Audio;Video;Player;", "music;movie;video;", MEDIA, ""),
     ("Calculator", "Calculator", "Calculator", "cheetah-calculator", "cheetah-calculator", "Utility;Calculator;", "math;sum;", "", ""),
     ("Clock", "Clock", "Clock", "cheetah-clock", "cheetah-clock", "Utility;Clock;", "time;", "", ""),
-    ("Grab", "Grab", "Screenshot", "cheetah-grab", "cheetah-grab", "Utility;Graphics;", "screenshot;capture;screen;", "", "GRAB"),
+    ("Grab", "Grab", "Screenshot", "cheetah-grab", "cheetah-grab", "Utility;Graphics;", "screenshot;capture;screen;record;movie;video;", "", "GRAB"),
+    ("Calendar", "Calendar", "Calendar", "cheetah-calendar %U", "cheetah-calendar", "Office;Calendar;", "event;appointment;date;reminder;caldav;agenda;", "text/calendar;x-scheme-handler/webcal;x-scheme-handler/webcals;", ""),
+    ("Dictionary", "Dictionary", "Dictionary", "cheetah-dictionary %u", "cheetah-dictionary", "Office;Dictionary;", "word;meaning;define;thesaurus;synonym;spelling;", "x-scheme-handler/dict;", ""),
     ("ProcessViewer", "Process Viewer", "Task Manager", "cheetah-process-viewer", "cheetah-process-viewer", "System;Monitor;", "task;cpu;memory;kill;", "", ""),
     ("Stickies", "Stickies", "Sticky Notes", "cheetah-stickies", "cheetah-stickies", "Utility;", "note;reminder;", "", ""),
     ("Sherlock", "Sherlock", "Find Files", "cheetah-sherlock", "cheetah-sherlock", "Utility;", "find;search;", "", ""),
@@ -40,7 +42,7 @@ for ident, name, generic, cmd, icon, cats, keys, mime, extra in APPS:
     if ident in ("About", "HelpViewer"): s += "NoDisplay=true\n"
     if extra == "SHELL": s = s.replace("StartupNotify=true", "StartupNotify=false") + "OnlyShowIn=Cheetah;\n"
     if extra == "NEWWIN": s += "Actions=new-window;\n\n[Desktop Action new-window]\nName=New Window\nExec=%s --new-window\n" % cmd.split()[0]
-    if extra == "GRAB": s += "Actions=screen;window;selection;\n" + "".join("\n[Desktop Action %s]\nName=%s\nExec=cheetah-grab --%s\n" % (a, a.title(), a) for a in ("screen", "window", "selection"))
+    if extra == "GRAB": s += "Actions=screen;window;selection;record;\n" + "".join("\n[Desktop Action %s]\nName=%s\nExec=cheetah-grab --%s\n" % (a, a.title(), a) for a in ("screen", "window", "selection", "record"))
     with open(os.path.join(OUT, "org.cheetah.%s.desktop" % ident), "w") as f: f.write(s)
 with open(os.path.join(OUT, "cheetah-mimeapps.list"), "w") as f:
     f.write("# Default programs in a Cheetah session\n[Default Applications]\n")

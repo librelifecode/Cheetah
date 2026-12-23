@@ -30,6 +30,8 @@ class Shell:
         self.dialogs = dialogs
         self.notifier = notify.Notifier(self.bus, self.monitor)
         self.bezel = notify.Bezel(self.monitor)
+        from .agenda import Agenda
+        self.agenda = Agenda(self)
         self.menubar = menubar.MenuBar(self)
         self.dock = dock.Dock(self)
         from .. import names
@@ -47,6 +49,8 @@ class Shell:
         if not os.environ.get("CHEETAH_NO_POLKIT"): self.agent = polkit.Agent()
         from .corners import Corners
         self.corners = Corners(self)
+        from .clipboard import History
+        self.clipboard = History(self)
 
     # --- what is where
     def monitor(self):
@@ -106,12 +110,16 @@ class Shell:
         elif name == "launcher":
             if not self.launcher: self.launcher = self.dialogs.Launcher(self)
             self.launcher.open()
+        elif name in ("expose", "expose-app"): x11.message(x11.root, "_CHEETAH_EXPOSE", name == "expose-app")
         elif name == "terminal": self.launch("org.cheetah.Terminal.desktop")
         elif name == "finder": self.open_folder(os.path.expanduser("~"))
         elif name in ("force-quit", "logout", "shutdown", "restart", "sleep", "lock", "quit", "about"): self.menu_actions()[name]()
         elif name == "preferences": self.preferences(arg or None)
         elif name == "displays-changed": self.displays_changed()
         elif name == "window-menu": self.window_menu(int(arg))
+        elif name == "clipboard": self.clipboard.open()
+        elif name in ("dictionary", "calendar"): spawn("cheetah-" + name, *(("--selection",) if name == "dictionary" else ()))
+        elif name == "record": spawn("cheetah-grab", "--record")
         elif name.startswith("grab-"): spawn("cheetah-grab", "--" + name[5:])
         elif name in ("volume-up", "volume-down"):
             self.audio.set(self.audio.volume + step[name[7:]]); self.bezel.flash("volume", self.audio.volume)

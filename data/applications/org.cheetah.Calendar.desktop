@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+GenericName=Calendar
+Exec=cheetah-calendar %U
+Icon=cheetah-calendar
+Terminal=false
+Categories=Office;Calendar;
+Keywords=event;appointment;date;reminder;caldav;agenda;
+StartupWMClass=org.cheetah.Calendar
+StartupNotify=true
+MimeType=text/calendar;x-scheme-handler/webcal;x-scheme-handler/webcals;

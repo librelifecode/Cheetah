@@ -170,6 +170,7 @@ static void button_press(XButtonEvent *e)
     static Time last_click;
     static Window last_win;
     wm.last_time = e->time;
+    if (expose_active()) return;                      /* the choice is made on release */
     if (wm.drag) { if (wm.drag_key) end_drag(false); return; }
 
     for (GList *l = wm.clients; l; l = l->next) {
@@ -233,6 +234,7 @@ static void toggle_toolbar(Client *c)
 static void button_release(XButtonEvent *e)
 {
     wm.last_time = e->time;
+    if (expose_active()) { expose_click(e->x_root, e->y_root, e->button); return; }
     if (wm.drag) { if (!wm.drag_key) { wm.drag_px = e->x_root; wm.drag_py = e->y_root; end_drag(false); } return; }
     Client *c = client_from_any(e->window);
     if (!c || c->pressed == BTN_NONE) return;
@@ -254,6 +256,7 @@ static void motion(XMotionEvent *e)
     XEvent n;
     while (XCheckTypedWindowEvent(wm.dpy, e->window, MotionNotify, &n)) *e = n.xmotion;
     wm.last_time = e->time;
+    if (expose_active()) { expose_motion(e->x_root, e->y_root); return; }
     if (wm.drag) {
         if (!wm.drag_key) { wm.drag_px = e->x_root; wm.drag_py = e->y_root; drag_update(); }
         return;
@@ -381,6 +384,7 @@ static void output_changed(void)
 static void screen_changed(XEvent *e)
 {
     XRRUpdateConfiguration(e);
+    if (expose_showing()) expose_finish();
     arrange_monitors();
     comp_configure_screen();
     ewmh_desktops();

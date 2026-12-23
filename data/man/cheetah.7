@@ -35,8 +35,18 @@ Locks the screen, or shows the screen saver. SIGUSR1 opens it again.
 .BR cheetah\-ctl " COMMAND"
 Sends a command to the desktop, for scripts and other key daemons. Run it without a command for the list.
 .TP
-.BR cheetah\-grab " [" \-\-screen | \-\-window | \-\-selection "]"
-Takes a picture of the screen.
+.BR cheetah\-grab " [" \-\-record "] [" \-\-screen | \-\-window | \-\-selection "]"
+Takes a picture of the screen, or records a movie.
+.B \-\-record
+alone opens the window for that, or stops a movie being made.
+.TP
+.BR cheetah\-calendar " [" \-\-date " DAY | " \-\-sync " | FILE.ics... | webcal://...]"
+Calendar.
+.B \-\-sync
+brings the calendars of servers up to date without a window.
+.TP
+.BR cheetah\-dictionary " [" \-\-selection " | WORD]"
+Looks up a word, or the text selected in any program.
 .TP
 .BR cheetah\-expander " [" \-\-to " DIR | " \-\-show "] ARCHIVE..."
 Expands archives beside themselves or into DIR;
@@ -51,6 +61,12 @@ Your settings. Programs notice changes at once.
 .TP
 .I ~/.config/cheetah/launchpad.json
 The order of Launchpad's icons and its folders. Delete it to go back to the first arrangement.
+.TP
+.I ~/.local/share/cheetah/calendars/
+Your calendars. Passwords for servers are in the keyring instead.
+.TP
+.I ~/.local/share/dictd/
+More dictionaries for Dictionary, in the format of dictd.
 .TP
 .I $XDG_RUNTIME_DIR/cheetah\-names/
 Copies of some Debian programs' launchers under their Mac names, made at login for Cheetah sessions.

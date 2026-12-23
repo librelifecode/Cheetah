@@ -25,13 +25,13 @@ class Finder(App):
 
     def __init__(self):
         super().__init__(Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
-        self.desktop, self.places, self.prefs = None, [], None
+        self.desktop, self.places, self.prefs, self.look = None, [], None, None
         self.ow, self.recents = Gio.Menu(), Gio.Menu()
 
     def menus(self):
         return [
             ("File", [("New Finder Window", "app.new-window", "<Primary>n"), ("New Folder", "win.new-folder", "<Primary><Shift>n"), ("Open", "win.open", "<Primary>o"), ("Open With", self.ow), ("Close Window", "win.close", "<Primary>w"), None,
-                      ("Show Info", "win.info", "<Primary>i"), None, ("Duplicate", "win.duplicate", "<Primary>d"), ("Make Alias", "win.alias", "<Primary>l"), ("Show Original", "win.original", "<Primary>r"), ("Rename…", "win.rename"),
+                      ("Quick Look", "win.quick-look", "<Primary>y"), ("Show Info", "win.info", "<Primary>i"), None, ("Duplicate", "win.duplicate", "<Primary>d"), ("Make Alias", "win.alias", "<Primary>l"), ("Show Original", "win.original", "<Primary>r"), ("Rename…", "win.rename"),
                       ("Add to Favorites", "win.favorite", "<Primary>t"), None, ("Compress", "win.compress"), ("Compress…", "win.compress-options"), ("Expand", "win.extract"), ("Show Contents", "win.show-contents", "<Primary><Shift>o"), None, ("Put Back", "win.put-back"), ("Move to Trash", "win.trash", "<Primary>BackSpace"), ("Eject", "win.eject", "<Primary>e"), None, ("Find…", "app.find", "<Primary>f")]),
             ("Edit", [("Undo", "win.undo", "<Primary>z"), ("Redo", "win.redo", "<Primary><Shift>z"), None, ("Cut", "win.cut", "<Primary>x"), ("Copy", "win.copy", "<Primary>c"), ("Paste", "win.paste", "<Primary>v"), ("Select All", "win.select-all", "<Primary>a"), None,
                       ("Copy Path", "win.copy-path", "<Primary><Shift>c")]),
@@ -150,11 +150,19 @@ class Finder(App):
         for w in self.browsers(): w.destroy()
         if not self.desktop: self.quit()
 
+    def quick_look(self, w):
+        if not self.look:
+            from .quicklook import QuickLook
+            self.look = QuickLook(self)
+        self.look.toggle(w)
+
     def window_gone(self, w):
+        if self.look: self.look.host_gone(w)
         if self.get_active_window() is None and self.desktop: self.update_open_with(self.desktop)
 
     # --- menus that follow the selection
     def selection_changed(self, w):
+        if self.look: self.look.follow(w)
         if self.get_active_window() is w: self.update_open_with(w)
 
     def update_open_with(self, w):

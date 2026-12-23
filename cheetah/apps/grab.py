@@ -1,17 +1,18 @@
-"""Grab: pictures of the screen.
+"""Grab: pictures and movies of the screen.
 
 cheetah-grab                    the window with every choice
 cheetah-grab --screen           save the whole screen on the Desktop
 cheetah-grab --window           save the front window
 cheetah-grab --selection        drag over a part of the screen
 cheetah-grab --copy …           put it on the clipboard instead
-cheetah-grab --delay SECONDS …"""
+cheetah-grab --delay SECONDS …
+cheetah-grab --record           the window, set to make a movie; or stop the movie being made
+cheetah-grab --record --screen  start at once (also --window and --selection)"""
 import os
-
 
 import cairo
 
-from .. import x11
+from .. import recorder, x11
 from ..config import conf
 from ..ui import App, Gdk, GdkPixbuf, Gio, GLib, Gtk, Window, alert, button, file_dialog, hbox, label, run, spawn, themed_icon, vbox
 
@@ -42,9 +43,12 @@ def screen_pixbuf(rect=None, pointer=False):
 
 
 def frame_rect(xid):
-    f = (x11.get(xid, "_CHEETAH_FRAME") or [xid])[0]
-    g = x11.geometry(f)
-    return g and tuple(g[:4])
+    """A window with its title bar, without a shadow it draws itself."""
+    g = x11.geometry(xid)
+    if not g: return None
+    out, own = (x11.get(xid, "_NET_FRAME_EXTENTS") or [0] * 4)[:4], (x11.get(xid, "_GTK_FRAME_EXTENTS") or [0] * 4)[:4]
+    l, r, t, b = (a - c for a, c in zip(out, own))
+    return g[0] - l, g[1] - t, g[2] + l + r, g[3] + t + b
 
 
 def windows():
@@ -68,12 +72,12 @@ def round_top(pb, r=6):
     return Gdk.pixbuf_get_from_surface(d, 0, 0, w, h)
 
 
-def next_name():
-    folder = os.path.expanduser(conf.get("grab", "folder", "")) or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or GLib.get_home_dir()
+def next_name(what="Picture", end=".png"):
+    folder = os.path.expanduser(conf.get("grab", "folder")) or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or GLib.get_home_dir()
     if not os.path.isdir(folder): folder = GLib.get_home_dir()
     n = 1
-    while os.path.exists(os.path.join(folder, "Picture %d.png" % n)): n += 1
-    return os.path.join(folder, "Picture %d.png" % n)
+    while os.path.exists(os.path.join(folder, "%s %d%s" % (what, n, end))): n += 1
+    return os.path.join(folder, "%s %d%s" % (what, n, end))
 
 
 def shutter():
@@ -81,10 +85,12 @@ def shutter():
 
 
 class Chooser(Gtk.Window):
-    """The whole screen, dimmed: drag for a part, or press Space and click a window."""
+    """The whole screen, dimmed: drag for a part, or press Space and click a window.
+    done gets the picture, or for a movie the place."""
 
-    def __init__(self, done, window=False):
+    def __init__(self, done, window=False, movie=False):
         super().__init__(type=Gtk.WindowType.POPUP)
+        self.movie = movie
         self.done, self.by_window, self.a, self.b, self.moving = done, window, None, None, None
         self.wins = windows()
         self.pb = screen_pixbuf()
@@ -162,6 +168,7 @@ class Chooser(Gtk.Window):
     def finish(self, r):
         Gdk.Display.get_default().get_default_seat().ungrab()
         self.hide()
+        if self.movie: self.destroy(); self.done(r); return
         pb = None
         if r:
             W, H = root().get_width(), root().get_height()
@@ -213,28 +220,59 @@ class Shot(Window):
         return True
 
 
-class Panel(Window):
-    states = {"pointer": conf.get("grab", "pointer", False)}
+class Outline(Gtk.Window):
+    """A thin red line around the part of the screen that is being recorded. Clicks go through it."""
 
-    def __init__(self, app):
+    def __init__(self, rect):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        x, y, w, h = rect; b = 3
+        self.set_app_paintable(True); self.move(x - b, y - b); self.resize(w + 2 * b, h + 2 * b)
+        self.connect("draw", lambda s, cr: (cr.set_source_rgb(.87, .13, .10), cr.paint()) and True)
+        self.realize()
+        ring = cairo.Region(cairo.RectangleInt(0, 0, w + 2 * b, h + 2 * b)); ring.subtract(cairo.RectangleInt(b, b, w, h))
+        self.get_window().shape_combine_region(ring, 0, 0); self.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
+        x11.set_longs(self.get_window().get_xid(), "_CHEETAH_NO_SHADOW", [1])
+        self.show()
+
+
+class Panel(Window):
+    states = {"pointer": conf.get("grab", "pointer")}
+
+    def __init__(self, app, movie=False):
         super().__init__(app, "Grab", resizable=False)
         self.delay = Gtk.ComboBoxText()
         for k, t in ((0, "Now"), (3, "In 3 seconds"), (5, "In 5 seconds"), (10, "In 10 seconds")): self.delay.append(str(k), t)
         self.delay.set_active(0)
-        self.ptr = Gtk.CheckButton(label="Include the pointer", active=conf.get("grab", "pointer", False)); self.ptr.connect("toggled", lambda b: conf.set("grab", "pointer", b.get_active()))
+        self.ptr = Gtk.CheckButton(label="Include the pointer", active=conf.get("grab", "pointer")); self.ptr.connect("toggled", lambda b: conf.set("grab", "pointer", b.get_active()))
         self.kind = Gtk.ComboBoxText()
         for k, t in (("screen", "The whole screen"), ("selection", "A part of the screen"), ("window", "A window")): self.kind.append(k, t)
         self.kind.set_active(0)
+        self.picture = Gtk.RadioButton(label="Picture"); self.movie = Gtk.RadioButton(label="Movie", group=self.picture, active=movie)
+        self.sound = Gtk.ComboBoxText()
+        for k, t in recorder.SOUNDS: self.sound.append(k, t)
+        self.sound.set_active_id(conf.get("grab", "sound") if conf.get("grab", "sound") in dict(recorder.SOUNDS) else "none"); self.sound.connect("changed", lambda c: conf.set("grab", "sound", c.get_active_id()))
+        self.ok = button("Capture", self.go, default=True)
+        self.note = label("To stop, click the red timer in the menu bar.", "aqua-small", "dim-label", x=0)
         g = Gtk.Grid(column_spacing=10, row_spacing=10)
-        g.attach(label("Capture:", x=1), 0, 0, 1, 1); g.attach(self.kind, 1, 0, 1, 1); g.attach(label("When:", x=1), 0, 1, 1, 1); g.attach(self.delay, 1, 1, 1, 1); g.attach(self.ptr, 1, 2, 1, 1)
+        sound = label("Sound:", x=1)
+        for n, (t, w) in enumerate((("Make:", hbox(self.picture, self.movie, spacing=14)), ("Capture:", self.kind), ("When:", self.delay), (sound, self.sound), (None, self.ptr), (None, self.note))):
+            if t: g.attach(label(t, x=1) if isinstance(t, str) else t, 0, n, 1, 1)
+            g.attach(w, 1, n, 1, 1)
+
+        def kind(*a):
+            on = self.movie.get_active()
+            for w in (sound, self.sound): w.set_sensitive(on)
+            self.note.set_opacity(1 if on else 0); self.ok.set_label("Record" if on else "Capture")
+        self.movie.connect("toggled", kind); kind()
         self.box.pack_start(hbox(themed_icon("cheetah-grab", 64), (g,), spacing=18, margin=18), True, True, 0)
-        self.box.pack_start(hbox(None, button("Cancel", self.destroy), button("Capture", self.go, default=True), margin=14), False, False, 0)
+        self.box.pack_start(hbox(None, button("Cancel", self.destroy), self.ok, margin=14), False, False, 0)
         self.show_all()
 
     def go(self):
         kind, delay = self.kind.get_active_id(), int(self.delay.get_active_id())
         self.hide()
-        GLib.timeout_add(max(350, delay * 1000), lambda: self.app.capture(kind, self.got, conf.get("grab", "pointer", False)) and False)
+        if self.movie.get_active(): GLib.timeout_add(350, lambda: self.app.record(kind, delay, lambda ok: self.destroy() if ok else self.show()) and False); return
+        GLib.timeout_add(max(350, delay * 1000), lambda: self.app.capture(kind, self.got, conf.get("grab", "pointer")) and False)
 
     def got(self, pb):
         if pb is None: self.show(); return
@@ -242,16 +280,54 @@ class Panel(Window):
 
 
 class Grab(App):
-    ident, name, icon, blurb = "org.cheetah.Grab", "Grab", "cheetah-grab", "Takes pictures of the screen."
+    ident, name, icon, blurb = "org.cheetah.Grab", "Grab", "cheetah-grab", "Takes pictures and movies of the screen."
     help_topic = "apps"
 
     def __init__(self): super().__init__(Gio.ApplicationFlags.HANDLES_COMMAND_LINE | Gio.ApplicationFlags.NON_UNIQUE)
 
     def menus(self):
         return [("File", [("Close", "win.close", "<Primary>w"), ("Save…", "win.save", "<Primary>s")]), ("Edit", [("Copy", "win.copy", "<Primary>c")]),
-                ("Capture", [("Selection", "app.take::selection", "<Primary><Shift>a"), ("Window", "app.take::window", "<Primary><Shift>w"), ("Screen", "app.take::screen", "<Primary>z"), ("Timed Screen", "app.take::timed", "<Primary><Shift>z")])]
+                ("Capture", [("Selection", "app.take::selection", "<Primary><Shift>a"), ("Window", "app.take::window", "<Primary><Shift>w"), ("Screen", "app.take::screen", "<Primary>z"), ("Timed Screen", "app.take::timed", "<Primary><Shift>z"), None,
+                             ("Record Selection", "app.film::selection"), ("Record Window", "app.film::window"), ("Record Screen", "app.film::screen"), ("Stop Recording", "app.stop", "<Primary><Shift>s")])]
 
-    states = {"take": ""}
+    states = {"take": "", "film": ""}
+    recording = None
+
+    def act_film(self, kind):
+        ps = [w for w in self.get_windows() if isinstance(w, Panel)]
+        for w in ps: w.hide()
+        self.hold()
+        GLib.timeout_add(350, lambda: self.record(kind, 0, lambda ok: ([w.destroy() if ok else w.show() for w in ps], self.release())) and False)
+
+    def act_stop(self):
+        if self.recording: self.recording.stop()
+
+    def record(self, kind, delay, begun):
+        """Choose the place, wait, and record it. begun(False) if it came to nothing."""
+        if self.recording: begun(False); return
+
+        def place(r):
+            W, H = root().get_width(), root().get_height()
+            k = root().get_scale_factor()                            # GStreamer counts the screen's own pixels
+            r = r and recorder.even([v * k for v in r], W * k, H * k)
+            if not r: begun(False); return
+            GLib.timeout_add(max(120, int(delay * 1000)), lambda: start(r) and False)
+
+        def start(r):
+            line = Outline([v // root().get_scale_factor() for v in r]) if (r[2], r[3]) < (root().get_width() - 1, root().get_height() - 1) else None
+
+            def done(path, error):
+                self.recording = None
+                if line: line.destroy()
+                if error: alert(None, "The recording was stopped.", error, done=lambda b: self.release())
+                else: self.tell(path, False); self.release()
+            try: fmt = recorder.pick_format(); self.recording = recorder.Recorder(next_name("Movie", fmt[0]), r, conf.get("grab", "pointer"), fmt, conf.get("grab", "sound"), done)
+            except recorder.Trouble as e:
+                if line: line.destroy()
+                begun(False); alert(None, "The screen cannot be recorded.", str(e)); return
+            self.hold(); begun(True)
+        if kind == "screen": place((0, 0, root().get_width(), root().get_height()))
+        else: Chooser(place, window=kind == "window", movie=True)
 
     def act_take(self, kind):
         [w.hide() for w in self.get_windows() if isinstance(w, Panel)]
@@ -276,6 +352,11 @@ class Grab(App):
             except (IndexError, ValueError): pass
         if "-h" in a or "--help" in a: print(__doc__); return 0
         kind = next((k for k in ("screen", "window", "selection") if "--" + k in a), None)
+        if "--record" in a:
+            if recorder.stop_running(): return 0
+            for s in (2, 15): GLib.unix_signal_add(0, s, lambda: self.act_stop() or not self.recording and self.quit() or True)      # finish the file when logging out
+            if not kind: Panel(self, True).present(); return 0
+            self.hold(); self.record(kind, delay, lambda ok: self.release()); return 0
         if not kind: Panel(self).present(); return 0
         self.hold()
 
@@ -288,7 +369,7 @@ class Grab(App):
                 act = (x11.get(x11.root, "_NET_ACTIVE_WINDOW") or [0])[0]
                 r = act and act != x11.root and frame_rect(act)
                 got(round_top(screen_pixbuf(r)) if r else screen_pixbuf())
-            else: self.capture(kind, got, conf.get("grab", "pointer", False))
+            else: self.capture(kind, got, conf.get("grab", "pointer"))
             return False
         GLib.timeout_add(int(max(.12, delay) * 1000), go)
         return 0
@@ -303,10 +384,10 @@ class Grab(App):
         except GLib.Error as e: alert(None, "The picture could not be saved.", e.message, done=lambda b: self.release()); return
         self.tell(p); self.release()
 
-    def tell(self, p):
+    def tell(self, p, picture=True):
         try:
             Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-                GLib.Variant("(susssasa{sv}i)", ("Grab", 0, "cheetah-grab", os.path.basename(p), "Saved in “%s”." % os.path.basename(os.path.dirname(p)), [], {"image-path": GLib.Variant("s", p)}, 4000)), None, 0, 1000, None)
+                GLib.Variant("(susssasa{sv}i)", ("Grab", 0, "cheetah-grab", os.path.basename(p), "Saved in “%s”." % os.path.basename(os.path.dirname(p)), [], {"image-path": GLib.Variant("s", p)} if picture else {}, 4000)), None, 0, 1000, None)
         except GLib.Error: pass
 
 

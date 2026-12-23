@@ -107,7 +107,9 @@ class Bubble(Gtk.Window):
     def _expire(self): self._timer = 0; self.close(1); return False
 
     def act(self, key):
-        self.server.emit("ActionInvoked", GLib.Variant("(us)", (self.ident, key)))
+        fn = self.server.clicks.get(self.ident)
+        if fn: fn(key)
+        else: self.server.emit("ActionInvoked", GLib.Variant("(us)", (self.ident, key)))
         self.close(2)
 
     def close(self, why):
@@ -119,7 +121,7 @@ class Bubble(Gtk.Window):
 
 class Notifier:
     def __init__(self, bus, monitor):
-        self.bus, self.monitor, self.bubbles, self.next = bus, monitor, [], 1
+        self.bus, self.monitor, self.bubbles, self.next, self.clicks = bus, monitor, [], 1, {}       # clicks: what the shell itself does
         bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.call, None, None)
         Gio.bus_own_name_on_connection(bus, IFACE, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE, None, None)
 
@@ -152,7 +154,7 @@ class Notifier:
         if app in [m for m in conf.get("notifications", "muted").split(";") if m]: return False
         return not conf.get("notifications", "quiet") or (hints or {}).get("urgency") == 2
 
-    def show(self, app, title, body="", icon="", actions=(), hints=None, timeout=-1, replaces=0):
+    def show(self, app, title, body="", icon="", actions=(), hints=None, timeout=-1, replaces=0, clicked=None):
         self.note_sender(app)
         if not self.wanted(app, hints):
             ident = replaces or self.next
@@ -162,6 +164,7 @@ class Notifier:
         ident = replaces
         for b in [b for b in self.bubbles if b.ident == replaces]: b.hold(); self.bubbles.remove(b); b.destroy()
         if not ident: ident, self.next = self.next, self.next + 1
+        if clicked: self.clicks[ident] = clicked
         self.bubbles.append(Bubble(self, ident, app, icon, title, body, list(actions), hints or {}, timeout))
         if len(self.bubbles) > 5: self.bubbles[0].close(1)
         self.arrange()
@@ -183,6 +186,7 @@ class Notifier:
 
     def closed(self, b, why):
         if b in self.bubbles: self.bubbles.remove(b)
+        self.clicks.pop(b.ident, None)
         self.emit("NotificationClosed", GLib.Variant("(uu)", (b.ident, why)))
         self.arrange()
 

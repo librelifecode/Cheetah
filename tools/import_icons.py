@@ -21,6 +21,8 @@ ALIASES = {
     "accessories-text-editor": "cheetah-textedit",
     "accessories-character-map": "cheetah-keycaps gnome-characters org.gnome.Characters",
     "applets-screenshooter": "cheetah-grab org.xfce.screenshooter",
+    "calendar": "cheetah-calendar org.gnome.Calendar",
+    "accessories-dictionary": "cheetah-dictionary org.xfce.Dictionary",
     "utilities-terminal": "cheetah-terminal cheetah-console org.xfce.terminal",
     "utilities-system-monitor": "cheetah-process-viewer org.xfce.taskmanager",
     "help-browser": "cheetah-help-viewer yelp org.gnome.Yelp",

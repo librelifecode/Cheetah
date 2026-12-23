@@ -9,7 +9,7 @@ from gi.repository import GtkSource                                 # noqa: E402
 
 from ..config import conf                                           # noqa: E402
 from ..docapp import DocApp, takes_files                            # noqa: E402
-from ..ui import (EDIT, HELP, WINDOW, Gdk, Gio, GLib, Gtk, Pango, Window, alert, button, file_dialog, hbox, label, real_font, run, scrolled)  # noqa: E402
+from ..ui import (EDIT, HELP, WINDOW, Gdk, Gio, GLib, Gtk, Pango, Window, alert, button, file_dialog, hbox, label, real_font, run, scrolled, spawn)  # noqa: E402
 
 BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 
@@ -39,7 +39,7 @@ class Doc(Window):
         self.buf = GtkSource.Buffer(implicit_trailing_newline=False)
         self.buf.set_style_scheme(GtkSource.StyleSchemeManager.get_default().get_scheme("tango"))
         self.view = GtkSource.View(buffer=self.buf, left_margin=6, right_margin=6, top_margin=5, bottom_margin=5, auto_indent=True, tab_width=4, smart_home_end=GtkSource.SmartHomeEndType.BEFORE)
-        self.view.get_style_context().add_class("document")
+        self.view.get_style_context().add_class("document"); self.view.connect("populate-popup", self.look_up)
         self.font_css = Gtk.CssProvider()
         self.view.get_style_context().add_provider(self.font_css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self.box.pack_start(self.make_find(), False, False, 0)
@@ -56,6 +56,11 @@ class Doc(Window):
         self.update()
         self.show_all(); self.finder.hide()
         self.view.grab_focus()
+
+    def look_up(self, w, m):
+        b = self.buf.get_selection_bounds(); t = " ".join(self.buf.get_text(*b, False).split()) if b else ""
+        if not 0 < len(t) < 50: return
+        i = Gtk.MenuItem(label="Look Up “%s”" % t, use_underline=False); i.connect("activate", lambda *a: spawn("cheetah-dictionary", "--", t)); m.prepend(Gtk.SeparatorMenuItem()); m.prepend(i); m.show_all()
 
     def _gone(self, *a):
         conf.unwatch(self.conf_changed)

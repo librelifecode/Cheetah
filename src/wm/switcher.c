@@ -13,6 +13,7 @@ static Window win;
 static GList *items;
 static int count, cur;
 static int W, H;
+static bool stay;               /* no key is held; Return, Escape or a click ends it */
 
 bool switcher_active(void) { return win != None; }
 
@@ -172,7 +173,7 @@ static void open_plate(bool same)
 void switcher_step(int dir, bool same_app)
 {
     bool fresh = !win;
-    if (fresh) open_plate(same_app);
+    if (fresh) { stay = false; open_plate(same_app); }
     if (!win) return;
     /* the first step skips the window you are already in */
     bool on_desktop = !wm.focus || wm.focus->type == T_DESKTOP;
@@ -194,6 +195,18 @@ void switcher_step(int dir, bool same_app)
         if (!held) switcher_commit();
     }
 }
+
+void switcher_stay(bool same_app)
+{
+    if (win) return;
+    open_plate(same_app);
+    if (!win) return;
+    stay = true;
+    draw();
+    XMapRaised(wm.dpy, win);
+}
+
+bool switcher_held(void) { return !stay; }
 
 static void close_plate(void)
 {

@@ -5,7 +5,7 @@ import time
 
 import cairo
 from .. import netman
-from ..ui import Gdk, Gio, GLib, Gtk, Pango, accent_rgb, ask_text, dark, mask_icon, run_async, spawn
+from ..ui import Gdk, Gio, GLib, Gtk, Pango, accent_rgb, ask_text, dark, first_weekday, mask_icon, run_async, spawn
 from ..config import conf
 
 LIGHT_INK, DARK_INK = (.08, .08, .10), (.90, .90, .92)
@@ -294,8 +294,9 @@ class Battery(Extra):
 
 class Calendar(Gtk.MenuItem):
     """This month at a glance."""
-    def __init__(self):
+    def __init__(self, days=()):
         super().__init__(sensitive=False)
+        self.days = days                                             # those with events, as 2026-05-17
         a = Gtk.DrawingArea()
         a.set_size_request(186, 146)
         a.connect("draw", self.draw)
@@ -309,14 +310,16 @@ class Calendar(Gtk.MenuItem):
         def put(s, col, row, color=INK, bold=False):
             cr.select_font_face("DejaVu Sans", 0, int(bold)); e = cr.text_extents(s)
             cr.set_source_rgb(*color); cr.move_to(13 + col * 26 - e.width / 2 - e.x_bearing, 14 + row * 19); cr.show_text(s)
-        first = calendar.firstweekday()
+        first = first_weekday() if conf.get("calendar", "week_start") not in ("0", "5", "6") else int(conf.get("calendar", "week_start"))
         for i in range(7): put(calendar.day_abbr[(first + i) % 7][:2], i, 0, (.45, .45, .5))
-        for r, week in enumerate(calendar.monthcalendar(t.tm_year, t.tm_mon)):
+        for r, week in enumerate(calendar.Calendar(first).monthdayscalendar(t.tm_year, t.tm_mon)):
             for c, d in enumerate(week):
                 if d == t.tm_mday:
                     cr.new_path(); cr.arc(13 + c * 26, 10 + (r + 1) * 19, 9.5, 0, 7); cr.set_source_rgb(*accent_rgb()); cr.fill()
                     put(str(d), c, r + 1, (1, 1, 1), True)
-                elif d: put(str(d), c, r + 1)
+                elif d:
+                    put(str(d), c, r + 1)
+                    if "%04d-%02d-%02d" % (t.tm_year, t.tm_mon, d) in self.days: cr.new_path(); cr.arc(13 + c * 26, 18 + (r + 1) * 19, 1.6, 0, 7); cr.set_source_rgb(*accent_rgb()); cr.fill()
 
 
 class Clock(Extra):
@@ -327,7 +330,7 @@ class Clock(Extra):
         self.label = Gtk.Label()
         self.item.add(self.label)
         self.label.show()
-        self._timer = 0
+        self._timer, self.minute = 0, -1
         conf.watch(self.tick)
         self.tick()
 
@@ -341,13 +344,19 @@ class Clock(Extra):
         wait = 1000 - int(time.time() * 1000) % 1000
         if not g("clock_seconds"): wait += (59 - now.tm_sec) * 1000
         self._timer = GLib.timeout_add(wait + 20, self._again)
+        if now.tm_min != self.minute: self.minute = now.tm_min; self.shell.agenda.check()
 
     def _again(self): self._timer = 0; self.tick(); return False
 
     def fill(self):
         self.add(time.strftime("%A, %e %B %Y").replace("  ", " "))
-        self.menu.append(Calendar())
-        self.line()
+        a = self.shell.agenda
+        self.menu.append(Calendar(a.days)); self.line()
+        for w, t in a.today()[:6]:
+            if w and not conf.get("menubar", "clock_24h"): w = time.strftime("%-I:%M %p", time.strptime(w, "%H:%M"))
+            i = self.add("", lambda: spawn("cheetah-calendar", "--date", time.strftime("%Y-%m-%d"))); i.get_child().set_use_underline(False); s = (w + "  " if w else "") + t; i.get_child().set_text(s if len(s) < 42 else s[:40] + "…")
+        if a.days and not a.today(): self.add("Nothing more today")
+        self.add("Open Calendar", lambda: spawn("cheetah-calendar")); self.line()
         self.add("Show Seconds", lambda: conf.set("menubar", "clock_seconds", not conf.get("menubar", "clock_seconds")), checked=conf.get("menubar", "clock_seconds"))
         self.add("24-Hour Clock", lambda: conf.set("menubar", "clock_24h", not conf.get("menubar", "clock_24h")), checked=conf.get("menubar", "clock_24h"))
         self.line()
@@ -355,4 +364,60 @@ class Clock(Extra):
         self.add("Date & Time Preferences…", lambda: self.shell.preferences("datetime"))
 
 
-def make(shell): return [c(shell) for c in (Workspaces, Network, Volume, Battery, Clock)]
+class Clips(Extra):
+    """The last few things that were copied."""
+    key = "clipboard"
+
+    def __init__(self, shell): super().__init__(shell); self.icon(20, self.draw)
+
+    def draw(self, cr, w, h):
+        cr.set_line_width(1.2)
+        cr.rectangle(4.6, 4.6, 10.8, 12.8); cr.stroke(); cr.rectangle(7.5, 2.8, 5, 3.4); cr.fill()
+        for y in (9, 11.5, 14): cr.rectangle(7, y, 6, 1)
+        cr.fill()
+
+    def fill(self):
+        h = self.shell.clipboard
+        for e in h.entries[:12]:
+            i = self.add("", lambda e=e: h.use(e, self.shell.screen.get_active_window()))
+            t = e.title(); l = i.get_child(); l.set_text(t if len(t) < 48 else t[:46] + "…"); l.set_use_underline(False)
+        if not h.entries: self.add("Nothing has been copied yet" if h.on else "Clipboard history is off")
+        self.line()
+        self.add("Show All…", h.open, enabled=bool(h.entries)); self.add("Clear All", h.clear, enabled=bool(h.entries))
+
+
+class Recording(Extra):
+    """A red dot and the time while Grab records the screen. A click stops it."""
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.on, self.began, self.timer = False, 0, 0
+        self.item.set_submenu(None); self.item.set_tooltip_text("Stop recording")
+        self.icon(50, self.draw)
+        self.item.connect("button-press-event", lambda *a: self.stop() or True); self.item.connect("activate", lambda *a: self.stop())
+        Gio.bus_watch_name(Gio.BusType.SESSION, "org.cheetah.Recording", Gio.BusNameWatcherFlags.NONE, lambda *a: self.begin(), lambda *a: self.end())
+
+    def wanted(self): return self.on
+
+    def call(self, method, done=None): self.shell.bus.call("org.cheetah.Recording", "/org/cheetah/Recording", "org.cheetah.Recording", method, None, None, 0, 3000, None, done)
+
+    def stop(self): self.call("Stop")
+
+    def begin(self):
+        def got(bus, res):
+            try: self.began -= bus.call_finish(res).unpack()[0]          # the menu bar may have been started later
+            except GLib.Error: pass
+        self.on, self.began = True, time.monotonic(); self.call("Seconds", got); self.update_visible()
+        if not self.timer: self.timer = GLib.timeout_add(500, lambda: self.area.queue_draw() or True)
+
+    def end(self):
+        self.on = False; self.update_visible()
+        if self.timer: GLib.source_remove(self.timer); self.timer = 0
+
+    def draw(self, cr, w, h):
+        n = max(0, int(time.monotonic() - self.began)); t = "%d:%02d" % (n // 60, n % 60)
+        cr.select_font_face("DejaVu Sans", 0, 0); cr.set_font_size(11); cr.move_to(17, 14); cr.show_text(t); cr.new_path()
+        cr.arc(9, 10, 4.5, 0, 7); cr.set_source_rgb(.87, .13, .10); cr.fill()
+
+
+def make(shell): return [c(shell) for c in (Recording, Clips, Workspaces, Network, Volume, Battery, Clock)]

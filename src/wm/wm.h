@@ -79,6 +79,7 @@ struct Client {
 
     Pixmap title_pix;        /* cached rendering of the title bar */
     int title_pw, title_ph;
+    int shape_w, shape_h;    /* the size its input region was last copied at */
     Button_ hot, pressed;
     bool hover;              /* pointer is over the button group */
 };
@@ -169,7 +170,7 @@ extern WM wm;
     X(_MOTIF_WM_HINTS) X(_GTK_FRAME_EXTENTS) X(_GTK_SHOW_WINDOW_MENU) \
     X(_XROOTPMAP_ID) X(_XSETTINGS_SETTINGS) \
     X(_CHEETAH_THUMBNAIL) X(_CHEETAH_HIDE_APP) X(_CHEETAH_APP_HIDDEN) X(_CHEETAH_MODIFIED) \
-    X(_CHEETAH_TOOLBAR_PILL) X(_CHEETAH_NO_SHADOW) X(_CHEETAH_FRAME)
+    X(_CHEETAH_TOOLBAR_PILL) X(_CHEETAH_NO_SHADOW) X(_CHEETAH_FRAME) X(_CHEETAH_EXPOSE)
 #define X(n) A_##n,
 enum { ATOMS A_COUNT };
 #undef X
@@ -278,9 +279,26 @@ void keys_release(XKeyEvent *e);
 
 /* switcher.c */
 bool switcher_active(void);
+bool switcher_held(void);                  /* open for as long as a key is held */
 void switcher_step(int dir, bool same_app);
 void switcher_commit(void);
 void switcher_cancel(void);
+void switcher_stay(bool same_app);         /* open until a window is chosen, no key held */
+
+/* expose.c - all windows side by side */
+bool expose_active(void);                  /* choosing: pointer and keys are ours */
+bool expose_showing(void);                 /* also on the way back */
+void expose_toggle(bool one_app);
+void expose_finish(void);
+void expose_forget(Client *c);
+void expose_motion(int x, int y);
+void expose_click(int x, int y, unsigned button);
+bool expose_key(KeySym sym, unsigned mods);
+double expose_progress(gint64 now);
+bool expose_moving(gint64 now);
+bool expose_ended(gint64 now);
+bool expose_place(Client *c, Rect r, double t, Rect *out);
+bool expose_hot(Rect *r, Picture *plate, Rect *pr);
 
 /* input.c */
 void input_init(void);

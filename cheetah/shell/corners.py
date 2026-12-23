@@ -3,7 +3,7 @@ from ..config import conf
 from ..ui import Gdk, GLib, spawn
 
 ACTIONS = (("", "—"), ("screensaver", "Start Screen Saver"), ("nosaver", "Disable Screen Saver"), ("launchpad", "Launchpad"),
-           ("desktop", "Desktop"), ("lock", "Lock Screen"), ("display-sleep", "Put Display to Sleep"))
+           ("expose", "All Windows"), ("expose-app", "Program’s Windows"), ("desktop", "Desktop"), ("lock", "Lock Screen"), ("display-sleep", "Put Display to Sleep"))
 KEYS = ("top_left", "top_right", "bottom_left", "bottom_right")
 SAVER = ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver")
 
@@ -46,6 +46,7 @@ class Corners:
         if what == "screensaver": self.saver("SetActive", GLib.Variant("(b)", (True,)))
         elif what == "nosaver": self.cookie = self.saver("Inhibit", GLib.Variant("(ss)", ("Cheetah", "Pointer in a corner")))
         elif what == "launchpad": s.launchpad()
+        elif what in ("expose", "expose-app"): s.command(what)
         elif what == "desktop": s.screen.toggle_showing_desktop(not s.screen.get_showing_desktop())
         elif what == "lock": s.lock()
         elif what == "display-sleep" and GLib.find_program_in_path("xset"): spawn("xset", "dpms", "force", "off")

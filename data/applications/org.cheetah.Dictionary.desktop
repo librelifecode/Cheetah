@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Dictionary
+GenericName=Dictionary
+Exec=cheetah-dictionary %u
+Icon=cheetah-dictionary
+Terminal=false
+Categories=Office;Dictionary;
+Keywords=word;meaning;define;thesaurus;synonym;spelling;
+StartupWMClass=org.cheetah.Dictionary
+StartupNotify=true
+MimeType=x-scheme-handler/dict;

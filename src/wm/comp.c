@@ -739,6 +739,68 @@ static void paint_window(Win *w, gint64 now)
         for (int i = 0; i < 7; i++) fill((Rect){ w->g.x, w->g.y + i, w->g.w, 1 }, 0.30 * pow(1 - i / 7.0, 1.6), 0, 0, 0);
 }
 
+/* A window shrunk into r. Below half size it is halved first: one bilinear step would skip lines of text. */
+static void paint_shrunk(Win *w, Rect r, bool settled)
+{
+    Rect keep = w->g;
+    if (w->shadow && w->opacity > 0.05) { w->g = r; paint_shadow(w, 0); w->g = keep; }
+    Picture src = w->pict, half = None, mask = w->opacity < 1 ? alpha_picture(w->opacity) : None;
+    Pixmap pm = None;
+    int sw = keep.w, sh = keep.h;
+    if (settled && r.w * 5 < keep.w * 3 && sw > 3 && sh > 3) {
+        pm = XCreatePixmap(wm.dpy, wm.root, sw / 2, sh / 2, 32);
+        half = XRenderCreatePicture(wm.dpy, pm, argb32, 0, NULL);
+        scale_picture(src, sw / (double)(sw / 2), sh / (double)(sh / 2), 0, 0, FilterBilinear);
+        XRenderComposite(wm.dpy, PictOpSrc, src, None, half, 0, 0, 0, 0, 0, 0, sw / 2, sh / 2);
+        sw /= 2; sh /= 2;
+        scale_picture(half, (double)sw / r.w, (double)sh / r.h, 0, 0, FilterBilinear);
+    } else if (r.w == sw && r.h == sh) scale_picture(src, 1, 1, 0, 0, FilterNearest);
+    else scale_picture(src, (double)sw / r.w, (double)sh / r.h, 0, 0, FilterBilinear);
+    XRenderComposite(wm.dpy, PictOpOver, half ? half : src, mask, buf, 0, 0, 0, 0, r.x, r.y, r.w, r.h);
+    scale_picture(src, 1, 1, 0, 0, FilterNearest);
+    if (half) { XRenderFreePicture(wm.dpy, half); XFreePixmap(wm.dpy, pm); }
+    if (mask) XRenderFreePicture(wm.dpy, mask);
+}
+
+static void paint_expose(XserverRegion full, gint64 now)
+{
+    double t = expose_progress(now);
+    bool settled = !expose_moving(now);
+    Rect r;
+    paint_root(full);
+    /* what stays where it is, then a shade over it, the windows, and last the menu bar, the Dock and menus */
+    for (int pass = 0; pass < 3; pass++) {
+        XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, full);
+        if (pass == 1) fill((Rect){ 0, 0, wm.sw, wm.sh }, 0.38 * t, 0, 0, 0);
+        for (GList *l = g_list_last(wins); l; l = l->prev) {
+            Win *w = l->data;
+            if (!w->mapped || w->input_only || w->opacity <= 0 || !ensure_pict(w)) continue;
+            bool moves = w->client && expose_place(w->client, w->g, t, &r), top = !w->client || w->client->type == T_DOCK || w->client->type == T_NOTIFICATION;
+            if ((moves ? 1 : top ? 2 : 0) != pass) continue;
+            XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, full);
+            if (moves) { paint_shrunk(w, r, settled); continue; }
+            w->clip = XFixesCreateRegion(wm.dpy, NULL, 0);
+            XFixesCopyRegion(wm.dpy, w->clip, full);
+            paint_window(w, now);
+            XFixesDestroyRegion(wm.dpy, w->clip);
+            w->clip = None;
+        }
+    }
+    Picture plate;
+    Rect p;
+    XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, full);
+    if (settled && expose_hot(&r, &plate, &p)) {
+        double cr = wm.cfg.graphite ? 0.60 : 0.24, cg = wm.cfg.graphite ? 0.65 : 0.56, cb = wm.cfg.graphite ? 0.72 : 1;
+        int b = 4;
+        fill(r, 0.12, cr, cg, cb);
+        fill((Rect){ r.x - b, r.y - b, r.w + 2 * b, b }, 0.95, cr, cg, cb);
+        fill((Rect){ r.x - b, r.y + r.h, r.w + 2 * b, b }, 0.95, cr, cg, cb);
+        fill((Rect){ r.x - b, r.y, b, r.h }, 0.95, cr, cg, cb);
+        fill((Rect){ r.x + r.w, r.y, b, r.h }, 0.95, cr, cg, cb);
+        if (plate) XRenderComposite(wm.dpy, PictOpOver, plate, None, buf, 0, 0, 0, 0, p.x, p.y, p.w, p.h);
+    }
+}
+
 static void paint(void)
 {
     gint64 now = g_get_monotonic_time();
@@ -748,13 +810,16 @@ static void paint(void)
     has_dmg = false;
     XRectangle scr = { 0, 0, wm.sw, wm.sh };
     XserverRegion screen_r = XFixesCreateRegion(wm.dpy, &scr, 1);
+    bool spread = expose_showing();
+    if (spread) XFixesUnionRegion(wm.dpy, region, region, screen_r);     /* damage is reported where windows are, not where they show */
     XFixesIntersectRegion(wm.dpy, region, region, screen_r);
     XFixesDestroyRegion(wm.dpy, screen_r);
     full = XFixesCreateRegion(wm.dpy, NULL, 0);
     XFixesCopyRegion(wm.dpy, full, region);
 
+    if (spread) paint_expose(full, now);
     /* front to back: note what can be seen of each window */
-    for (GList *l = wins; l; l = l->next) {
+    for (GList *l = spread ? NULL : wins; l; l = l->next) {
         Win *w = l->data;
         w->clip = None;
         if (!w->mapped || w->input_only || w->opacity <= 0 || !touches(extents(w), bounds) || !ensure_pict(w)) continue;
@@ -762,10 +827,10 @@ static void paint(void)
         XFixesCopyRegion(wm.dpy, w->clip, region);
         subtract_opaque(w, region);
     }
-    paint_root(region);
+    if (!spread) paint_root(region);
     /* back to front: paint it */
     bool genied = !ghosts;
-    for (GList *l = g_list_last(wins); l; l = l->prev) {
+    for (GList *l = spread ? NULL : g_list_last(wins); l; l = l->prev) {
         Win *w = l->data;
         if (!genied && w->client && w->client->type == T_DOCK) { paint_ghosts(true, full, now); genied = true; }
         if (!w->clip) continue;
@@ -800,6 +865,8 @@ static void paint(void)
     XFixesDestroyRegion(wm.dpy, full);
     last_paint = now;
     if (ghosts) step_ghosts(now);
+    if (spread && expose_ended(now)) expose_finish();
+    else if (spread && expose_moving(now)) comp_damage_all();
     XFlush(wm.dpy);
 }
 

@@ -5,14 +5,14 @@ Maintainer: Cheetah desktop <root@localhost>
 Installed-Size: @SIZE@
 Section: x11
 Priority: optional
-Depends: @SHLIBS@, libpam0g, libpam-runtime, libxss1, python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-wnck-3.0, gir1.2-vte-2.91, gir1.2-gtksource-4, gir1.2-gstreamer-1.0, gir1.2-gst-plugins-base-1.0, gstreamer1.0-plugins-base, gir1.2-pango-1.0, gir1.2-gdkpixbuf-2.0, dbus-x11 | dbus-user-session, xserver-xorg-core | xserver, x11-xserver-utils, x11-xkb-utils, xdg-utils, xdg-user-dirs, shared-mime-info, desktop-file-utils, fonts-dejavu-core, hicolor-icon-theme
-Recommends: gvfs, gvfs-backends, gvfs-fuse, udisks2, polkitd, pkexec, network-manager, upower, pulseaudio-utils, pipewire-pulse | pulseaudio, gstreamer1.0-plugins-good, gstreamer1.0-libav, gir1.2-webkit2-4.1, poppler-utils, tumbler, zip, unzip, tar, bzip2, xz-utils, zstd, 7zip, webp-pixbuf-loader, cups-client, appmenu-gtk3-module, xdg-desktop-portal-gtk, adwaita-icon-theme, lightdm | x-display-manager, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-gtk3, gnome-disk-utility, gnome-logs, hardinfo2, gnome-nettool, system-config-printer, simple-scan, gnome-chess, gnome-contacts, blueman, xkbset
-Suggests: smbclient, libjxl-gdk-pixbuf, unrar, cheese, gnome-font-viewer, baobab
+Depends: @SHLIBS@, libpam0g, libpam-runtime, libxss1, libxtst6, python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, python3-dateutil, gir1.2-gtk-3.0, gir1.2-wnck-3.0, gir1.2-vte-2.91, gir1.2-gtksource-4, gir1.2-gstreamer-1.0, gir1.2-gst-plugins-base-1.0, gstreamer1.0-plugins-base, gir1.2-pango-1.0, gir1.2-gdkpixbuf-2.0, dbus-x11 | dbus-user-session, xserver-xorg-core | xserver, x11-xserver-utils, x11-xkb-utils, xdg-utils, xdg-user-dirs, shared-mime-info, desktop-file-utils, fonts-dejavu-core, hicolor-icon-theme
+Recommends: gvfs, gvfs-backends, gvfs-fuse, udisks2, polkitd, pkexec, network-manager, upower, pulseaudio-utils, pipewire-pulse | pulseaudio, gstreamer1.0-plugins-good, gstreamer1.0-libav, gstreamer1.0-plugins-ugly, gir1.2-secret-1, gnome-keyring | secret-service-provider, dict-wn, mythes-en-us | mythes-thesaurus, gir1.2-webkit2-4.1, poppler-utils, tumbler, zip, unzip, tar, bzip2, xz-utils, zstd, 7zip, webp-pixbuf-loader, cups-client, appmenu-gtk3-module, xdg-desktop-portal-gtk, adwaita-icon-theme, lightdm | x-display-manager, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-gtk3, gnome-disk-utility, gnome-logs, hardinfo2, gnome-nettool, system-config-printer, simple-scan, gnome-chess, gnome-contacts, blueman, xkbset
+Suggests: dict-gcide, smbclient, libjxl-gdk-pixbuf, unrar, cheese, gnome-font-viewer, baobab
 Provides: x-window-manager, x-session-manager, notification-daemon, polkit-1-auth-agent
 Description: light desktop with the look and feel of Aqua
  Cheetah is a complete, small desktop for X11: a compositing window manager
  with soft shadows, sheets and the genie effect, a menu bar shared by all
  programs, a magnifying Dock, the Finder, System Preferences, a lock screen
- and everyday applications for text, pictures, music, archives and more.
+ and everyday applications for text, pictures, music, archives, calendars and more.
  .
  Choose Cheetah on the login screen after installing it.

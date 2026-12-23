@@ -159,6 +159,7 @@ void ewmh_client_message(XClientMessageEvent *e)
     if (e->format != 32) return;
     if (t == A(_NET_CURRENT_DESKTOP)) { set_desktop(d[0]); return; }
     if (t == A(_NET_SHOWING_DESKTOP)) { show_desktop(d[0]); return; }
+    if (t == A(_CHEETAH_EXPOSE)) { expose_toggle(d[0]); return; }
     if (t == A(_NET_REQUEST_FRAME_EXTENTS)) {
         long v[4] = { BORDER, BORDER, TITLE_H, BORDER };
         set_card(e->window, A(_NET_FRAME_EXTENTS), XA_CARDINAL, v, 4);

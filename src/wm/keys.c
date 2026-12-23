@@ -26,6 +26,8 @@ static const struct { const char *action, *def; } defaults[] = {
     { "above",              "" },
     { "move",               "Alt+F7" },
     { "resize",             "Alt+F8" },
+    { "expose",             "F9" },
+    { "expose-app",         "Shift+F9" },
     { "show-desktop",       "Super+d;F11" },
     { "workspace-next",     "Ctrl+Alt+Right" },
     { "workspace-prev",     "Ctrl+Alt+Left" },
@@ -33,6 +35,8 @@ static const struct { const char *action, *def; } defaults[] = {
     { "carry-prev",         "Ctrl+Alt+Shift+Left" },
     { "launchpad",          "F4" },
     { "launcher",           "Super+space;Alt+F2" },
+    { "clipboard",          "Super+v" },
+    { "dictionary",         "Super+Shift+d" },
     { "terminal",           "Ctrl+Alt+t" },
     { "finder",             "Super+e" },
     { "force-quit",         "Super+Alt+Escape;Ctrl+Alt+Escape" },
@@ -41,6 +45,7 @@ static const struct { const char *action, *def; } defaults[] = {
     { "grab-screen",        "Super+Shift+3;Print" },
     { "grab-selection",     "Super+Shift+4;Shift+Print" },
     { "grab-window",        "Super+Shift+5;Alt+Print" },
+    { "record",             "Super+Shift+6" },
     { "volume-up",          "XF86AudioRaiseVolume" },
     { "volume-down",        "XF86AudioLowerVolume" },
     { "volume-mute",        "XF86AudioMute" },
@@ -210,6 +215,8 @@ static void run_action(const char *a, Time t)
     else if (!strcmp(a, "above")) { if (win) { c->above = !c->above; restack(); client_update_state(c); } }
     else if (!strcmp(a, "move")) { if (win) begin_drag(c, EDGE_KEYMOVE, 0, 0, true); }
     else if (!strcmp(a, "resize")) { if (win) begin_drag(c, EDGE_KEYSIZE, 0, 0, true); }
+    else if (!strcmp(a, "expose")) expose_toggle(false);
+    else if (!strcmp(a, "expose-app")) expose_toggle(true);
     else if (!strcmp(a, "show-desktop")) show_desktop(!wm.showing_desktop);
     else if (!strcmp(a, "workspace-next")) set_desktop((wm.desktop + 1) % wm.cfg.workspaces);
     else if (!strcmp(a, "workspace-prev")) set_desktop((wm.desktop + wm.cfg.workspaces - 1) % wm.cfg.workspaces);
@@ -231,6 +238,7 @@ void keys_press(XKeyEvent *e)
     wm.last_time = e->time;
     unsigned mods = e->state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
     KeySym sym = XkbKeycodeToKeysym(wm.dpy, e->keycode, 0, 0);
+    if (expose_active() && expose_key(sym, mods)) return;
     if (switcher_active()) {
         if (sym == XK_Escape) { switcher_cancel(); return; }
         if (sym == XK_Right || sym == XK_Down) { switcher_step(1, false); return; }
@@ -252,13 +260,13 @@ void keys_press(XKeyEvent *e)
     }
     for (guint i = 0; i < binds->len; i++) {
         Binding *b = &g_array_index(binds, Binding, i);
-        if (b->code == e->keycode && b->mods == mods) { run_action(b->action, e->time); return; }
+        if (b->code == e->keycode && b->mods == mods) { if (expose_active() && !g_str_has_prefix(b->action, "expose")) expose_finish(); run_action(b->action, e->time); return; }
     }
 }
 
 void keys_release(XKeyEvent *e)
 {
-    if (!switcher_active()) return;
+    if (!switcher_active() || !switcher_held()) return;
     KeySym sym = XkbKeycodeToKeysym(wm.dpy, e->keycode, 0, 0);
     if (sym == XK_Super_L || sym == XK_Super_R || sym == XK_Alt_L || sym == XK_Alt_R || sym == XK_Meta_L) {
         wm.last_time = e->time;
