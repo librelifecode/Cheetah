@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Cheetah
+GenericName=Welcome
+Exec=cheetah-welcome
+Icon=cheetah
+Terminal=false
+Categories=System;Documentation;
+Keywords=tour;start;new;update;notes;
+StartupWMClass=org.cheetah.Welcome
+StartupNotify=true
