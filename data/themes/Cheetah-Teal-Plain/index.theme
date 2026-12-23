@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Cheetah-Teal-Plain
+Comment=Gel, without pinstripes
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Cheetah-Teal-Plain
+IconTheme=Cheetah

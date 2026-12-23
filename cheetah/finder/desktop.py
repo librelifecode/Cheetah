@@ -1,10 +1,11 @@
 """The desktop: the picture, the disks, and whatever is in ~/Desktop."""
 import json
 import os
+import random
 
 import cairo
 
-from .. import data_path
+from .. import accents, data_path
 from ..config import conf
 from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Window, spawn, x11
 from .actions import Finding
@@ -24,7 +25,39 @@ def picture_path():
     p = os.path.expanduser(conf.get("desktop", "wallpaper"))
     if p == "none": return None
     if p and os.path.exists(p): return p
-    return data_path("wallpapers", "Aqua Graphite.jpg" if conf.get("appearance", "accent") == "graphite" else "Aqua Blue.jpg")
+    return data_path("wallpapers", accents.get(conf.get("appearance", "accent")).picture)
+
+
+PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".tif", ".tiff")
+
+
+def picture_folder():
+    """The folder the user keeps desktop pictures in, or None while it is not set or not there."""
+    p = os.path.expanduser(conf.get("desktop", "folder"))
+    return p if p and os.path.isdir(p) else None
+
+
+def pictures(folder):
+    """The pictures in a folder and the folders in it, some hundreds at most."""
+    files = []
+    for d, dirs, names in os.walk(folder):
+        dirs[:] = sorted(x for x in dirs if not x.startswith("."))[:40]
+        files += [os.path.join(d, n) for n in sorted(names) if n.lower().endswith(PICTURES) and not n.startswith(".")]
+        if len(files) > 400 or d.count("/") - folder.count("/") > 3: break
+    return files[:400]
+
+
+def next_picture(now):
+    """What to show after this one: from the user's folder of pictures, or else from the folder this one is in."""
+    chosen = picture_folder(); pics = pictures(chosen) if chosen else []
+    if not pics:
+        folder = os.path.dirname(now)
+        try: pics = sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith(PICTURES) and not n.startswith("."))
+        except OSError: return None
+    others = [p for p in pics if p != now]
+    if not others: return None
+    if conf.get("desktop", "random"): return random.choice(others)
+    return pics[(pics.index(now) + 1) % len(pics)] if now in pics else pics[0]
 
 
 def paint_picture(cr, pb, x, y, w, h, mode):
@@ -75,21 +108,14 @@ class Desktop(Finding, Window):
 
     # --- geometry
     def rotate(self):
-        """Change picture every so often: the next one in the same folder, or one at random."""
+        """Change picture every so often: the next one, or one at random."""
         every = conf.get("desktop", "rotate")
         if every <= 0 or GLib.get_monotonic_time() - self.changed_at < every * 1000000: return True
         self.changed_at = GLib.get_monotonic_time()
         now = picture_path()
         if not now: return True
-        folder = os.path.dirname(now)
-        try: pics = sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".tif", ".tiff")) and not n.startswith("."))
-        except OSError: return True
-        if len(pics) < 2: return True
-        if conf.get("desktop", "random"):
-            import random
-            nxt = random.choice([p for p in pics if p != now])
-        else: nxt = pics[(pics.index(now) + 1) % len(pics)] if now in pics else pics[0]
-        conf.set("desktop", "wallpaper", nxt)
+        nxt = next_picture(now)
+        if nxt: conf.set("desktop", "wallpaper", nxt)
         return True
 
     def settle(self, tries=6):

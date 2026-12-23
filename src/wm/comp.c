@@ -790,7 +790,7 @@ static void paint_expose(XserverRegion full, gint64 now)
     Rect p;
     XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, full);
     if (settled && expose_hot(&r, &plate, &p)) {
-        double cr = wm.cfg.graphite ? 0.60 : 0.24, cg = wm.cfg.graphite ? 0.65 : 0.56, cb = wm.cfg.graphite ? 0.72 : 1;
+        double cr = wm.cfg.accent->deep[0], cg = wm.cfg.accent->deep[1], cb = wm.cfg.accent->deep[2];
         int b = 4;
         fill(r, 0.12, cr, cg, cb);
         fill((Rect){ r.x - b, r.y - b, r.w + 2 * b, b }, 0.95, cr, cg, cb);
@@ -843,7 +843,7 @@ static void paint(void)
     if (has_preview) {
         XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, full);
         Rect r = preview;
-        double cr = wm.cfg.graphite ? 0.45 : 0.20, cg = wm.cfg.graphite ? 0.50 : 0.50, cb = wm.cfg.graphite ? 0.58 : 0.95;
+        double cr = wm.cfg.accent->deep[0], cg = wm.cfg.accent->deep[1], cb = wm.cfg.accent->deep[2];
         fill(r, 0.28, cr, cg, cb);
         fill((Rect){ r.x, r.y, r.w, 2 }, 0.7, cr, cg, cb);
         fill((Rect){ r.x, r.y + r.h - 2, r.w, 2 }, 0.7, cr, cg, cb);

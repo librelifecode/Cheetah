@@ -31,7 +31,7 @@ class ViewButton(Gtk.DrawingArea):
 
     def draw(self, w, cr):
         import cairo
-        from ..ui import accent, dark, rounded
+        from ..ui import accent_gel, dark, rounded
         from . import images  # noqa: F401
         night = dark()
         rounded(cr, .5, .5, 77, 22, 4)
@@ -41,7 +41,7 @@ class ViewButton(Gtk.DrawingArea):
             on, down = self.win.kind == name, self.down == k
             g = cairo.LinearGradient(0, 0, 0, 23)
             if on or down:
-                a, b, c = ((.62, .66, .73), (.45, .50, .58), (.78, .82, .87)) if accent() == "graphite" else ((.55, .75, .97), (.25, .52, .90), (.65, .90, 1))
+                a, b, c = accent_gel()
             elif night: a, b, c = (.44, .44, .46), (.29, .29, .31), (.38, .38, .40)
             else: a, b, c = (1, 1, 1), (.90, .90, .91), (.98, .98, .98)
             for o, col in ((0, a), (.5, b), (1, c)): g.add_color_stop_rgb(o, *col)

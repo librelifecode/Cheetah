@@ -77,15 +77,16 @@ static void dock(Window w)
     XSync(dpy, False);
 }
 
-/* the menu bar's pinstripes, so that see-through icons blend in; "dark" or "light" on stdin switches them */
-static Pixmap make_tile(int dark)
+/* the menu bar's pinstripes, so that see-through icons blend in; "dark" or "light" on stdin
+   switches them, and "plain" after it leaves them out */
+static Pixmap make_tile(int dark, int plain)
 {
     int s = DefaultScreen(dpy);
     Pixmap tile = XCreatePixmap(dpy, root, 1, H, DefaultDepth(dpy, s));
     GC gc = XCreateGC(dpy, tile, 0, NULL);
     for (int y = 0; y < H; y++) {
-        unsigned long c = dark ? (y == H - 1 ? 0x101011 : y % 4 < 2 ? 0x36373a : 0x2d2e31)
-                               : (y == H - 1 ? 0xb0b0b0 : y % 4 < 2 ? 0xffffff : 0xececec);
+        unsigned long c = dark ? (y == H - 1 ? 0x101011 : plain ? 0x323336 : y % 4 < 2 ? 0x36373a : 0x2d2e31)
+                               : (y == H - 1 ? 0xb0b0b0 : plain ? 0xf6f6f6 : y % 4 < 2 ? 0xffffff : 0xececec);
         XSetForeground(dpy, gc, c);
         XDrawPoint(dpy, tile, gc, 0, y);
     }
@@ -93,9 +94,9 @@ static Pixmap make_tile(int dark)
     return tile;
 }
 
-static void set_look(int dark)
+static void set_look(int dark, int plain)
 {
-    Pixmap tile = make_tile(dark);
+    Pixmap tile = make_tile(dark, plain);
     XSetWindowBackgroundPixmap(dpy, box, tile);
     XFreePixmap(dpy, tile);
     XClearArea(dpy, box, 0, 0, 0, 0, True);
@@ -117,7 +118,9 @@ int main(int argc, char **argv)
     info = XInternAtom(dpy, "_XEMBED_INFO", False);
     if (XGetSelectionOwner(dpy, sel)) { fprintf(stderr, "cheetah-tray: another tray is running\n"); return 1; }
 
-    Pixmap tile = make_tile(argc > 1 && !strcmp(argv[1], "--dark"));
+    int dark = 0, plain = 0;
+    for (int i = 1; i < argc; i++) { dark |= !strcmp(argv[i], "--dark"); plain |= !strcmp(argv[i], "--plain"); }
+    Pixmap tile = make_tile(dark, plain);
     XSetWindowAttributes at = { .background_pixmap = tile, .event_mask = SubstructureNotifyMask | StructureNotifyMask };
     box = XCreateWindow(dpy, root, -100, -100, 1, H, 0, CopyFromParent, InputOutput, CopyFromParent, CWBackPixmap | CWEventMask, &at);
     long horiz = 0;
@@ -147,9 +150,11 @@ int main(int argc, char **argv)
             char b[64];
             ssize_t r = read(0, b, sizeof b - 1);
             if (r <= 0) break;
+            while (r > 0 && b[r - 1] == '\n') r--;
             b[r] = 0;
-            if (strstr(b, "light")) set_look(0);
-            else if (strstr(b, "dark")) set_look(1);
+            char *l = strrchr(b, '\n');                       /* the last line is what counts */
+            l = l ? l + 1 : b;
+            if (!strncmp(l, "light", 5) || !strncmp(l, "dark", 4)) set_look(*l == 'd', strstr(l, "plain") != NULL);
         }
         if (p[0].revents & (POLLHUP | POLLERR)) return 0;
     }

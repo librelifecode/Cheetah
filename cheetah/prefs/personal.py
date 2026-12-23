@@ -6,6 +6,7 @@ import threading
 import cairo
 
 from .. import data_path, iconthemes
+from ..accents import ACCENTS
 from ..ui import GdkPixbuf, accent_rgb, file_dialog, real_font, rounded
 from .kit import DRY, Gdk, Gio, GLib, Gtk, Pane, Pango, alert, button, conf, hbox, label, scrolled, spawn, themed_icon, vbox
 
@@ -33,8 +34,9 @@ class General(Pane):
 
     def build(self):
         self.form()
-        self.row("Appearance:", self.pop("appearance", "accent", [("blue", "Blue"), ("graphite", "Graphite")]), note="For buttons, menus and window controls")
+        self.row("Appearance:", self.pop("appearance", "accent", [(k, a.title) for k, a in ACCENTS.items()]), note="For buttons, menus and window controls")
         self.row("Look:", self.radios("appearance", "dark", [(False, "Light"), (True, "Dark")]), note="Dark windows, menus and lists; the gel buttons stay")
+        self.row(None, self.check("appearance", "pinstripes", "Show fine lines on windows, menus and the Dock"))
         self.icons = self.pop("appearance", "icon_theme", themes("icon"))
         self.add_theme = button("Add…", self.ask_theme); self.drop_theme = button("Remove…", self.ask_remove)
         self.row("Icons:", self.icons, self.add_theme, self.drop_theme)
@@ -126,7 +128,6 @@ class General(Pane):
 
 class DesktopPane(Pane):
     ident, title, icon = "desktop", "Desktop", "pref-desktop"
-    TYPES = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".tif", ".tiff")
 
     def build(self):
         self.stop = False
@@ -134,9 +135,7 @@ class DesktopPane(Pane):
         from ..docapp import takes_files
         takes_files(self.well, lambda p: self.choose(p[0]))
         self.name = label("", "aqua-strong", ellipsize=Pango.EllipsizeMode.MIDDLE)
-        self.places = Gtk.ComboBoxText()
-        for p, t in self.folders(): self.places.append(p, t)
-        self.places.append("?", "Choose Folder…"); self.places.connect("changed", self.other)
+        self.places = Gtk.ComboBoxText(); self.filling = False; self.places.connect("changed", self.other)
         col = Gtk.ColorButton(title="Color"); c = Gdk.RGBA(); c.parse(conf.get("desktop", "color")); col.set_rgba(c)
         col.connect("color-set", lambda b: (self.put("desktop", "color", "#%02x%02x%02x" % tuple(int(round(v * 255)) for v in (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue))), self.sync()))
         side = Gtk.Grid(column_spacing=10, row_spacing=9, valign=Gtk.Align.CENTER)
@@ -151,37 +150,49 @@ class DesktopPane(Pane):
         self.form()
         self.row("Icons:", vbox(self.check("desktop", "icons", "Show icons on the desktop"), self.check("desktop", "show_disks", "Show disks"), self.check("desktop", "show_home", "Show my home folder"), self.check("desktop", "hide_desktop_files", "Hide .desktop files"), self.check("desktop", "single_click", "Open things with a single click"), spacing=4))
         self.row("Icon size:", self.slide("desktop", "icon_size", 32, 128, 16, "Small", "Large", marks=(32, 48, 64, 96, 128)))
+        self.folder = label("", ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=28)
+        self.row("Wallpaper folder:", self.folder, button("Choose…", self.ask_folder), self.restore("desktop", "folder", "Don't Use"))
         every = self.pop("desktop", "rotate", [(0, "Never"), (300, "Every 5 minutes"), (1800, "Every 30 minutes"), (3600, "Every hour"), (86400, "Every day")])
         rnd = self.check("desktop", "random", "In random order")
         g = lambda *a: rnd.set_sensitive(every.get_active_id() != "0"); g(); every.connect("changed", g)
-        self.row("Change picture:", every, rnd, note="Takes the pictures in the same folder as the one shown now")
+        self.row("Change picture:", every, rnd, note="Goes through the wallpaper folder. Without one, through the folder of the picture shown now.")
         self.syncs.append(self.now); self.now()
+        self.shown = None; self.syncs.append(self.show_folder); self.show_folder()
+
+    def show_folder(self):
+        """The wallpaper folder was set, or taken away: it leads the collections."""
+        folder = conf.get("desktop", "folder")
+        if folder == self.shown: return
+        self.shown, p = folder, os.path.expanduser(folder)
+        self.folder.set_text("None" if not p else (os.path.basename(p.rstrip("/")) or p) + ("" if os.path.isdir(p) else " (not found)")); self.folder.set_tooltip_text(p or None)
+        self.filling = True; self.places.remove_all()
+        for k, t in self.folders(): self.places.append(k, t)
+        self.places.append("?", "Choose Folder…"); self.filling = False
         self.places.set_active(0)
 
+    def ask_folder(self): file_dialog(self.win, folders=True, done=lambda p: (conf.set("desktop", "folder", p), self.show_folder()))
+
     def folders(self):
-        rows = [(data_path("wallpapers"), "Cheetah Pictures")]
+        from ..finder.desktop import picture_folder
+        mine = picture_folder()
+        rows = ([(mine, os.path.basename(mine.rstrip("/")) or mine)] if mine else []) + [(data_path("wallpapers"), "Cheetah Pictures")]
         for p, t in (("/usr/share/backgrounds", "System Pictures"), ("/usr/share/wallpapers", "More Pictures"), (GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES), "My Pictures")):
-            if p and os.path.isdir(p) and p != GLib.get_home_dir(): rows.append((p, t))
+            if p and os.path.isdir(p) and p != GLib.get_home_dir() and p != mine: rows.append((p, t))
         cur = os.path.dirname(conf.get("desktop", "wallpaper"))
         if cur and cur not in [r[0] for r in rows] and os.path.isdir(cur): rows.append((cur, os.path.basename(cur)))
         return rows
 
     def other(self, c):
         k = c.get_active_id()
-        if k == "?":
-            def got(p): c.insert(len(c.get_model()) - 1, p, os.path.basename(p) or p); c.set_active_id(p)
-            c.set_active(0); file_dialog(self.win, folders=True, done=got); return
+        if self.filling or k is None: return
+        if k == "?": c.set_active(0); self.ask_folder(); return
         self.load(k)
 
     def load(self, folder):
         self.stop = token = object(); self.store.clear()
-        files = []
-        for d, dirs, names in os.walk(folder):
-            dirs[:] = sorted(x for x in dirs if not x.startswith("."))[:40]
-            files += [os.path.join(d, n) for n in sorted(names) if n.lower().endswith(self.TYPES)]
-            if len(files) > 400 or d.count("/") - folder.count("/") > 3: break
+        from ..finder.desktop import pictures
         real, seen = [], set()
-        for f in files:
+        for f in pictures(folder):
             r = os.path.realpath(f)
             if r not in seen: seen.add(r); real.append(f)
 
@@ -190,7 +201,7 @@ class DesktopPane(Pane):
             return False
 
         def work():
-            for f in real[:400]:
+            for f in real:
                 if self.stop is not token: return
                 try: pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(f, 96, 64, True)
                 except GLib.Error: continue
@@ -225,7 +236,7 @@ class Dock(Pane):
 
     def build(self):
         self.form()
-        self.row("Dock size:", self.slide("dock", "size", 24, 96, 2, "Small", "Large"))
+        self.row("Dock size:", self.slide("dock", "size", 24, 96, 2, "Small", "Large"), self.restore("dock", "size"))
         mag = self.check("dock", "magnify", "Magnification:")
         big = self.slide("dock", "magnified", 48, 160, 2, "Min", "Max", width=246)
         f = lambda *a: big.set_sensitive(mag.get_active()); f(); mag.connect("toggled", f)

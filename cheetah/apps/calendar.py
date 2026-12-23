@@ -21,7 +21,7 @@ from gi.repository import PangoCairo                                        # no
 
 from .. import caldav, calstore, ical                                       # noqa: E402
 from ..config import conf                                                   # noqa: E402
-from ..ui import (App, Gdk, Gio, GLib, Gtk, HELP, Pango, WINDOW, Window, accent, accent_rgb, alert, ask_text, button, css, dark, file_dialog, first_weekday,  # noqa: E402
+from ..ui import (App, Gdk, Gio, GLib, Gtk, HELP, Pango, WINDOW, Window, accent_gel, accent_rgb, alert, ask_text, button, css, dark, file_dialog, first_weekday,  # noqa: E402
                   hbox, in_cheetah, ink, label, popup, rounded, run, scrolled, vbox)
 
 DAY, MIN = dt.timedelta(days=1), dt.timedelta(minutes=1)
@@ -469,7 +469,7 @@ class Switch(Gtk.DrawingArea):
         rounded(cr, .5, .5, 167, 22, 4); path = cr.copy_path(); cr.save(); cr.clip()
         for k, name in enumerate(VIEWS):
             on = self.win.kind == name or self.down == k
-            a, b, c = (((.62, .66, .73), (.45, .50, .58), (.78, .82, .87)) if accent() == "graphite" else ((.55, .75, .97), (.25, .52, .90), (.65, .90, 1))) if on else ((.44, .44, .46), (.29, .29, .31), (.38, .38, .40)) if dark() else ((1, 1, 1), (.90, .90, .91), (.98, .98, .98))
+            a, b, c = accent_gel() if on else ((.44, .44, .46), (.29, .29, .31), (.38, .38, .40)) if dark() else ((1, 1, 1), (.90, .90, .91), (.98, .98, .98))
             g = cairo.LinearGradient(0, 0, 0, 23)
             for o, col in ((0, a), (.5, b), (1, c)): g.add_color_stop_rgb(o, *col)
             cr.rectangle(k * 56, 0, 56, 24); cr.set_source(g); cr.fill()
