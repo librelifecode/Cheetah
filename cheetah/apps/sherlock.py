@@ -3,10 +3,11 @@ import fnmatch
 import os
 import threading
 import time
+from collections import deque
 
 from .. import appdb
 from ..config import conf
-from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, alert, button, hbox, human_size, label, run, scrolled, spawn, themed_icon, vbox
+from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, alert, button, hbox, human_size, label, popup, run, scrolled, spawn, themed_icon, vbox
 
 KINDS = {"any": None, "folder": "folder", "document": ("text/", "application/pdf", "application/msword", "application/vnd.oasis", "application/vnd.openxml", "application/rtf"), "picture": ("image/",), "music": ("audio/",), "movie": ("video/",), "archive": ("application/zip", "application/x-tar", "application/gzip", "application/x-7z", "application/vnd.rar", "application/x-compressed-tar", "application/x-xz", "application/x-bzip")}
 ENGINES = {"duckduckgo": ("DuckDuckGo", "https://duckduckgo.com/?q=%s"), "wikipedia": ("Wikipedia", "https://en.wikipedia.org/w/index.php?search=%s"), "debian": ("Debian Packages", "https://packages.debian.org/search?keywords=%s"), "google": ("Google", "https://www.google.com/search?q=%s")}
@@ -34,9 +35,10 @@ class Search:
         q = self.q
         words, wild = q["name"].casefold().split(), any(c in q["name"] for c in "*?")
         text = q["text"].encode().lower() if q["text"] else None
-        stack, dev = list(q["where"]), None
-        while stack and not self.stop:
-            d = stack.pop()
+        name, since = q["name"].casefold(), time.time() - q["days"] * 86400
+        todo = deque(q["where"])                                    # level by level, so that what is near comes first
+        while todo and not self.stop:
+            d = todo.popleft()
             try: entries = list(os.scandir(d))
             except OSError: continue
             for e in entries:
@@ -45,12 +47,12 @@ class Search:
                 if not q["hidden"] and e.name.startswith("."): continue
                 try:
                     folder = e.is_dir(follow_symlinks=False)
-                    if folder and e.path not in SKIP: stack.append(e.path)
+                    if folder and e.path not in SKIP: todo.append(e.path)
                     n = e.name.casefold()
-                    if words and not (fnmatch.fnmatch(n, q["name"].casefold()) if wild else all(w in n for w in words)): continue
+                    if words and not (fnmatch.fnmatchcase(n, name) if wild else all(w in n for w in words)): continue
                     if text and folder: continue
                     st = e.stat(follow_symlinks=False)
-                    if q["days"] and st.st_mtime < time.time() - q["days"] * 86400: continue
+                    if q["days"] and st.st_mtime < since: continue
                     if q["size"] and (folder or not (st.st_size >= q["size"] if q["size"] > 0 else st.st_size <= -q["size"])): continue
                     k = q["kind"]
                     if k == "folder" and not folder: continue
@@ -183,8 +185,7 @@ class Sherlock_(Window):
         r = w.get_path_at_pos(int(e.x), int(e.y))
         if not r: return True
         if not w.get_selection().path_is_selected(r[0]): w.set_cursor(r[0], None, False)
-        from ..ui import build_menu
-        m = Gtk.Menu.new_from_model(build_menu([("Open", "win.open"), ("Show in Finder", "win.reveal"), None, ("Move to Trash", "win.trash")])); m.attach_to_widget(self, None); m.popup_at_pointer(e)
+        popup(self, [("Open", "win.open"), ("Show in Finder", "win.reveal"), None, ("Move to Trash", "win.trash")], e)
         return True
 
     # --- the web

@@ -33,10 +33,10 @@ class Tab(Gtk.Box):
         self.dress()
         self.url = v.match_add_regex(Vte.Regex.new_for_match(URL, -1, 0x00000400), 0)
         v.match_set_cursor_name(self.url, "pointer")
-        bar = Gtk.Scrollbar(orientation=Gtk.Orientation.VERTICAL, adjustment=v.get_vadjustment()); bar.set_margin_bottom(15)
+        bar = self.bar = Gtk.Scrollbar(orientation=Gtk.Orientation.VERTICAL, adjustment=v.get_vadjustment()); bar.set_margin_bottom(15)
         v.get_vadjustment().connect("changed", lambda a: bar.set_sensitive(a.get_upper() > a.get_page_size()))
         self.pack_start(v, True, True, 0); self.pack_start(bar, False, False, 0)
-        self.title = label("Terminal", ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=12)
+        self.title = label(self.program(), ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=12)
         shut = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU); shut.get_style_context().add_class("flat"); shut.set_relief(Gtk.ReliefStyle.NONE)
         shut.connect("clicked", lambda b: self.win.close_tab(self))
         self.head = hbox(self.title, shut, spacing=2); self.head.show_all()
@@ -88,8 +88,10 @@ class Tab(Gtk.Box):
         try: return os.readlink("/proc/%d/cwd" % self.pid)
         except OSError: return None
 
+    def program(self): return os.path.basename(self.argv[0] if self.argv else Vte.get_user_shell() or "Terminal")
+
     def retitle(self):
-        t = self.vte.get_window_title() or (os.path.basename(self.argv[0]) if self.argv else os.path.basename(Vte.get_user_shell() or "Terminal"))
+        t = self.vte.get_window_title() or self.program()
         self.title.set_text(t); self.win.retitle()
 
     def exited(self, v, status):
@@ -124,14 +126,15 @@ class TerminalWindow(Window):
     def __init__(self, app, argv=None, cwd=None):
         super().__init__(app, "Terminal")
         self.set_visual(self.get_screen().get_rgba_visual() or self.get_screen().get_system_visual())
+        self.head = 0
         self.nb = Gtk.Notebook(show_border=False, scrollable=True, show_tabs=False)
         self.nb.connect("switch-page", lambda *a: GLib.idle_add(self.switched))
         self.nb.connect("page-added", self.pages); self.nb.connect("page-removed", self.pages); self.nb.connect("page-reordered", self.pages)
         self.box.pack_start(self.nb, True, True, 0)
-        self.connect("key-press-event", self.keys)
+        self.connect("key-press-event", self.keys); self.nb.connect("size-allocate", lambda *a: self.retitle())
         for n in range(1, 10):
             a = Gio.SimpleAction.new("tab-%d" % n, None); a.connect("activate", lambda a, p, n=n: self.nb.set_current_page(n - 1)); self.add_action(a)
-        conf.watch(self.dress)
+        self.worn = self.look(); conf.watch(self.dress)
         self.connect("destroy", lambda *a: conf.unwatch(self.dress))
         self.open_tab(argv, cwd)
         v = self.tab().vte
@@ -143,7 +146,13 @@ class TerminalWindow(Window):
     def tab(self): return self.nb.get_nth_page(self.nb.get_current_page())
     def tabs(self): return [self.nb.get_nth_page(i) for i in range(self.nb.get_n_pages())]
 
+    def look(self): return [conf.get("terminal", k) for k in ("font", "foreground", "background", "opacity", "scrollback", "bell", "cursor")]
+
     def dress(self):
+        """Some setting changed. Most are not about the Terminal."""
+        now = self.look()
+        if now == self.worn: return
+        self.worn = now
         for t in self.tabs(): t.dress()
         self.hints()
 
@@ -153,7 +162,8 @@ class TerminalWindow(Window):
         if not t: return
         g = Gdk.Geometry()
         g.width_inc, g.height_inc = max(1, t.vte.get_char_width()), max(1, t.vte.get_char_height())
-        g.base_width, g.base_height = 18, 4 + (self.nb.get_show_tabs() and 26 or 0)
+        pad = t.vte.get_style_context().get_padding(t.vte.get_state_flags())
+        g.base_width, g.base_height = pad.left + pad.right + t.bar.get_preferred_width()[1], pad.top + pad.bottom + self.head
         g.min_width, g.min_height = g.base_width + g.width_inc * 20, g.base_height + g.height_inc * 4
         self.set_geometry_hints(None, g, Gdk.WindowHints.RESIZE_INC | Gdk.WindowHints.MIN_SIZE | Gdk.WindowHints.BASE_SIZE)
 
@@ -166,8 +176,17 @@ class TerminalWindow(Window):
 
     def pages(self, *a):
         n = self.nb.get_n_pages()
-        self.nb.set_show_tabs(n > 1)
+        if self.nb.get_show_tabs() != (n > 1): self.nb.set_show_tabs(n > 1); GLib.idle_add(self.make_room)
         self.hints()
+
+    def make_room(self):
+        """The window grows by the height of the tabs, so that no lines are lost to them."""
+        t = self.tab()
+        if not t or not self.get_mapped(): return False
+        was, self.head = self.head, self.nb.get_preferred_height()[1] - max(x.get_preferred_height()[1] for x in self.tabs())
+        self.hints()
+        if not self.is_maximized(): w, h = self.get_size(); self.resize(w, h + self.head - was)
+        return False
 
     def switched(self): self.retitle(); self.update(); self.tab() and self.tab().vte.grab_focus(); return False
 
@@ -186,8 +205,10 @@ class TerminalWindow(Window):
         except OSError: pass
 
     def retitle(self):
+        """What runs, and the size in characters, as on the Mac."""
         t = self.tab()
-        if t: self.set_title(t.title.get_text())
+        name = t and "%s — %d×%d" % (t.title.get_text(), t.vte.get_column_count(), t.vte.get_row_count())
+        if t and name != self.get_title(): self.set_title(name)
 
     def update(self):
         t = self.tab()

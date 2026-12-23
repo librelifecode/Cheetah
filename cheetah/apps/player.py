@@ -1,257 +1,381 @@
 """Player: music and movies.
 
-cheetah-player [FILE|FOLDER|URL …]"""
+cheetah-player [--enqueue] [FILE|FOLDER|URL …]
+
+A movie fills the window, with a controller under it (over it in full screen).
+Music gets the display strip and the list. cheetah/media.py does the playing."""
 import math
 import os
-import random
-import re
 
 import cairo
-import gi
 
-gi.require_version("Gst", "1.0"); gi.require_version("GstVideo", "1.0")
-from gi.repository import Gst, GstVideo
-
-from .. import x11
 from ..config import conf
 from ..docapp import DocApp, takes_files
-from ..ui import HELP, WINDOW, App, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, accent_rgb, alert, ask_text, build_menu, button, file_dialog, hbox, label, rounded, run, scrolled, themed_icon, vbox
+from ..media import AUDIO, LISTS, SECOND, SUBTITLES, VIDEO, Engine, Order, Teller, clock, expand, subtitles_for
+from ..mpris import Mpris
+from ..ui import HELP, WINDOW, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, accent_rgb, alert, ask_text, css, file_dialog, hbox, label, popup, rounded, run, scrolled, themed_icon, vbox
 
-AUDIO = (".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".aac", ".wma", ".aif", ".aiff", ".ape", ".mpc", ".wv", ".mid", ".mka", ".ac3")
-VIDEO = (".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".mpg", ".mpeg", ".ogv", ".wmv", ".flv", ".3gp", ".ts", ".m2ts", ".vob")
-LISTS = (".m3u", ".m3u8", ".pls")
 BANDS = 24
-COLS = NOW, TITLE, ARTIST, TIME, URI = range(5)
+COLS = ICON, TITLE, ARTIST, ALBUM, TIME, URI, NS = range(7)
+PLAYING, PAUSED = "audio-volume-high-symbolic", "audio-volume-muted-symbolic"
+COVERS = ("cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png", "front.png")
 
 
-def clock(ns):
-    s = max(0, int(ns // Gst.SECOND)); h, s = divmod(s, 3600)
-    return "%d:%02d:%02d" % (h, *divmod(s, 60)) if h else "%d:%02d" % divmod(s, 60)
+class Track(Gtk.DrawingArea):
+    """Something with a line to drag along: the base of the display strip and the movie controller's timeline."""
+    grip = 22                                                       # how much of the bottom takes the pointer
 
+    def __init__(self, win, w, h):
+        super().__init__(hexpand=True, valign=Gtk.Align.CENTER)
+        self.win, self.drag, self.over, self.seen = win, None, None, None
+        self.set_size_request(w, h)
+        M = Gdk.EventMask
+        self.add_events(M.BUTTON_PRESS_MASK | M.BUTTON_RELEASE_MASK | M.POINTER_MOTION_MASK | M.LEAVE_NOTIFY_MASK)
+        for s, f in (("draw", self.draw), ("button-press-event", self.press), ("motion-notify-event", self.motion), ("button-release-event", self.release), ("leave-notify-event", self.leave)): self.connect(s, f)
 
-def expand(paths):
-    """Folders and playlists become the tracks in them."""
-    from ..finder.model import natural
-    out = []
-    for p in paths:
-        if "://" in p: out.append(p)
-        elif os.path.isdir(p):
-            for d, dirs, files in os.walk(p):
-                dirs.sort(key=natural)
-                out += [os.path.join(d, f) for f in sorted(files, key=natural) if f.lower().endswith(AUDIO + VIDEO)]
-        elif p.lower().endswith(LISTS): out += read_list(p)
-        elif os.path.exists(p): out.append(p)
-    return out
+    def place(self):
+        n = self.win.engine.length
+        if n <= 0: return 0
+        return min(1, max(0, self.drag if self.drag is not None else self.win.position() / n))
 
-
-def read_list(path):
-    out = []
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f: lines = [l.strip() for l in f]
-    except OSError: return out
-    for l in lines:
-        if path.lower().endswith(".pls"):
-            if not l.lower().startswith("file"): continue
-            l = l.partition("=")[2].strip()
-        if not l or l.startswith("#"): continue
-        if l.startswith("file://"): l = Gio.File.new_for_uri(l).get_path() or ""
-        if "://" in l: out.append(l)
-        elif l:
-            l = os.path.join(os.path.dirname(path), l)
-            if os.path.exists(l): out.append(l)
-    return out
-
-
-class Lcd(Gtk.DrawingArea):
-    """The display strip: title, artist, elapsed time and a track to drag along."""
-
-    def __init__(self, win):
-        super().__init__(hexpand=True)
-        self.win, self.drag, self.scroll = win, None, 0
-        self.set_size_request(200, 48)
-        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK)
-        self.connect("draw", self.draw); self.connect("button-press-event", self.press); self.connect("motion-notify-event", self.motion); self.connect("button-release-event", self.release)
-
-    def span(self): W = self.get_allocated_width(); return 58, W - 58
-
-    def draw(self, w, cr):
-        W, H = w.get_allocated_width(), w.get_allocated_height()
-        rounded(cr, .5, .5, W - 1, H - 1, 6)
-        g = cairo.LinearGradient(0, 0, 0, H)
-        for o, c in ((0, (.80, .83, .72)), (.12, (.92, .94, .85)), (.5, (.90, .92, .82)), (.51, (.86, .89, .77)), (1, (.95, .96, .90))): g.add_color_stop_rgb(o, *c)
-        cr.set_source(g); cr.fill_preserve(); cr.set_source_rgb(.45, .47, .42); cr.set_line_width(1); cr.stroke()
-        p = self.win
-        lay = self.create_pango_layout(""); lay.set_width((W - 24) * Pango.SCALE); lay.set_alignment(Pango.Alignment.CENTER); lay.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-
-        def text(t, y, size, bold=False):
-            f = self.create_pango_context().get_font_description().copy(); f.set_absolute_size(size * Pango.SCALE); f.set_weight(Pango.Weight.BOLD if bold else Pango.Weight.NORMAL); lay.set_font_description(f)
-            lay.set_text(t, -1); cr.move_to(12, y); cr.set_source_rgb(.12, .14, .10)
-            from gi.repository import PangoCairo
-            PangoCairo.show_layout(cr, lay)
-        text(p.title_text(), 3, 12, True); text(p.sub_text(), 18, 10)
-        if p.length <= 0: return
-        a, b = self.span(); y = H - 11
-        pos = self.drag if self.drag is not None else p.position() / p.length
-        pos = min(1, max(0, pos))
-        cr.select_font_face("DejaVu Sans", 0, 0); cr.set_font_size(9)
-        t = clock(pos * p.length); e = cr.text_extents(t); cr.move_to(a - 7 - e.x_advance, y + 3); cr.show_text(t)
-        cr.move_to(b + 7, y + 3); cr.show_text("-" + clock(p.length * (1 - pos)))
-        cr.set_source_rgb(.30, .32, .27); cr.rectangle(a + .5, y - 3.5, b - a - 1, 7); cr.stroke()
-        cr.set_source_rgba(.30, .32, .27, .55); cr.rectangle(a + 1, y - 3, (b - a - 2) * pos, 6); cr.fill()
-        x = a + (b - a) * pos                                         # a small diamond marks the place
-        cr.move_to(x, y - 6); cr.line_to(x + 6, y); cr.line_to(x, y + 6); cr.line_to(x - 6, y); cr.close_path(); cr.set_source_rgb(.14, .16, .12); cr.fill()
+    def tick(self):
+        """Draw again only when a digit or the marker would move."""
+        n = self.win.engine.length; a, b = self.span(); p = self.place()
+        now = int(p * n // SECOND), int(p * (b - a))
+        if now != self.seen: self.seen = now; self.queue_draw()
 
     def at(self, x): a, b = self.span(); return min(1, max(0, (x - a) / max(1, b - a)))
+    def hit(self, e): a, b = self.span(); return self.win.engine.length > 0 and self.win.engine.can_seek and a - 8 <= e.x <= b + 8 and e.y > self.get_allocated_height() - self.grip
 
     def press(self, w, e):
-        a, b = self.span()
-        if e.button == 1 and self.win.length > 0 and self.win.can_seek and a - 6 <= e.x <= b + 6 and e.y > self.get_allocated_height() - 22: self.drag = self.at(e.x); self.queue_draw()
+        if e.button == 1 and self.hit(e): self.drag = self.at(e.x); self.win.engine.scrub(self.drag * self.win.engine.length); self.queue_draw()
         return True
 
     def motion(self, w, e):
-        if self.drag is not None: self.drag = self.at(e.x); self.queue_draw()
+        if self.drag is not None: self.drag = self.at(e.x); self.win.engine.scrub(self.drag * self.win.engine.length); self.queue_draw(); return True
+        over = clock(self.at(e.x) * self.win.engine.length) if self.hit(e) else None
+        if over != self.over: self.over = over; self.set_tooltip_text(over)
+        return False
 
     def release(self, w, e):
-        if self.drag is not None: self.win.seek(self.drag * self.win.length); self.drag = None; self.queue_draw()
+        if self.drag is not None: ns = self.drag * self.win.engine.length; self.win.engine.end_scrub(ns); self.win.sought(ns); self.drag = None; self.queue_draw()
+        return True
+
+    def leave(self, w, e): self.over = None; return False
+
+    def words(self, cr, t, x, y, size, right=False):
+        cr.select_font_face("Lucida Grande, DejaVu Sans", 0, 0); cr.set_font_size(size)
+        cr.move_to(x - (cr.text_extents(t).x_advance if right else 0), y); cr.show_text(t)
+
+
+class Lcd(Track):
+    """The display strip of the music player: cover, title, artist, time."""
+
+    def __init__(self, win): super().__init__(win, 220, 54); self.art = None; self.lay = None
+
+    def span(self): return 58 + (48 if self.art else 0), self.get_allocated_width() - 58
+
+    def set_art(self, pb):
+        self.art = None
+        if pb: k = 42 / max(pb.get_width(), pb.get_height()); s = self.get_scale_factor(); self.art = Gdk.cairo_surface_create_from_pixbuf(pb.scale_simple(max(1, round(pb.get_width() * k * s)), max(1, round(pb.get_height() * k * s)), GdkPixbuf.InterpType.BILINEAR), s, None)
+        self.queue_draw()
+
+    def draw(self, w, cr):
+        W, H = w.get_allocated_width(), w.get_allocated_height(); p = self.win; left = 54 if self.art else 10
+        rounded(cr, .5, .5, W - 1, H - 1, 6)
+        g = cairo.LinearGradient(0, 0, 0, H)
+        for o, c in ((0, (.76, .79, .68)), (.10, (.91, .93, .84)), (.5, (.90, .92, .82)), (.51, (.86, .89, .77)), (1, (.95, .96, .90))): g.add_color_stop_rgb(o, *c)
+        cr.set_source(g); cr.fill_preserve(); cr.set_source_rgb(.45, .47, .42); cr.set_line_width(1); cr.stroke()
+        if self.art:
+            cr.set_source_surface(self.art, 6, 6); cr.paint()
+        lay = self.lay = self.lay or self.create_pango_layout("")
+        lay.set_width((W - left - 10) * Pango.SCALE); lay.set_alignment(Pango.Alignment.CENTER); lay.set_ellipsize(Pango.EllipsizeMode.END)
+        from gi.repository import PangoCairo
+        cr.set_source_rgb(.12, .14, .10)
+        for t, y, size, bold in ((p.title_text(), 4, 12, True), (p.sub_text(), 20, 10, False)):
+            f = self.get_pango_context().get_font_description().copy(); f.set_absolute_size(size * Pango.SCALE); f.set_weight(Pango.Weight.BOLD if bold else Pango.Weight.NORMAL)
+            lay.set_font_description(f); lay.set_text(t, -1); cr.move_to(left, y); PangoCairo.show_layout(cr, lay)
+        n = p.engine.length
+        if n <= 0: return
+        a, b = self.span(); y = H - 11; pos = self.place()
+        self.words(cr, clock(pos * n), a - 8, y + 3.5, 9, True); self.words(cr, "-" + clock(n * (1 - pos)), b + 8, y + 3.5, 9)
+        cr.set_source_rgb(.30, .32, .27); cr.rectangle(a + .5, y - 3.5, b - a - 1, 7); cr.stroke()
+        cr.set_source_rgba(.30, .32, .27, .55); cr.rectangle(a + 1, y - 3, (b - a - 2) * pos, 6); cr.fill()
+        x = a + (b - a) * pos
+        cr.move_to(x, y - 6); cr.line_to(x + 6, y); cr.line_to(x, y + 6); cr.line_to(x - 6, y); cr.close_path(); cr.set_source_rgb(.14, .16, .12); cr.fill()
+
+
+class Timeline(Track):
+    """The groove under a movie, with the time on either side."""
+    grip = 24
+
+    def __init__(self, win): super().__init__(win, 200, 24)
+
+    def span(self): return 58, self.get_allocated_width() - 58
+
+    def draw(self, w, cr):
+        n = self.win.engine.length; a, b = self.span(); y = self.get_allocated_height() / 2; pos = self.place()
+        ink = self.get_style_context().get_color(self.get_state_flags())
+        Gdk.cairo_set_source_rgba(cr, ink)
+        self.words(cr, clock(pos * n), a - 12, y + 4, 10.5, True); self.words(cr, "-" + clock(n * (1 - pos)) if n else "0:00", b + 12, y + 4, 10.5)
+        c = accent_rgb()
+        rounded(cr, a - 3.5, y - 4, b - a + 7, 8, 4)
+        g = cairo.LinearGradient(0, y - 4, 0, y + 4); g.add_color_stop_rgb(0, .52, .53, .55); g.add_color_stop_rgb(.4, .80, .81, .83); g.add_color_stop_rgb(1, .94, .94, .95)
+        cr.set_source(g); cr.fill_preserve(); cr.set_source_rgb(.42, .43, .46); cr.set_line_width(1); cr.stroke()
+        if n <= 0: return
+        x = a + (b - a) * pos
+        if x > a:
+            rounded(cr, a - 3, y - 3.5, x - a + 3, 7, 3.5)
+            g = cairo.LinearGradient(0, y - 4, 0, y + 4); g.add_color_stop_rgb(0, *(k * .75 for k in c)); g.add_color_stop_rgb(.45, *c); g.add_color_stop_rgb(1, *(min(1, k + .45) for k in c)); cr.set_source(g); cr.fill()
+        cr.arc(x, y + 1, 7.5, 0, 7); cr.set_source_rgba(0, 0, 0, .25); cr.fill()
+        cr.arc(x, y, 7, 0, 7)
+        g = cairo.LinearGradient(0, y - 7, 0, y + 7)
+        for o, v in ((0, 1), (.45, .88), (.5, .74), (1, .97)): g.add_color_stop_rgb(o, v, v, v + .02 if v < .97 else v)
+        cr.set_source(g); cr.fill_preserve(); cr.set_source_rgb(.38, .39, .43); cr.stroke()
+
+
+class Glyph(Gtk.ToggleButton):
+    """A small square button with a drawn sign: shuffle, repeat, list, bars or full screen."""
+
+    def __init__(self, sign, tip, fn):
+        super().__init__(can_focus=False, tooltip_text=tip, valign=Gtk.Align.CENTER)
+        self.get_style_context().add_class("square"); self.sign, self.one = sign, False
+        a = self.area = Gtk.DrawingArea(); a.set_size_request(16, 12); a.connect("draw", self.paint); self.add(a)
+        self.hid = self.connect("toggled", lambda b: fn())
+
+    def show_on(self, on, one=False):
+        """Change how it looks without acting."""
+        self.handler_block(self.hid); self.set_active(on); self.handler_unblock(self.hid); self.one = one; self.area.queue_draw()
+
+    def paint(self, w, cr):
+        Gdk.cairo_set_source_rgba(cr, w.get_style_context().get_color(w.get_state_flags())); cr.set_line_width(1.4)
+        head = lambda x, y, d=1: (cr.move_to(x, y - 3), cr.line_to(x + 4 * d, y), cr.line_to(x, y + 3), cr.close_path(), cr.fill())
+        if self.sign == "shuffle":
+            for a, b in ((3, 9), (9, 3)): cr.move_to(0, a); cr.line_to(3, a); cr.curve_to(7, a, 6, b, 11, b); cr.stroke(); head(11, b)
+        elif self.sign == "repeat":
+            cr.move_to(10, 2.7); cr.line_to(4, 2.7); cr.arc_negative(4, 6, 3.3, -math.pi / 2, math.pi / 2); cr.line_to(11, 9.3); cr.arc_negative(11, 6, 3.3, math.pi / 2, -.3); cr.stroke(); head(8, 2.7)
+            if self.one: cr.select_font_face("DejaVu Sans", 0, 1); cr.set_font_size(7); cr.move_to(5.6, 8.6); cr.show_text("1")
+        elif self.sign == "list":
+            for y in (2, 6, 10): cr.rectangle(1, y - 1, 2, 2); cr.rectangle(5, y - .7, 10, 1.4)
+            cr.fill()
+        elif self.sign == "bars":
+            for x, h in ((1, 5), (4.6, 11), (8.2, 8), (11.8, 4)): cr.rectangle(x, 12 - h, 2.6, h)
+            cr.fill()
+        else:
+            cr.rectangle(1.5, 1.5, 13, 9); cr.stroke(); cr.rectangle(4, 4, 5, 4); cr.fill()
 
 
 class Screen(Gtk.DrawingArea):
-    """Where movies play; for music, the cover and dancing bars."""
+    """Where movies show; for music, the cover and dancing bars."""
 
     def __init__(self, win):
         super().__init__(hexpand=True, vexpand=True)
-        self.win, self.levels, self.cover, self.xid, self.shown = win, [0.0] * BANDS, None, 0, None
-        self.set_size_request(320, 150)
+        self.win, self.levels, self.cover = win, [0.0] * BANDS, None
+        self.set_size_request(320, 120)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK)
-        self.connect("realize", self.made); self.connect("draw", self.draw); self.connect("size-allocate", lambda *a: GLib.timeout_add(40, self.fresh))
+        self.connect("draw", self.draw); self.connect("size-allocate", lambda *a: self.tell_size()); self.timer = 0
 
-    def fresh(self):
-        """The sink only looks at the window's size when told to."""
-        if self.win.video and self.win.sink and self.xid:
-            GstVideo.VideoOverlay.expose(self.win.sink)
-            size = self.get_allocated_width(), self.get_allocated_height()
-            if self.win.want == "paused" and size != self.shown: self.win.seek(self.win.position())      # draw the still picture again at the new size
-            self.shown = size
-        return False
+    def tell_size(self):
+        """While the window is being dragged larger the frames are stretched; new ones are asked for once it rests."""
+        if self.timer: GLib.source_remove(self.timer)
 
-    def made(self, w):
-        g = self.get_window(); g.ensure_native(); self.xid = g.get_xid(); Gdk.Display.get_default().sync()
-        x11.set_background(self.xid, 0)
+        def rest():
+            if self.win.keep_shape(): return True
+            self.timer = 0; k = self.get_scale_factor(); self.win.engine.show_in(self.get_allocated_width() * k, self.get_allocated_height() * k)
+            return False
+        self.timer = GLib.timeout_add(120, rest)
 
     def draw(self, w, cr):
-        p = self.win
-        if p.video and p.sink:
-            GstVideo.VideoOverlay.expose(p.sink); return True
-        W, H = w.get_allocated_width(), w.get_allocated_height()
+        W, H = w.get_allocated_width(), w.get_allocated_height(); e = self.win.engine
+        if e.video:
+            p = e.picture; shape = e.shape
+            if not p or not shape: cr.set_source_rgb(0, 0, 0); cr.paint(); return True
+            k = min(W / shape[0], H / shape[1]); iw, ih = shape[0] * k, shape[1] * k
+            if abs(iw - W) < 2: iw = W                                # no hairline of black when the shapes agree
+            if abs(ih - H) < 2: ih = H
+            x, y = round((W - iw) / 2), round((H - ih) / 2)
+            if iw < W or ih < H: cr.set_source_rgb(0, 0, 0); cr.paint()
+            sx, sy = iw / p.get_width(), ih / p.get_height()
+            cr.translate(x, y); cr.rectangle(0, 0, iw, ih); cr.clip(); cr.scale(sx, sy); cr.set_source_surface(p, 0, 0)
+            f = self.get_scale_factor(); same = abs(sx * f - 1) < .004 and abs(sy * f - 1) < .004
+            s = cr.get_source(); s.set_filter(cairo.FILTER_NEAREST if same else cairo.FILTER_BILINEAR); s.set_extend(cairo.EXTEND_PAD)
+            cr.set_operator(cairo.OPERATOR_SOURCE); cr.paint()
+            return True
         g = cairo.LinearGradient(0, 0, 0, H); g.add_color_stop_rgb(0, .04, .05, .09); g.add_color_stop_rgb(1, .13, .17, .27); cr.set_source(g); cr.paint()
         x0 = 0
         if self.cover:
             s = min(H - 28, W * .4); c = self.cover; k = s / max(c.get_width(), c.get_height())
             cr.save(); cr.translate(16, (H - c.get_height() * k) / 2); cr.scale(k, k); Gdk.cairo_set_source_pixbuf(cr, c, 0, 0); cr.paint(); cr.restore()
             x0 = 16 + c.get_width() * k
-        bw = (W - x0 - 32) / BANDS; base = H * .78
-        c = accent_rgb()
-        for n, v in enumerate(self.levels):
-            h = v * (base - 14); x = x0 + 16 + n * bw
-            g = cairo.LinearGradient(0, base - h, 0, base); g.add_color_stop_rgb(0, *(min(1, k + .5) for k in c)); g.add_color_stop_rgb(1, *c)
-            cr.set_source(g); cr.rectangle(x + 1, base - max(2, h), bw - 3, max(2, h)); cr.fill()
-            g = cairo.LinearGradient(0, base, 0, base + h * .4 + 1); g.add_color_stop_rgba(0, *c, .4); g.add_color_stop_rgba(1, *c, 0)       # reflection
-            cr.set_source(g); cr.rectangle(x + 1, base + 2, bw - 3, h * .4); cr.fill()
+        bw = (W - x0 - 32) / BANDS; base = H * .78; c = accent_rgb()
+        up, down = cairo.LinearGradient(0, 14, 0, base), cairo.LinearGradient(0, base, 0, H)
+        up.add_color_stop_rgb(0, *(min(1, k + .5) for k in c)); up.add_color_stop_rgb(1, *c); down.add_color_stop_rgba(0, *c, .4); down.add_color_stop_rgba(1, *c, 0)
+        for n, v in enumerate(self.levels): h = max(2, v * (base - 14)); cr.rectangle(x0 + 17 + n * bw, base - h, bw - 3, h)
+        cr.set_source(up); cr.fill()
+        for n, v in enumerate(self.levels): cr.rectangle(x0 + 17 + n * bw, base + 2, bw - 3, v * (base - 14) * .4)
+        cr.set_source(down); cr.fill()
         return True
 
 
 class PlayerWindow(Window):
-    states = {"shuffle": conf.get("player", "shuffle", False), "repeat": conf.get("player", "repeat", "none"), "mute": False, "speed": "1.0"}
+    states = {"shuffle": conf.get("player", "shuffle", False), "repeat": conf.get("player", "repeat", "none"), "mute": False, "speed": "1.0", "visualizer": False, "playlist": True}
 
     def __init__(self, app):
-        super().__init__(app, "Player", 460, 420)
-        self.uri, self.tags, self.length, self.video, self.sink, self.want, self.size, self.can_seek = None, {}, 0, False, None, "stopped", None, True
-        self.shuffle, self.repeat, self.speed, self.order, self.full, self.quiet, self.failed, self.inhibit = conf.get("player", "shuffle", False), conf.get("player", "repeat", "none"), 1.0, [], False, 0, 0, 0
-        self.screen, self.lcd = Screen(self), Lcd(self)
-        self.b_prev = self.gel("media-skip-backward", 32, "Previous", self.act_previous); self.b_play = self.gel("media-playback-start", 44, "Play", self.act_play); self.b_next = self.gel("media-skip-forward", 32, "Next", self.act_next)
-        self.vol = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, .05); self.vol.set_draw_value(False); self.vol.set_size_request(84, -1); self.vol.set_can_focus(False)
-        self.vol.set_value(float(conf.get("player", "volume", 0.8))); self.vol.connect("value-changed", self.volumed)
-        self.controls = hbox(self.b_prev, self.b_play, self.b_next, themed_icon("audio-volume-medium-symbolic", 16), self.vol, (self.lcd,), spacing=6, margin=10)
-        self.store = Gtk.ListStore(str, str, str, str, str)
-        self.tree = Gtk.TreeView(model=self.store, reorderable=True, enable_search=False)
-        self.tree.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
-        for t, c, w in (("", NOW, 24), ("Title", TITLE, 220), ("Artist", ARTIST, 120), ("Time", TIME, 56)):
-            r = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END, xalign=1 if c == TIME else 0); col = Gtk.TreeViewColumn(t, r, text=c); col.set_sizing(Gtk.TreeViewColumnSizing.FIXED); col.set_fixed_width(w); col.set_resizable(c != NOW); col.set_expand(c == TITLE); self.tree.append_column(col)
-        self.tree.connect("row-activated", lambda t, p, c: self.play_row(p)); self.tree.connect("button-press-event", self.listmenu)
-        self.list = scrolled(self.tree, corner=True); self.list.set_size_request(-1, 130)
-        self.box.pack_start(self.screen, True, True, 0); self.box.pack_start(self.controls, False, False, 0); self.box.pack_start(self.list, True, True, 0)
-        takes_files(self.box, lambda p: self.append(p, play=not self.uri))
+        super().__init__(app, "Player", 560, 420)
+        self.set_size_request(340, 150)
+        self.engine = Engine(self.told)
+        self.order = Order(conf.get("player", "shuffle", False), conf.get("player", "repeat", "none"))
+        self.teller = Teller(self.learned)
+        self.film, self.full, self.quiet, self.failed, self.inhibit, self.resting, self.timer, self.cover_uri = False, False, 0, 0, 0, 0, 0, None
+        self.music_size, self.film_list, self.scanning, self.info, self.grown = None, False, 0, None, 0; self.shown_at = 0
+        self.screen, self.lcd, self.line = Screen(self), Lcd(self), Timeline(self)
+        self.vol = Gtk.Adjustment(value=float(conf.get("player", "volume", 0.8)), lower=0, upper=1, step_increment=.05, page_increment=.1)
+        self.engine.set_volume(self.vol.get_value()); self.vol.connect("value-changed", self.volumed)
+        self.plays, self.steps = [], []
+
+        self.b_shuffle, self.b_repeat = Glyph("shuffle", "Shuffle", lambda: self.activate_action("shuffle", None)), Glyph("repeat", "Repeat", self.next_repeat)
+        self.b_bars = Glyph("bars", "Visualizer", lambda: self.activate_action("visualizer", None))
+        self.b_list, self.b_full = Glyph("list", "Playlist", lambda: self.activate_action("playlist", None)), Glyph("full", "Full Screen", self.act_full_screen)
+        self.music = hbox(*self.transport(44, 32), self.volume(), (self.lcd,), spacing=6, margin=10)
+        self.movie = vbox(self.line, hbox(self.volume(), None, *self.transport(40, 28), None, self.b_list, self.b_full, spacing=6), spacing=2)
+        css("window.film { background: #000; } .controller { padding: 8px; }")                      # stripes under every frame would be painted for nothing
+        self.movie.get_style_context().add_class("controller")
+
+        self.store = Gtk.ListStore(str, str, str, str, str, str, float)
+        for s in ("row-inserted", "row-deleted", "rows-reordered"): self.store.connect(s, lambda *a: self.order.reset())
+        t = self.tree = Gtk.TreeView(model=self.store, reorderable=True, search_column=TITLE)
+        t.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
+        col = Gtk.TreeViewColumn("", Gtk.CellRendererPixbuf(), icon_name=ICON); col.set_sizing(Gtk.TreeViewColumnSizing.FIXED); col.set_fixed_width(22); t.append_column(col)
+        for name, c, w in (("Song", TITLE, 200), ("Time", TIME, 54), ("Artist", ARTIST, 130), ("Album", ALBUM, 130)):
+            r = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END, xalign=1 if c == TIME else 0); col = Gtk.TreeViewColumn(name, r, text=c)
+            col.set_sizing(Gtk.TreeViewColumnSizing.FIXED); col.set_fixed_width(w); col.set_resizable(True); col.set_expand(c != TIME); col.set_clickable(True); col.connect("clicked", self.sort_by, c); t.append_column(col)
+        t.connect("row-activated", lambda t, p, c: self.play_row(p)); t.connect("button-press-event", self.listmenu)
+        self.note = label("Drop music or movies here,\nor choose Open… in the File menu.", "dim-label", x=.5, justify=Gtk.Justification.CENTER, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        o = Gtk.Overlay(); o.add(scrolled(t)); o.add_overlay(self.note); o.set_overlay_pass_through(self.note, True); o.set_size_request(-1, 110)
+        self.count = label("", "aqua-small", x=.5)
+        foot = hbox(self.b_shuffle, self.b_repeat, (self.count,), self.b_bars, spacing=4); foot.set_border_width(5); foot.set_margin_end(14)
+        self.list = vbox((o,), foot, spacing=0)
+        for w in (self.screen, self.movie, self.music, self.list): self.box.pack_start(w, w in (self.screen, self.list), True, 0)
+        self.hud = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.CROSSFADE, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=40)
+        self.plate = Gtk.EventBox(); self.plate.get_style_context().add_class("osd"); self.plate.set_size_request(560, -1); self.hud.add(self.plate); self.overlay.add_overlay(self.hud)
+        self.plate.add_events(Gdk.EventMask.POINTER_MOTION_MASK); self.plate.connect("motion-notify-event", lambda *a: self.wake() and False)
+
+        takes_files(self.box, lambda p: self.append(p, play=self.engine.want == "stopped"))
         self.connect("key-press-event", self.key); self.connect("destroy", self.gone); self.connect("window-state-event", self.stated)
-        self.screen.connect("button-press-event", self.clicked); self.screen.connect("motion-notify-event", lambda *a: self.wake()); self.screen.connect("scroll-event", self.wheel)
-        self.engine()
-        self.timer = GLib.timeout_add(250, self.tick)
-        self.show_all(); self.update()
+        s = self.screen; s.connect("button-press-event", self.clicked); s.connect("motion-notify-event", lambda *a: self.wake() and False); s.connect("scroll-event", self.wheel)
+        self.overlay.show_all(); self.hud.hide(); self.arrange(); self.update(); self.show_repeat(); self.b_shuffle.show_on(self.order.shuffle)
+        self.show(); self.tree.grab_focus()
 
-    def gel(self, icon, size, tip, fn):
-        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, can_focus=False, tooltip_text=tip, valign=Gtk.Align.CENTER); b.get_style_context().add_class("big-tool")
-        b.im = themed_icon(icon, size); b.add(b.im); b.connect("clicked", lambda *a: fn()); return b
+    # --- the controls
+    def gel(self, icon, size, tip):
+        b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, can_focus=False, tooltip_text=tip, valign=Gtk.Align.CENTER); b.get_style_context().add_class("big-tool"); b.get_style_context().add_class("flat")
+        b.size = size; b.im = themed_icon(icon, size); b.add(b.im); return b
 
-    # --- the pipeline
-    def engine(self):
-        make = Gst.ElementFactory.make
-        self.pipe = make("playbin", None)
-        self.pipe.set_property("video-sink", self.video_sink())
-        name = os.environ.get("CHEETAH_AUDIO_SINK")
-        if name: a = make(name, None); a.set_property("sync", True); self.pipe.set_property("audio-sink", a)
-        spec, tempo = make("spectrum", None), make("scaletempo", None)
-        chain = [e for e in (tempo, spec) if e]
-        if spec: spec.set_property("bands", 128); spec.set_property("interval", 60 * Gst.MSECOND); spec.set_property("threshold", -70)
-        if chain:
-            b = Gst.Bin.new(None)
-            for e in chain: b.add(e)
-            for x, y in zip(chain, chain[1:]): x.link(y)
-            b.add_pad(Gst.GhostPad.new("sink", chain[0].get_static_pad("sink"))); b.add_pad(Gst.GhostPad.new("src", chain[-1].get_static_pad("src")))
-            self.pipe.set_property("audio-filter", b)
-        self.pipe.set_property("volume", self.vol.get_value() ** 3)
-        bus = self.pipe.get_bus(); bus.add_signal_watch(); bus.enable_sync_message_emission()
-        bus.connect("sync-message::element", self.sync); bus.connect("message", self.message)
+    def transport(self, big, small):
+        """Back, play and ahead. Holding back or ahead down winds through the track."""
+        back, play, ahead = self.gel("media-skip-backward", small, "Previous. Hold to go back."), self.gel("media-playback-start", big, "Play"), self.gel("media-skip-forward", small, "Next. Hold to go ahead.")
+        play.connect("clicked", lambda b: self.act_play()); self.plays.append(play); self.steps += [back, ahead]
+        for b, by, fn in ((back, -1, self.act_previous), (ahead, 1, self.act_next)):
+            b.connect("pressed", lambda b, by=by: self.hold_scan(by)); b.connect("released", lambda b: self.end_scan()); b.connect("clicked", lambda b, fn=fn: fn() if self.scanning != -1 else self.end_scan(True))
+        return back, play, ahead
 
-    @staticmethod
-    def video_sink():
-        """The first sink that really works here; Xv is missing in most virtual machines."""
-        for n in (os.environ.get("CHEETAH_VIDEO_SINK"), "xvimagesink", "ximagesink"):
-            s = n and Gst.ElementFactory.make(n, None)
-            if not s: continue
-            ok = s.set_state(Gst.State.READY) != Gst.StateChangeReturn.FAILURE; s.set_state(Gst.State.NULL)
-            if ok:
-                if s.find_property("handle-events"): s.set_property("handle-events", False)
-                return s
-        return Gst.ElementFactory.make("fakesink", None)
+    def volume(self):
+        s = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.vol, draw_value=False, can_focus=False); s.set_size_request(84, -1)
+        return hbox(themed_icon("audio-volume-low-symbolic", 16), s, spacing=2, valign=Gtk.Align.CENTER)
 
-    def sync(self, bus, m):
-        if GstVideo.is_video_overlay_prepare_window_handle_message(m): self.sink = m.src; m.src.set_window_handle(self.screen.xid)
+    def hold_scan(self, by):
+        def scan(): self.act_skip(by * 5); return True
 
-    def message(self, bus, m):
-        t = m.type
-        if t == Gst.MessageType.EOS: self.ended()
-        elif t == Gst.MessageType.ERROR:
-            e, dbg = m.parse_error(); self.pipe.set_state(Gst.State.NULL); self.trouble(e)
-        elif t == Gst.MessageType.TAG:
-            l = m.parse_tag()
-            for k in ("title", "artist", "album"):
-                ok, v = l.get_string(k)
-                if ok and v: self.tags[k] = v
-            for k in ("image", "preview-image"):
-                ok, s = l.get_sample(k)
-                if ok and not self.screen.cover: self.set_cover(s)
-            self.retitle()
-        elif t in (Gst.MessageType.ASYNC_DONE, Gst.MessageType.DURATION_CHANGED): self.measure()
-        elif t == Gst.MessageType.STATE_CHANGED and m.src == self.pipe: self.update()
-        elif t == Gst.MessageType.BUFFERING:
-            n = m.parse_buffering()
-            if self.want == "playing": self.pipe.set_state(Gst.State.PAUSED if n < 100 else Gst.State.PLAYING)
-        elif t == Gst.MessageType.CLOCK_LOST: self.pipe.set_state(Gst.State.PAUSED); self.pipe.set_state(Gst.State.PLAYING)
-        elif t == Gst.MessageType.ELEMENT and m.get_structure() and m.get_structure().get_name() == "spectrum": self.bars(m.get_structure())
+        def begin(): self.scan_id = GLib.timeout_add(220, scan); self.scanning = -1; return False
+        if self.engine.length: self.scanning = 1; self.scan_id = GLib.timeout_add(450, begin)
 
-    def bars(self, st):
-        if self.video: return
-        v = self.parse_levels(st.to_string())
-        if not v: return
+    def end_scan(self, done=False):
+        """The button came up. A click after winding does not also change the track."""
+        if getattr(self, "scan_id", 0): GLib.source_remove(self.scan_id); self.scan_id = 0
+        if done or self.scanning == 1: self.scanning = 0
+
+    # --- the shape of the window
+    def arrange(self):
+        """Movies: picture, controller, and the list if asked for. Music: display strip and list, with the visualizer on top if asked for."""
+        bars = self.lookup_action("visualizer").get_state().unpack()
+        for w in (self.movie, self.music):
+            if w.get_parent() is self.plate: self.plate.remove(w); self.box.pack_start(w, False, True, 0); self.box.reorder_child(w, 1)
+        self.screen.set_visible(self.film or bars); self.b_bars.show_on(bars)
+        self.movie.set_visible(self.film); self.music.set_visible(not self.film)
+        self.list.set_visible(not self.full and (not self.film or self.film_list)); self.b_list.show_on(self.film_list); self.b_full.show_on(self.full)
+        self.box.child_set_property(self.list, "expand", not self.film); self.list.set_size_request(-1, 170 if self.film else -1)      # the picture gets the room, not its list
+        self.lookup_action("playlist").set_state(GLib.Variant("b", self.film_list or not self.film)); self.enable("playlist", self.film)
+        if self.full:
+            w = self.movie if self.film else self.music; self.box.remove(w); self.plate.add(w); self.screen.show(); self.hud.show(); self.wake()
+        else: self.hud.hide()
+        self.engine.watch_levels(bool((bars or self.full) and not self.film))
+        c = self.get_style_context(); (c.add_class if self.film or self.full else c.remove_class)("film")
+        c = self.movie.get_style_context(); (c.remove_class if self.full else c.add_class)("background")
+
+    def keep_shape(self):
+        """After resizing, a movie's window takes the proportions of the picture again. (GTK's own aspect hint would count the controller too.)"""
+        s, w = self.engine.shape, self.get_window()
+        if not (self.film and s and w) or self.full or self.film_list or w.get_state() & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.TILED): return False
+        if w.get_device_position(self.get_display().get_default_seat().get_pointer()).mask & Gdk.ModifierType.BUTTON1_MASK: return True          # still being dragged
+        W, H = self.get_size(); rest = self.movie.get_preferred_height()[1]; h = round(W * s[1] / s[0]) + rest
+        if abs(h - H) > 2: self.resize(W, h)
+        return False
+
+    def set_film(self, on):
+        if on == self.film: return
+        if on: self.music_size = self.get_size()
+        self.film = on; self.arrange()
+        if not on and self.music_size and not self.full: self.resize(*self.music_size)
+
+    def fit(self, k):
+        """Size the window to the movie."""
+        s = self.engine.shape
+        if not s or not self.film or self.full or self.is_maximized() or not self.get_window(): return
+        a = self.get_display().get_monitor_at_window(self.get_window()).get_workarea(); f = self.get_scale_factor()
+        rest = self.movie.get_preferred_height()[1] + (170 if self.film_list else 0)
+        w, h = s[0] / f, s[1] / f
+        k = min(k, (a.width - 40) / w, (a.height - rest - 50) / h); k = max(k, 340 / w, 120 / h)
+        self.resize(round(w * k), round(h * k) + rest)
+
+    # --- what the engine tells
+    def told(self, what, *a): getattr(self, "on_" + what)(*a)
+
+    def on_frame(self): self.screen.queue_draw()
+
+    def on_shape(self):
+        if self.film: self.fit(1)
+
+    def on_measured(self):
+        e = self.engine; it = self.row_iter()
+        if it and e.length: self.store.set(it, [TIME, NS], [clock(e.length), float(e.length)])
+        new = e.video and not self.film
+        if e.video or e.length or e.want != "stopped": self.set_film(e.video)
+        if new: self.fit(1)
+        self.failed = 0; self.count_up(); self.update()
+
+    def on_moved(self):
+        """The next song began by itself."""
+        for r in self.store:
+            if r[ICON]: r[ICON] = ""; now = r.path.get_indices()[0]; break
+        else: now = -1
+        to = self.order.step(now, len(self.store)) if self.order.repeat != "one" else now
+        rows = [i for i, r in enumerate(self.store) if r[URI] == self.engine.uri]
+        if rows: self.store[to if to in rows else rows[0]][ICON] = PLAYING
+        self.fresh_track()
+
+    def on_tags(self):
+        it = self.row_iter(); t = self.engine.tags
+        if it:
+            for k, c in (("title", TITLE), ("artist", ARTIST), ("album", ALBUM)):
+                if t.get(k) and self.store.get_value(it, c) != t[k]: self.store.set_value(it, c, t[k])
+        self.retitle()
+
+    def on_cover(self, data):
+        try: l = GdkPixbuf.PixbufLoader(); l.write(data); l.close(); self.set_cover(l.get_pixbuf())
+        except GLib.Error: pass
+
+    def on_levels(self, v):
+        if not v or self.film: return
         out = []
         for n in range(BANDS):                                       # wider bands towards the treble, as ears hear
             a = int(len(v) * (2 ** (n / BANDS * 6) - 1) / 63); b = max(a + 1, int(len(v) * (2 ** ((n + 1) / BANDS * 6) - 1) / 63))
@@ -259,118 +383,92 @@ class PlayerWindow(Window):
         self.screen.levels = [max(o, p - .07) for o, p in zip(out, self.screen.levels)]
         self.screen.queue_draw()
 
-    @staticmethod
-    def parse_levels(s):
-        i = s.find("magnitude=")
-        if i < 0: return []
-        a, b = s.find("{", i), s.find("}", i)
-        if a < 0: a, b = s.find("<", i), s.find(">", i)
-        try: return [float(x) for x in s[a + 1:b].replace("(float)", "").split(",")]
-        except ValueError: return []
+    def on_state(self): self.update()
 
-    def set_cover(self, sample):
-        ok, mi = sample.get_buffer().map(Gst.MapFlags.READ)
-        if not ok: return
-        try:
-            l = GdkPixbuf.PixbufLoader(); l.write(bytes(mi.data)); l.close(); self.screen.cover = l.get_pixbuf(); self.screen.queue_draw()
-        except GLib.Error: pass
-        finally: sample.get_buffer().unmap(mi)
+    def on_ended(self):
+        if self.order.repeat == "one": self.seek(0); return
+        self.step(1)
 
-    def measure(self):
-        ok, n = self.pipe.query_duration(Gst.Format.TIME); self.length = n if ok else 0
-        q = Gst.Query.new_seeking(Gst.Format.TIME); self.can_seek = self.pipe.query(q) and q.parse_seeking()[1]
-        was = self.video; self.video = self.pipe.get_property("n-video") > 0
-        if self.length:
-            it = self.row_iter()
-            if it: self.store.set_value(it, TIME, clock(self.length))
-        if self.video and not was:
-            pad = self.pipe.emit("get-video-pad", 0); caps = pad and pad.get_current_caps()
-            if caps:
-                t = caps.to_string(); num = lambda k: [int(x) for x in re.search(k + r"=\(\w+\)(\d+)(?:/(\d+))?", t + ", " + k + "=(x)1/1").groups() if x]
-                (w,), (h,), (n, d) = num("width")[:1], num("height")[:1], num("pixel-aspect-ratio")
-                w = w * n // max(1, d)
-                if (w, h) != self.size: self.size = w, h; self.fit(1)
-        self.failed = 0
-        for n in ("half", "normal", "double", "full-screen"): self.enable(n, self.video)
-        self.lcd.queue_draw(); self.screen.queue_draw(); self.tell_mpris()
-
-    def fit(self, k):
-        """Size the window to the movie."""
-        if not self.size or self.full or self.is_maximized(): return
-        w, h = self.size; a = self.get_screen().get_display().get_monitor_at_window(self.get_window()).get_workarea()
-        rest = self.controls.get_allocated_height() + (self.list.get_allocated_height() if self.list.get_visible() else 0) + 60
-        k = min(k, (a.width - 60) / w, (a.height - rest) / h); w, h = max(320, int(w * k)), max(150, int(h * k))
-        if self.list.get_visible(): self.act_playlist()
-        self.resize(w, h + self.controls.get_allocated_height())
-
-    def trouble(self, e):
-        name = self.title_text(); self.want = "stopped"; self.failed += 1; self.update()
-        miss = e.matches(Gst.CoreError.quark(), Gst.CoreError.MISSING_PLUGIN) or e.matches(Gst.StreamError.quark(), Gst.StreamError.CODEC_NOT_FOUND)
+    def on_error(self, text, missing):
+        name = self.title_text(); self.failed += 1; self.update()
         if self.failed < min(5, len(self.store)): self.step(1); return                # skip a bad track, but not for ever
-        alert(self, "“%s” cannot be played." % name, "The package gstreamer1.0-libav or gstreamer1.0-plugins-ugly may be needed for this kind of file." if miss else e.message)
+        self.failed = 0
+        alert(self, "“%s” cannot be played." % name, "The package gstreamer1.0-libav or gstreamer1.0-plugins-ugly may be needed for this kind of file." if missing else text)
 
     # --- the list
     def append(self, paths, play=False):
-        first = len(self.store)
+        first, new = len(self.store), []
         for p in expand(paths):
             uri = p if "://" in p else GLib.filename_to_uri(p)
-            self.store.append(["", os.path.splitext(os.path.basename(p))[0] or p, "", "", uri])
-        self.order = []
+            self.store.append(["", os.path.splitext(os.path.basename(p))[0] or p, "", "", "", uri, 0.0])
+            if uri.startswith("file:"): new.append(uri)
         if play and len(self.store) > first: self.play_row(Gtk.TreePath(first))
         elif play and paths: alert(self, "There is nothing to play here.", "None of the files are music or movies.")
-        self.update()
+        self.teller.ask(new); self.count_up(); self.update()
 
-    def row_iter(self):
+    def learned(self, uri, ns, tags):
         for r in self.store:
-            if r[NOW]: return r.iter
+            if r[URI] != uri: continue
+            if ns and not r[NS]: r[NS] = float(ns); r[TIME] = clock(ns)
+            for k, c in (("title", TITLE), ("artist", ARTIST), ("album", ALBUM)):
+                if tags.get(k) and r[c] != tags[k]: r[c] = tags[k]
+        if not getattr(self, "counting", 0): self.counting = GLib.timeout_add(200, self.count_up)
+
+    def count_up(self):
+        self.counting = 0
+        n, total = len(self.store), sum(r[NS] for r in self.store)
+        self.count.set_text("%d item%s%s" % (n, "" if n == 1 else "s", ", " + clock(total) + " total time" if total else "") if n else ""); self.note.set_visible(not n)
+        return False
+
+    def sort_by(self, col, c):
+        """A click on a heading puts the list itself in that order, so it also plays that way; a second click turns it round."""
+        from ..finder.model import natural
+        rows = [(r[NS] if c == TIME else natural(r[c]), i) for i, r in enumerate(self.store)]
+        order = [i for _, i in sorted(rows, key=lambda x: x[0])]
+        if order == list(range(len(order))): order.reverse()
+        if order: self.store.reorder(order)
+        self.plan()
+
+    def row_iter(self): return next((r.iter for r in self.store if r[ICON]), None)
+    def now(self): it = self.row_iter(); return self.store.get_path(it).get_indices()[0] if it else -1
 
     def play_row(self, path):
-        for r in self.store: r[NOW] = ""
-        it = self.store.get_iter(path); self.store.set_value(it, NOW, "▶"); self.load(self.store.get_value(it, URI))
-
-    def load(self, uri):
-        self.pipe.set_state(Gst.State.NULL)
-        self.uri, self.tags, self.length, self.video, self.screen.cover, self.screen.levels = uri, {}, 0, False, None, [0.0] * BANDS
-        self.pipe.set_property("uri", uri); self.want = "playing"; self.pipe.set_state(Gst.State.PLAYING)
-        if self.speed != 1: GLib.timeout_add(300, lambda: self.seek(self.position()) and False)
-        path = Gio.File.new_for_uri(uri).get_path()
+        it = self.row_iter()
+        if it: self.store.set_value(it, ICON, "")
+        it = self.store.get_iter(path); self.store.set_value(it, ICON, PLAYING); uri = self.store.get_value(it, URI)
+        path = Gio.File.new_for_uri(uri).get_path(); sub = subtitles_for(path) if path and path.lower().endswith(VIDEO) else None
+        self.screen.levels = [0.0] * BANDS
+        self.engine.load(uri, GLib.filename_to_uri(sub) if sub else None)
         if path and os.path.exists(path): self.app.remember(path)
-        if path:
-            for n in ("cover.jpg", "folder.jpg", "Cover.jpg", "Folder.jpg", "front.jpg", "cover.png"):
-                c = os.path.join(os.path.dirname(path), n)
-                if os.path.exists(c):
-                    try: self.screen.cover = GdkPixbuf.Pixbuf.new_from_file_at_size(c, 600, 600)
-                    except GLib.Error: pass
-                    break
+        self.fresh_track()
+
+    def fresh_track(self):
+        self.set_cover(None); self.cover_uri = None
+        path = Gio.File.new_for_uri(self.engine.uri).get_path()
+        if path and not path.lower().endswith(VIDEO):
+            try: have = {n.lower(): n for n in os.listdir(os.path.dirname(path))}
+            except OSError: have = {}
+            c = next((have[n] for n in COVERS if n in have), None)
+            if c:
+                c = os.path.join(os.path.dirname(path), c)
+                try: self.set_cover(GdkPixbuf.Pixbuf.new_from_file_at_size(c, 600, 600)); self.cover_uri = GLib.filename_to_uri(c)
+                except GLib.Error: pass
         self.retitle(); self.update(); self.screen.queue_draw()
 
-    def step(self, by):
-        n = len(self.store)
-        if not n: return
-        it = self.row_iter(); now = self.store.get_path(it).get_indices()[0] if it else -1
-        if self.shuffle:
-            if sorted(self.order) != list(range(n)): self.order = random.sample(range(n), n); now in self.order and (self.order.remove(now), self.order.insert(0, now))
-            k = (self.order.index(now) if now in self.order else -1) + by
-            if not 0 <= k < n:
-                if self.repeat != "all": self.act_stop(); return
-                self.order = random.sample(range(n), n); k = 0
-            to = self.order[k]
-        else:
-            to = now + by
-            if not 0 <= to < n:
-                if self.repeat != "all": self.act_stop(); return
-                to %= n
-        self.play_row(Gtk.TreePath(to))
+    def set_cover(self, pb): self.screen.cover = pb; self.lcd.set_art(pb); self.screen.queue_draw()
 
-    def ended(self):
-        if self.repeat == "one": self.seek(0); return
-        self.step(1)
+    def plan(self):
+        """Tell the engine what follows, so that songs run on without a gap."""
+        k = self.order.peek(self.now(), len(self.store)) if self.engine.want != "stopped" else None
+        self.engine.coming = self.store[k][URI] if k is not None else None
+
+    def step(self, by):
+        k = self.order.step(self.now(), len(self.store), by)
+        if k is None: self.act_stop()
+        else: self.play_row(Gtk.TreePath(k))
 
     def retitle(self):
-        it = self.row_iter()
-        if it and self.tags.get("title"): self.store.set_value(it, TITLE, self.tags["title"])
-        if it and self.tags.get("artist"): self.store.set_value(it, ARTIST, self.tags["artist"])
-        self.set_title(self.title_text() if self.uri else "Player"); self.lcd.queue_draw(); self.tell_mpris()
+        self.set_title(self.title_text()); self.lcd.queue_draw(); self.app.mpris.changed()
 
     def title_text(self):
         if not self.uri: return "Player"
@@ -381,91 +479,158 @@ class PlayerWindow(Window):
         if not self.uri: return "Open or drop some music or a movie"
         return " — ".join(self.tags[k] for k in ("artist", "album") if self.tags.get(k))
 
+    # --- for MPRIS and the drawing
+    uri, tags, want, speed, length = (property(lambda s, k=k: getattr(s.engine, k)) for k in ("uri", "tags", "want", "speed", "length"))
+    def position(self): return self.engine.position()
+    def seek(self, ns): self.sought(self.engine.seek(ns))
+    def sought(self, ns): self.app.mpris.seeked(ns); self.lcd.queue_draw(); self.line.queue_draw()
+
     # --- commands
-    def position(self): ok, n = self.pipe.query_position(Gst.Format.TIME); return n if ok else 0
-
-    def seek(self, ns):
-        self.pipe.seek(self.speed, Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE, Gst.SeekType.SET, int(max(0, min(ns, self.length or ns))), Gst.SeekType.NONE, 0)
-        self.app.mpris.seeked(ns)
-
     def act_play(self):
-        if self.want == "playing": self.want = "paused"; self.pipe.set_state(Gst.State.PAUSED)
-        elif self.uri and self.want == "paused": self.want = "playing"; self.pipe.set_state(Gst.State.PLAYING)
+        e = self.engine
+        if e.want == "playing": e.pause()
+        elif e.uri and e.want == "paused": e.play()
         elif len(self.store):
-            _, rows = self.tree.get_selection().get_selected_rows(); it = self.row_iter()
-            self.play_row(rows[0] if rows else self.store.get_path(it) if it else Gtk.TreePath(0))
+            _, rows = self.tree.get_selection().get_selected_rows()
+            self.play_row(rows[0] if rows else Gtk.TreePath(max(0, self.now())))
         else: self.app.act_open()
         self.update()
 
-    def act_stop(self): self.pipe.set_state(Gst.State.NULL); self.want = "stopped"; self.length = 0; self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
+    def act_stop(self): self.engine.stop(); self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
     def act_next(self): self.step(1)
-    def act_previous(self): self.seek(0) if self.position() > 3 * Gst.SECOND else self.step(-1)
-    def act_ahead(self): self.seek(self.position() + 10 * Gst.SECOND)
-    def act_back(self): self.seek(self.position() - 10 * Gst.SECOND)
+    def act_previous(self): self.seek(0) if self.position() > 3 * SECOND else self.step(-1)
+    def act_skip(self, s): self.seek(self.position() + s * SECOND)
+    def act_ahead(self): self.act_skip(10)
+    def act_back(self): self.act_skip(-10)
+    def act_frame_ahead(self): self.engine.frame(1); self.update()
+    def act_frame_back(self): self.engine.frame(-1); self.update()
     def act_louder(self): self.vol.set_value(self.vol.get_value() + .05)
     def act_quieter(self): self.vol.set_value(self.vol.get_value() - .05)
-    def act_mute(self, on): self.pipe.set_property("mute", on)
-    def act_shuffle(self, on): self.shuffle = on; self.order = []; conf.set("player", "shuffle", on)
-    def act_repeat(self, v): self.repeat = v; conf.set("player", "repeat", v)
-    def act_speed(self, v): self.speed = float(v); self.uri and self.want != "stopped" and self.seek(self.position())
+    def act_mute(self, on): self.engine.set_mute(on)
+    def act_shuffle(self, on): self.order.shuffle = on; self.order.reset(); self.b_shuffle.show_on(on); conf.set("player", "shuffle", on); self.plan()
+    def act_repeat(self, v): self.order.repeat = v; conf.set("player", "repeat", v); self.show_repeat(); self.plan()
+    def next_repeat(self): self.activate_action("repeat", GLib.Variant("s", {"none": "all", "all": "one"}.get(self.order.repeat, "none")))
+    def show_repeat(self): r = self.order.repeat; self.b_repeat.show_on(r != "none", r == "one"); self.b_repeat.set_tooltip_text({"all": "Repeat All", "one": "Repeat One"}.get(r, "Repeat"))
+    def act_speed(self, v): self.engine.set_speed(float(v)); self.app.mpris.changed()
     def act_half(self): self.fit(.5)
     def act_normal(self): self.fit(1)
     def act_double(self): self.fit(2)
+    def act_fill(self): self.fit(100)
 
-    def volumed(self, s):
-        self.pipe.set_property("volume", s.get_value() ** 3)
+    def act_visualizer(self, on):
+        w, h = self.get_size(); self.arrange()
+        if self.film or self.full: return
+        if on: self.grown = 170
+        self.resize(w, max(300, h + (self.grown if on else -self.grown)))
+        if not on: self.grown = 0
+
+    def act_playlist(self, on):
+        if not self.film: return
+        a, s = self.screen.get_allocation(), self.engine.shape; k = min(a.width / s[0], a.height / s[1]) * self.get_scale_factor() if s else 1
+        self.film_list = on; self.arrange()
+        if on: self.shown_at = k
+        self.fit(k if on else max(k, self.shown_at))
+
+    def act_copy(self):
+        """The picture on show, as QuickTime does; for music, the title."""
+        c, p = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), self.engine.picture
+        if self.film and p: c.set_image(Gdk.pixbuf_get_from_surface(p, 0, 0, p.get_width(), p.get_height()))
+        elif self.uri: c.set_text(" — ".join(x for x in (self.title_text(), self.sub_text()) if x), -1)
+
+    def act_subtitles(self):
+        def go(p): e = self.engine; at = e.position(); e.load(e.uri, GLib.filename_to_uri(p)); e.pick_track("text", 0); GLib.timeout_add(400, lambda: self.seek(at) and False)
+        if self.film: file_dialog(self, title="Open Subtitles", filters=[("Subtitles", tuple("*" + e for e in SUBTITLES)), ("All Files", ("*",))], done=go)
+
+    def act_info(self):
+        """Movie Info: what is playing, kept up to date while it shows."""
+        if self.info: self.info.present(); return
+        w = self.info = Gtk.Window(title="Info", transient_for=self, type_hint=Gdk.WindowTypeHint.UTILITY, resizable=False, destroy_with_parent=True)
+        g = Gtk.Grid(column_spacing=10, row_spacing=5, border_width=14); cells = {}
+        for n, k in enumerate(("Title", "Artist", "Album", "Source", "Format", "Size", "Frames", "Data Rate", "Time", "Length")):
+            a, b = label(k + ":", "aqua-small", x=1, yalign=0), label("", "aqua-small", ellipsize=Pango.EllipsizeMode.MIDDLE, width_chars=34, max_width_chars=34); g.attach(a, 0, n, 1, 1); g.attach(b, 1, n, 1, 1); cells[k] = a, b
+
+        def fill():
+            for k, v in self.facts().items():
+                a, b = cells[k]; b.get_text() == v or b.set_text(v); a.set_visible(bool(v)); b.set_visible(bool(v))
+            return True
+        w.add(g); g.show_all(); fill(); t = GLib.timeout_add(500, fill)
+        w.connect("destroy", lambda *a: (GLib.source_remove(t), setattr(self, "info", None))); w.connect("key-press-event", lambda x, e: e.keyval == Gdk.KEY_Escape and (x.destroy() or True)); w.show()
+
+    def facts(self):
+        e, t = self.engine, self.tags; path = Gio.File.new_for_uri(e.uri).get_path() if e.uri else None
+        size = "%d × %d pixels" % e.shape if e.video and e.shape else ""
+        if size and self.screen.get_allocated_width() > 1: size += " (shown at %d%%)" % round(100 * self.get_scale_factor() * min(self.screen.get_allocated_width() / e.shape[0], self.screen.get_allocated_height() / e.shape[1]))
+        rate = t.get("bitrate", 0)
+        if path and e.length:
+            try: rate = os.path.getsize(path) * 8 * SECOND / e.length
+            except OSError: pass
+        return {"Title": self.title_text() if e.uri else "Nothing is playing", "Artist": t.get("artist", ""), "Album": t.get("album", ""), "Source": path or e.uri or "", "Format": ", ".join(t[k] for k in ("video-codec", "audio-codec") if t.get(k) and (k != "video-codec" or e.video)),
+                "Size": size, "Frames": "%.4g per second" % e.fps if e.video and e.fps else "", "Data Rate": "%d kbit per second" % round(rate / 1000) if rate else "", "Time": clock(e.position()) if e.uri else "", "Length": clock(e.length) if e.length else ""}
+
+    def volumed(self, a):
+        self.engine.set_volume(a.get_value())
         if not self.quiet: self.quiet = GLib.timeout_add(800, self.keep_volume)
 
-    def keep_volume(self): self.quiet = 0; conf.set("player", "volume", round(self.vol.get_value(), 2)); self.tell_mpris(); return False
+    def keep_volume(self): self.quiet = 0; conf.set("player", "volume", round(self.vol.get_value(), 2)); self.app.mpris.changed(); return False
 
-    def act_playlist(self):
-        on = not self.list.get_visible(); h = self.list.get_allocated_height() if not on else 170
-        self.list.set_visible(on); w, H = self.get_size(); self.resize(w, H + (h if on else -h))
-
+    # --- full screen
     def act_full_screen(self): (self.unfullscreen if self.full else self.fullscreen)()
 
     def stated(self, w, e):
         full = bool(e.new_window_state & Gdk.WindowState.FULLSCREEN)
-        if full == self.full: return False
-        self.full = full
-        if full: self.had_list = self.list.get_visible(); self.list.hide(); self.wake()
-        else: self.list.set_visible(self.had_list); self.controls.show(); self.screen.get_window().set_cursor(None)
+        if full != self.full:
+            self.full = full; self.arrange()
+            if not full: self.point(True)
         return False
 
+    def point(self, on):
+        g = self.screen.get_window()
+        if g: g.set_cursor(None if on else Gdk.Cursor.new_from_name(self.get_display(), "none"))
+
     def wake(self):
-        """In full screen the controls and pointer hide until the mouse moves."""
+        """In full screen the controller and the pointer show while the mouse moves, and for a moment after."""
         if not self.full: return
-        self.controls.show(); self.screen.get_window().set_cursor(None); self.awake = GLib.get_monotonic_time()
+        self.hud.set_reveal_child(True); self.point(True)
+        if self.resting: GLib.source_remove(self.resting)
+        self.resting = GLib.timeout_add(2500, self.rest)
 
-        def rest():
-            if self.full and GLib.get_monotonic_time() - self.awake > 2400000 and self.want == "playing": self.controls.hide(); self.screen.get_window().set_cursor(Gdk.Cursor.new_from_name(self.get_display(), "none"))
-            return False
-        GLib.timeout_add(2500, rest)
+    def rest(self):
+        if self.full and (self.want != "playing" or self.line.drag is not None or self.lcd.drag is not None): return True
+        self.resting = 0
+        if self.full: self.hud.set_reveal_child(False); self.point(False)
+        return False
 
+    # --- pointer and keys
     def clicked(self, w, e):
-        if e.button == 1 and e.type == Gdk.EventType._2BUTTON_PRESS and self.video: self.act_full_screen()
-        elif e.button == 3:
-            m = Gtk.Menu.new_from_model(build_menu([("Play or Pause", "win.play"), ("Next", "win.next"), ("Previous", "win.previous"), None, ("Full Screen", "win.full-screen"), ("Playlist", "win.playlist"), None, *self.app.streams(self)])); m.attach_to_widget(self, None); m.popup_at_pointer(e)
+        if e.button == 1 and e.type == Gdk.EventType._2BUTTON_PRESS: self.act_full_screen()
+        elif e.button == 3 and e.type == Gdk.EventType.BUTTON_PRESS:
+            popup(self, [("Pause" if self.want == "playing" else "Play", "win.play"), ("Next", "win.next"), ("Previous", "win.previous"), None, ("Leave Full Screen" if self.full else "Full Screen", "win.full-screen"), *([("Playlist", "win.playlist")] if self.film and not self.full else []), None, *self.app.streams(self), None, ("Show Info", "win.info")], e)
         return True
 
     def wheel(self, w, e):
         ok, d = e.get_scroll_direction()
-        if ok and d in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.DOWN): self.vol.set_value(self.vol.get_value() + (.05 if d == Gdk.ScrollDirection.UP else -.05))
+        if ok and d in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.DOWN): (self.act_louder if d == Gdk.ScrollDirection.UP else self.act_quieter)()
         return True
 
     def key(self, w, e):
-        if e.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.MOD4_MASK): return False
-        f = {Gdk.KEY_space: self.act_play, Gdk.KEY_Right: self.act_ahead, Gdk.KEY_Left: self.act_back, Gdk.KEY_f: self.act_full_screen, Gdk.KEY_Delete: self.act_remove}.get(e.keyval)
-        if e.keyval == Gdk.KEY_Escape and self.full: f = self.act_full_screen
-        if f: f()
+        M = Gdk.ModifierType
+        if e.state & (M.CONTROL_MASK | M.MOD1_MASK | M.MOD4_MASK): return False
+        far, K = bool(e.state & M.SHIFT_MASK), Gdk.keyval_name(Gdk.keyval_to_lower(e.keyval))
+        still = self.film and self.want == "paused"
+        f = {"space": self.act_play, "f": self.act_full_screen, "m": lambda: self.activate_action("mute", None), "Delete": self.act_remove,
+             "Right": self.act_frame_ahead if still and not far else lambda: self.act_skip(60 if far else 10), "Left": self.act_frame_back if still and not far else lambda: self.act_skip(-60 if far else -10)}.get(K)
+        if self.film and not self.film_list: f = f or {"Up": self.act_louder, "Down": self.act_quieter, "Return": self.act_play, "Home": lambda: self.seek(0)}.get(K)
+        if K == "Escape" and self.full: f = self.act_full_screen
+        if K in ("Up", "Down", "Return", "Home") and f is None: return False
+        if f: f(); self.wake()
         return bool(f)
 
     def act_remove(self):
         _, rows = self.tree.get_selection().get_selected_rows()
         for p in reversed(rows): self.store.remove(self.store.get_iter(p))
-        self.order = []; self.update()
+        self.count_up(); self.update()
 
-    def act_clear(self): self.act_stop(); self.uri = None; self.store.clear(); self.retitle(); self.update()
+    def act_clear(self): self.act_stop(); self.store.clear(); self.engine.uri = None; self.set_cover(None); self.set_film(False); self.retitle(); self.count_up(); self.update()
 
     def act_save_list(self):
         def go(p):
@@ -475,7 +640,8 @@ class PlayerWindow(Window):
                 with open(p, "w", encoding="utf-8") as f:
                     f.write("#EXTM3U\n")
                     for r in self.store:
-                        q = Gio.File.new_for_uri(r[URI]).get_path(); f.write("#EXTINF:-1,%s\n%s\n" % (" - ".join(x for x in (r[ARTIST], r[TITLE]) if x), os.path.relpath(q, base) if q and q.startswith(base + "/") else q or r[URI]))
+                        q = Gio.File.new_for_uri(r[URI]).get_path()
+                        f.write("#EXTINF:%d,%s\n%s\n" % (r[NS] // SECOND or -1, " - ".join(x for x in (r[ARTIST], r[TITLE]) if x), os.path.relpath(q, base) if q and q.startswith(base + "/") else q or r[URI]))
             except OSError as e: alert(self, "The playlist could not be saved.", e.strerror)
         file_dialog(self, save=True, name="Playlist.m3u8", done=go)
 
@@ -483,134 +649,76 @@ class PlayerWindow(Window):
         if e.button != 3: return False
         r = w.get_path_at_pos(int(e.x), int(e.y))
         if r and not w.get_selection().path_is_selected(r[0]): w.set_cursor(r[0], None, False)
-        m = Gtk.Menu.new_from_model(build_menu([("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear"), None, ("Save Playlist…", "win.save-list")])); m.attach_to_widget(self, None); m.popup_at_pointer(e)
+        popup(self, [("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear"), None, ("Save Playlist…", "win.save-list")], e)
         return True
 
     # --- keeping things in step
-    def tick(self):
-        if self.want == "playing": self.lcd.queue_draw()
-        return True
+    def tick(self): (self.line if self.film else self.lcd).tick(); return True
 
     def update(self):
-        on = self.want == "playing"
-        self.b_play.im.set_from_icon_name("media-playback-pause" if on else "media-playback-start", Gtk.IconSize.INVALID); self.b_play.im.set_pixel_size(44); self.b_play.set_tooltip_text("Pause" if on else "Play")
-        some = len(self.store) > 0
-        for b in (self.b_prev, self.b_next): b.set_sensitive(some)
-        for n in ("next", "previous", "stop", "ahead", "back", "save-list", "clear"): self.enable(n, some)
-        if on and self.video and not self.inhibit: self.inhibit = self.app.inhibit(self, Gtk.ApplicationInhibitFlags.IDLE, "Playing a movie")
-        elif self.inhibit and not (on and self.video): self.app.uninhibit(self.inhibit); self.inhibit = 0
-        self.lcd.queue_draw(); self.tell_mpris()
-
-    def tell_mpris(self): self.app.mpris.changed()
+        on, some, e = self.want == "playing", len(self.store) > 0, self.engine
+        for b in self.plays: b.im.set_from_icon_name("media-playback-pause" if on else "media-playback-start", Gtk.IconSize.DIALOG); b.im.set_pixel_size(b.size); b.set_tooltip_text("Pause" if on else "Play")
+        for b in self.steps: b.set_sensitive(some)
+        for n in ("next", "previous", "stop", "save-list", "clear"): self.enable(n, some)
+        for n in ("ahead", "back"): self.enable(n, self.want != "stopped")
+        for n in ("half", "normal", "double", "fill", "subtitles", "frame-ahead", "frame-back"): self.enable(n, self.film)
+        for n in ("copy", "info"): self.enable(n, bool(self.uri))
+        it = self.row_iter()
+        if it:
+            icon = PLAYING if on else PAUSED
+            if self.store.get_value(it, ICON) != icon: self.store.set_value(it, ICON, icon)
+        if on and not self.timer: self.timer = GLib.timeout_add(200, self.tick)
+        elif not on and self.timer: GLib.source_remove(self.timer); self.timer = 0
+        if on and e.video and not self.inhibit: self.inhibit = self.app.inhibit(self, Gtk.ApplicationInhibitFlags.IDLE, "Playing a movie")
+        elif self.inhibit and not (on and e.video): self.app.uninhibit(self.inhibit); self.inhibit = 0
+        self.plan(); self.lcd.queue_draw(); self.line.queue_draw(); self.app.mpris.changed()
 
     def gone(self, *a):
-        GLib.source_remove(self.timer); self.pipe.get_bus().remove_signal_watch(); self.pipe.set_state(Gst.State.NULL)
+        self.end_scan(True)
+        for t in (self.timer, self.resting, self.quiet, self.screen.timer, getattr(self, "counting", 0)):
+            if t: GLib.source_remove(t)
+        if self.quiet: conf.set("player", "volume", round(self.vol.get_value(), 2))
+        self.teller.close(); self.engine.close()
         if self.inhibit: self.app.uninhibit(self.inhibit)
-        self.uri = None; self.want = "stopped"; self.app.mpris.changed()
-
-
-XML = """<node><interface name='org.mpris.MediaPlayer2'><method name='Raise'/><method name='Quit'/><property name='CanQuit' type='b' access='read'/><property name='CanRaise' type='b' access='read'/><property name='HasTrackList' type='b' access='read'/><property name='Identity' type='s' access='read'/><property name='DesktopEntry' type='s' access='read'/><property name='SupportedUriSchemes' type='as' access='read'/><property name='SupportedMimeTypes' type='as' access='read'/></interface>
-<interface name='org.mpris.MediaPlayer2.Player'><method name='Next'/><method name='Previous'/><method name='Pause'/><method name='PlayPause'/><method name='Stop'/><method name='Play'/><method name='Seek'><arg type='x' direction='in'/></method><method name='SetPosition'><arg type='o' direction='in'/><arg type='x' direction='in'/></method><method name='OpenUri'><arg type='s' direction='in'/></method><signal name='Seeked'><arg type='x'/></signal>
-<property name='PlaybackStatus' type='s' access='read'/><property name='Rate' type='d' access='read'/><property name='Metadata' type='a{sv}' access='read'/><property name='Volume' type='d' access='readwrite'/><property name='Position' type='x' access='read'/><property name='MinimumRate' type='d' access='read'/><property name='MaximumRate' type='d' access='read'/><property name='CanGoNext' type='b' access='read'/><property name='CanGoPrevious' type='b' access='read'/><property name='CanPlay' type='b' access='read'/><property name='CanPause' type='b' access='read'/><property name='CanSeek' type='b' access='read'/><property name='CanControl' type='b' access='read'/></interface></node>"""
-PATH, PLAYER = "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player"
-
-
-class Mpris:
-    """Lets media keys, panels and phones control the player."""
-
-    def __init__(self, app):
-        self.app, self.bus, self.last = app, None, None
-        try: self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        except GLib.Error: return
-        for i in Gio.DBusNodeInfo.new_for_xml(XML).interfaces: self.bus.register_object(PATH, i, self.call, self.prop, self.put)
-        Gio.bus_own_name_on_connection(self.bus, "org.mpris.MediaPlayer2.cheetah", Gio.BusNameOwnerFlags.NONE, None, None)
-
-    def win(self): return self.app.player()
-
-    def values(self):
-        w = self.win(); on = bool(w and w.uri); m = {}
-        if on:
-            m = {"mpris:trackid": GLib.Variant("o", "/org/cheetah/Player/track"), "xesam:title": GLib.Variant("s", w.title_text()), "xesam:url": GLib.Variant("s", w.uri)}
-            if w.length: m["mpris:length"] = GLib.Variant("x", w.length // 1000)
-            if w.tags.get("artist"): m["xesam:artist"] = GLib.Variant("as", [w.tags["artist"]])
-            if w.tags.get("album"): m["xesam:album"] = GLib.Variant("s", w.tags["album"])
-        some = bool(w and len(w.store)); V = GLib.Variant
-        return {"PlaybackStatus": V("s", w.want.capitalize() if w else "Stopped"), "Metadata": V("a{sv}", m), "Volume": V("d", w.vol.get_value() if w else 0.0), "CanGoNext": V("b", some), "CanGoPrevious": V("b", some), "CanPlay": V("b", some), "CanPause": V("b", some), "CanSeek": V("b", on),
-                "Rate": V("d", w.speed if w else 1.0)}
-
-    def prop(self, c, s, p, i, n):
-        V, w = GLib.Variant, self.win()
-        fixed = {"CanQuit": V("b", True), "CanRaise": V("b", True), "HasTrackList": V("b", False), "Identity": V("s", "Player"), "DesktopEntry": V("s", "org.cheetah.Player"), "SupportedUriSchemes": V("as", ["file", "http", "https"]), "SupportedMimeTypes": V("as", []), "MinimumRate": V("d", .5), "MaximumRate": V("d", 2.0), "CanControl": V("b", True)}
-        if n == "Position": return V("x", w.position() // 1000 if w and w.uri else 0)
-        return fixed.get(n) or self.values().get(n)
-
-    def put(self, c, s, p, i, n, v):
-        w = self.win()
-        if n == "Volume" and w: w.vol.set_value(v.get_double()); return True
-        return False
-
-    def call(self, c, s, p, i, m, args, inv):
-        w = self.win(); a = args.unpack()
-        if m == "Quit": self.app.act_quit()
-        elif m == "OpenUri": self.app.open_files([Gio.File.new_for_uri(a[0]).get_path() or a[0]])
-        elif w:
-            if m == "Raise": w.present()
-            elif m == "PlayPause": w.act_play()
-            elif m == "Play": w.want != "playing" and w.act_play()
-            elif m == "Pause": w.want == "playing" and w.act_play()
-            elif m == "Stop": w.act_stop()
-            elif m == "Next": w.act_next()
-            elif m == "Previous": w.act_previous()
-            elif m == "Seek": w.seek(w.position() + a[0] * 1000)
-            elif m == "SetPosition": w.seek(a[1] * 1000)
-        inv.return_value(None)
-
-    def changed(self):
-        if not self.bus: return
-        v = self.values(); k = str({n: x.print_(False) for n, x in v.items()})
-        if k == self.last: return
-        self.last = k; self.bus.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged", GLib.Variant("(sa{sv}as)", (PLAYER, v, [])))
-
-    def seeked(self, ns): self.bus and self.bus.emit_signal(None, PATH, PLAYER, "Seeked", GLib.Variant("(x)", (int(max(0, ns)) // 1000,)))
+        self.app.mpris.changed()
 
 
 class Player(DocApp):
     ident, name, icon, blurb = "org.cheetah.Player", "Player", "cheetah-player", "Plays music and movies."
     help_topic = "apps"
     filters = (("Music and Movies", tuple("*" + e for e in AUDIO + VIDEO + LISTS)),)
+    states = {"stream": ""}
 
-    def do_startup(self): Gst.init(None); self.mpris = Mpris(self); DocApp.do_startup(self)
+    def do_startup(self): self.mpris = Mpris(self); DocApp.do_startup(self)
+
+    def do_shutdown(self):
+        """However the program ends, playing stops first: the sound and picture run in threads of their own."""
+        for w in self.get_windows(): w.destroy()
+        DocApp.do_shutdown(self)
 
     def menus(self):
-        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Recent", self.recents), None, ("Save Playlist…", "win.save-list", "<Primary>s"), None, ("Close", "win.close", "<Primary>w")]),
-                ("Controls", [("Play or Pause", "win.play", "<Primary>p"), ("Stop", "win.stop", "<Primary>period"), ("Next", "win.next", "<Primary>Right"), ("Previous", "win.previous", "<Primary>Left"), None, ("Ahead 10 Seconds", "win.ahead"), ("Back 10 Seconds", "win.back"),
+        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Recent", self.recents), ("Open Subtitles…", "win.subtitles"), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
+                ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Select All", "win.select-all", "<Primary>a"), None, ("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear")]),
+                ("Controls", [("Play or Pause", "win.play", "<Primary>p"), ("Stop", "win.stop", "<Primary>period"), ("Next", "win.next", "<Primary>Right"), ("Previous", "win.previous", "<Primary>Left"), None, ("Ahead 10 Seconds", "win.ahead"), ("Back 10 Seconds", "win.back"), ("Next Frame", "win.frame-ahead"), ("Previous Frame", "win.frame-back"),
                               ("Speed", [("Half", "win.speed::0.5"), ("Three Quarters", "win.speed::0.75"), ("Normal", "win.speed::1.0"), ("One and a Quarter", "win.speed::1.25"), ("One and a Half", "win.speed::1.5"), ("Double", "win.speed::2.0")]), None,
                               ("Shuffle", "win.shuffle"), ("Repeat", [("Off", "win.repeat::none"), ("All", "win.repeat::all"), ("One", "win.repeat::one")]), None, ("Louder", "win.louder", "<Primary>Up"), ("Quieter", "win.quieter", "<Primary>Down"), ("Mute", "win.mute", "<Primary><Alt>Down")]),
-                ("View", [("Half Size", "win.half", "<Primary>0"), ("Normal Size", "win.normal", "<Primary>1"), ("Double Size", "win.double", "<Primary>2"), ("Full Screen", "win.full-screen", "<Primary>f"), None, ("Playlist", "win.playlist", "<Primary>l"), ("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear")]), WINDOW, HELP]
+                ("View", [("Half Size", "win.half", "<Primary>0"), ("Normal Size", "win.normal", "<Primary>1"), ("Double Size", "win.double", "<Primary>2"), ("Fill Screen", "win.fill", "<Primary>3"), ("Full Screen", "win.full-screen", "<Primary>f"), None, ("Playlist", "win.playlist", "<Primary>l"), ("Visualizer", "win.visualizer", "<Primary>t")]), WINDOW, HELP]
 
     def streams(self, w):
         """Menus for the soundtracks and subtitles of the current movie."""
         out = []
         for kind, title in (("audio", "Sound Track"), ("text", "Subtitles")):
-            n = w.pipe.get_property("n-" + kind)
-            if n < (2 if kind == "audio" else 1): continue
-            rows = []
-            for i in range(n):
-                t = w.pipe.emit("get-%s-tags" % kind, i); lang = t and t.get_string("language-name") or (False, ""); code = t and t.get_string("language-code") or (False, "")
-                rows.append((lang[1] or code[1] or "Track %d" % (i + 1), "app.stream::%s:%d" % (kind, i)))
+            names, at = w.engine.tracks(kind), w.engine.track(kind)
+            if len(names) < (2 if kind == "audio" else 1): continue
+            rows = [(n, "app.stream::%s:%d" % (kind, i)) for i, n in enumerate(names)]
             if kind == "text": rows += [None, ("Off", "app.stream::text:-1")]
+            self.lookup_action("stream").set_state(GLib.Variant("s", "%s:%d" % (kind, at)))
             out.append((title, rows))
-        return out or [("Repeat All", "win.repeat::all")]
-
-    states = {"stream": ""}
+        return out
 
     def act_stream(self, v):
-        kind, n = v.split(":"); w = self.player(); n = int(n)
-        if not w: return
-        TEXT = 4                                                    # GST_PLAY_FLAG_TEXT
-        f = int(w.pipe.get_property("flags"))
-        if kind == "text": Gst.util_set_object_arg(w.pipe, "flags", "0x%x" % (f & ~TEXT if n < 0 else f | TEXT))
-        if n >= 0: w.pipe.set_property("current-" + kind, n)
+        kind, n = v.split(":"); w = self.player()
+        if w: w.engine.pick_track(kind, int(n))
 
     def player(self): return next((w for w in self.get_windows() if isinstance(w, PlayerWindow)), None)
     def new_window(self): (self.player() or PlayerWindow(self)).present()

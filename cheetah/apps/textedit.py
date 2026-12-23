@@ -1,6 +1,7 @@
 """TextEdit: a plain text editor with syntax colours."""
 import codecs
 import os
+import re
 
 import gi
 gi.require_version("GtkSource", "4")
@@ -63,12 +64,14 @@ class Doc(Window):
     def conf_changed(self): self.set_font()
 
     def set_font(self):
-        f = Pango.FontDescription(conf.get("textedit", "font", "") or conf.get("appearance", "mono_font"))
+        name = conf.get("textedit", "font", "") or conf.get("appearance", "mono_font")
+        if name == getattr(self, "_font", None): return
+        self._font = name; f = Pango.FontDescription(name)
         self.font_css.load_from_data(("textview { font-family: %s; font-size: %.1fpt; }" % (", ".join('"%s"' % x.strip() for x in (f.get_family() or "monospace").split(",") if x.strip()), f.get_size() / Pango.SCALE or 10)).encode())
 
     def update(self):
         self.enable("undo", self.buf.props.can_undo); self.enable("redo", self.buf.props.can_redo)
-        for n in ("cut", "copy", "delete"): self.enable(n, self.buf.get_has_selection())
+        for n in ("cut", "copy", "delete", "upper-case", "lower-case", "capitals"): self.enable(n, self.buf.get_has_selection())
         self.enable("revert", bool(self.path))
 
     # --- reading and writing
@@ -92,6 +95,7 @@ class Doc(Window):
         self.adopt(path)
         ctype, _ = Gio.content_type_guess(os.path.basename(path), data[:2048])
         lang = GtkSource.LanguageManager.get_default().guess_language(os.path.basename(path), ctype)
+        self.buf.set_highlight_syntax(len(text) < 3000000)          # colouring something this long takes the editor's breath away
         self.set_language(lang.get_id() if lang else "")
         return True
 
@@ -161,6 +165,24 @@ class Doc(Window):
     def act_undo(self): self.buf.undo()
     def act_redo(self): self.buf.redo()
     def act_delete(self): self.buf.delete_selection(True, True)
+
+    def convert(self, fn):
+        """Put the selected text through fn, and keep it selected."""
+        if not self.buf.get_has_selection(): return
+        a, b = self.buf.get_selection_bounds(); at, t = a.get_offset(), a.get_text(b); new = fn(t)
+        if new == t: return
+        self.buf.begin_user_action(); self.buf.delete(a, b); self.buf.insert(a, new); self.buf.end_user_action()
+        self.buf.select_range(self.buf.get_iter_at_offset(at), self.buf.get_iter_at_offset(at + len(new)))
+
+    def act_upper_case(self): self.convert(str.upper)
+    def act_lower_case(self): self.convert(str.lower)
+    def act_capitals(self): self.convert(lambda t: re.sub(r"[^\W\d_][\w'’]*", lambda m: m[0][0].upper() + m[0][1:].lower(), t))
+
+    def act_count(self):
+        """Lines, words and characters, of the selection if there is one."""
+        sel = self.buf.get_selection_bounds()
+        t = sel[0].get_text(sel[1]) if sel else self.buf.get_text(self.buf.get_start_iter(), self.buf.get_end_iter(), True)
+        alert(self, "Statistics of the selection" if sel else "Statistics of “%s”" % self.get_title(), "\n".join("%s: %s" % (k, format(v, ",")) for k, v in (("Lines", t.count("\n") + (not t.endswith("\n") and t != "")), ("Words", len(t.split())), ("Characters", len(t)), ("Without spaces", len("".join(t.split()))))), icon="cheetah-textedit")
 
     # --- find and replace
     def make_find(self):
@@ -277,7 +299,7 @@ class TextEdit(DocApp):
         title, edit = EDIT
         return [self.file_menu(("Save", "win.save", "<Primary>s"), ("Save As…", "win.save-as", "<Primary><Shift>s"), ("Revert to Saved", "win.revert"), None, ("Print…", "win.print", "<Primary>p")),
                 (title, edit + [None, ("Find", [("Find and Replace…", "win.find", "<Primary>f"), ("Find Next", "win.find-next", "<Primary>g"), ("Find Previous", "win.find-previous", "<Primary><Shift>g"), ("Use Selection for Find", "win.use-selection", "<Primary>e"), None, ("Match Capitals", "win.match-case")]),
-                                ("Go to Line…", "win.go-to-line", "<Primary>l")]),
+                                ("Go to Line…", "win.go-to-line", "<Primary>l"), None, ("Transformations", [("Make Upper Case", "win.upper-case"), ("Make Lower Case", "win.lower-case"), ("Capitalize", "win.capitals")]), ("Statistics…", "win.count")]),
                 ("Format", [("Font…", "win.font", "<Primary>t"), ("Bigger", "win.bigger", "<Primary>equal"), ("Smaller", "win.smaller", "<Primary>minus"), None, ("Wrap to Window", "win.wrap"), ("Line Numbers", "win.line-numbers"), None, ("Colors for", lang)]),
                 WINDOW, HELP]
 
