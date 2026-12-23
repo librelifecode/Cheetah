@@ -82,6 +82,22 @@ def message(win, name, *data):
     with _trap(): _x.XSendEvent(_dpy, root, 0, (1 << 19) | (1 << 20), ctypes.byref(m))
 
 
+def press(*keys):
+    """Type a combination such as "Control_L", "v" into whatever has the keyboard. False if that is not possible."""
+    try: t = ctypes.CDLL("libXtst.so.6")
+    except OSError: return False
+    if not _dpy: return False
+    t.XTestFakeKeyEvent.argtypes = [_P, ctypes.c_uint, _I, _UL]
+    _x.XStringToKeysym.restype = _UL; _x.XStringToKeysym.argtypes = [ctypes.c_char_p]
+    _x.XKeysymToKeycode.restype = ctypes.c_ubyte; _x.XKeysymToKeycode.argtypes = [_P, _UL]
+    codes = [_x.XKeysymToKeycode(_dpy, _x.XStringToKeysym(k.encode())) for k in keys]
+    if not all(codes): return False
+    for c in codes: t.XTestFakeKeyEvent(_dpy, c, 1, 0)
+    for c in reversed(codes): t.XTestFakeKeyEvent(_dpy, c, 0, 0)
+    _x.XSync(_dpy, 0)
+    return True
+
+
 def kill(win):
     with _trap(): _x.XKillClient(_dpy, win)
 

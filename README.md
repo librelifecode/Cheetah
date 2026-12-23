@@ -1,7 +1,7 @@
 # Cheetah
 
 A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
-It covers what Xfce covers, runs on X11, and is about 21,000 lines of C and Python you can read.
+It covers what Xfce covers, runs on X11, and is about 26,000 lines of C and Python you can read.
 
 **Version 1.2.0, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
@@ -24,7 +24,9 @@ drawn by the scripts in `tools/`. This project has nothing to do with Apple.
 
 - A compositing window manager of its own, with soft shadows, sheets, the genie effect, workspaces and tiling.
 - A menu bar shared by all programs, a magnifying Dock and a full-screen Launchpad.
-- The Finder, with icon, list and column views, undo, archives and picture conversion.
+- The Finder, with icon, list and column views, Quick Look, undo, archives and picture conversion.
+- Exposé, screen recording and a clipboard history.
+- Calendar, which keeps in step with CalDAV servers, and a Dictionary.
 - System Preferences with 24 panes, light or dark, in blue or graphite.
 - Its own session, lock screen, screen savers, notifications and everyday applications.
 
@@ -65,15 +67,18 @@ It has its own settings there, and sleep, restart and network changes are only p
 
 | Instead of | Cheetah has |
 |---|---|
-| xfwm4 | `cheetah-wm`: window manager and compositor with shadows, sheets, the genie effect, workspaces, tiling, live resizing |
+| xfwm4 | `cheetah-wm`: window manager and compositor with shadows, sheets, the genie effect, Exposé, workspaces, tiling, live resizing |
 | xfce4-panel | the menu bar, with the front program's menus, status items and tray icons; and the magnifying Dock |
-| xfdesktop, Thunar | the Finder: icons, lists and columns, Trash, undo, disks and servers, renaming many files; archives in ZIP, 7-Zip and tar (gzip, bzip2, xz, Zstandard), with passwords, and a look inside them; pictures converted to PNG, JPEG, WebP, TIFF and more from the menu |
+| xfdesktop, Thunar | the Finder: icons, lists and columns, Quick Look, Trash, undo, disks and servers, renaming many files; archives in ZIP, 7-Zip and tar (gzip, bzip2, xz, Zstandard), with passwords, and a look inside them; pictures converted to PNG, JPEG, WebP, TIFF and more from the menu |
 | xfce4-settings | System Preferences, 24 panes, light or dark, from displays and sound to printers, Bluetooth, sharing and universal access, with search and a toolbar you arrange |
 | xfce4-session, light-locker | `cheetah-session` and `cheetah-lock`: login, autostart, idle, sleep, screen savers, lock screen |
 | xfce4-notifyd, polkit agent | notifications and administrator password dialogs, built in |
 | appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders and search; Sherlock and the launcher (Super+Space) |
 | mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, subtitles, frame by frame); Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
-| taskmanager, screenshooter, xarchiver | Process Viewer, Grab, Expander (expand, or browse an archive and take out only what you need) |
+| taskmanager, screenshooter, xarchiver | Process Viewer, Grab (pictures and movies of the screen), Expander (expand, or browse an archive and take out only what you need) |
+| orage, gnome-calendar | Calendar: day, week and month, repeating events, reminders, CalDAV accounts (Nextcloud, Fastmail, iCloud, Posteo, your own), subscriptions and `.ics` files |
+| xfce4-dict | Dictionary: installed dictionaries and thesaurus, or a server such as dict.org if you allow it |
+| clipman | clipboard history, with text, pictures and files |
 | and more | Calculator, Clock, Stickies, Key Caps, and Help Viewer for the help (F1 in any Cheetah program) |
 
 Debian's own tools fill in the rest, and in Cheetah they go by the names a Mac of 2001 gave them:
@@ -96,10 +101,15 @@ package) or Qt's own support is there. Programs that offer no menus keep them in
 | Ctrl+Alt+T | Terminal |
 | Super+D | show the desktop |
 | F4 | Launchpad |
+| F9 | Exposé: all windows; with Shift, those of the program in front |
 | Super+Tab | switch programs |
 | Super+W, Super+Q, Super+M, Super+H | close, quit, minimize, hide |
 | Super+arrows | zoom, restore, tile left and right |
 | Super+Shift+3, 4, 5 | picture of the screen, a selection, a window |
+| Super+Shift+6 | record the screen, or stop |
+| Super+V | clipboard history |
+| Super+Shift+D | look up the selected word in Dictionary |
+| Space, in the Finder | Quick Look |
 | Super+Alt+Esc | Force Quit |
 | Super+L | lock |
 | Ctrl+Alt+Del | log out |

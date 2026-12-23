@@ -2,14 +2,14 @@
 clipboard, dropping, the Trash, and the menus for them."""
 import os
 import shlex
+import time
 
-from .. import appdb
+from .. import appdb, clip
 from ..config import conf
 from ..ui import Gdk, Gio, GLib, Gtk, alert, ask_text, build_menu, fill_menu, spawn
 from . import ops
 from .model import NOFOLLOW, add_bookmarks, file_for, remove_bookmarks, scheme
 
-COPIED = "x-special/gnome-copied-files"
 _cut = set()
 
 
@@ -268,6 +268,17 @@ class Finding:
             from .info import RenameMany
             RenameMany(self, [i for i in s if i.renamable])
 
+    def act_quick_look(self): self.app.quick_look(self)
+
+    def quick_key(self, e):
+        """Space shows the selection in Quick Look, unless it belongs to a name that is being typed."""
+        look = self.app.look
+        if look and look.host is self and look.key(e): return True
+        f, mod = self.get_focus(), e.state & Gtk.accelerator_get_default_mod_mask()
+        if e.keyval != Gdk.KEY_space or mod or getattr(f, "typed", "") and time.monotonic() - f.typed_at < 1 or not self.items(): return False
+        self.act_quick_look()
+        return True
+
     def act_info(self):
         from .info import show_info, item_for
         its = self.items() or [item_for(self.place())]
@@ -377,8 +388,7 @@ class Finding:
         uris = [i.uri for i in its]
         _cut.clear()
         if cut: _cut.update(uris)
-        targets = [Gtk.TargetEntry.new(COPIED, 0, 0), Gtk.TargetEntry.new("text/uri-list", 0, 1), Gtk.TargetEntry.new("UTF8_STRING", 0, 2), Gtk.TargetEntry.new("text/plain;charset=utf-8", 0, 2)]
-        put_clipboard(targets, uris, "\n".join(i.path or i.uri for i in its), cut)
+        clip.offer(clip.file_formats(uris, "\n".join(i.path or i.uri for i in its), cut), _cut.clear)
         self.app.redraw()
 
     def act_cut(self): self._put(True) if not self.text_field("cut-clipboard") else None
@@ -414,7 +424,7 @@ class Finding:
             if cut: _cut.clear(); clipboard().clear()
             if scheme(dest) == "favorites": add_bookmarks(uris); return
             ops.copy_or_move(uris, dest, cut, self, self.arrived)
-        clipboard().request_contents(Gdk.Atom.intern(COPIED, False), got)
+        clipboard().request_contents(Gdk.Atom.intern(clip.COPIED, False), got)
 
     def paste_image(self, dest):
         pb = clipboard().wait_for_image()
@@ -428,13 +438,13 @@ class Finding:
     def context_menu(self, items):
         s, n = scheme(self.place()), len(items)
         if not items: return self.background_menu(s)
-        if s == "trash": return [("Put Back", "win.put-back"), None, ("Show Info", "win.info"), None, ("Delete Immediately…", "win.delete")]
+        if s == "trash": return [("Put Back", "win.put-back"), None, ("Quick Look", "win.quick-look"), ("Show Info", "win.info"), None, ("Delete Immediately…", "win.delete")]
         real = all(i.real for i in items)
         spec = [("Open", "win.open")]
         if n == 1 and items[0].is_dir and not items[0].app: spec += [("Open in New Window", "win.open-new")]
         ow = open_with_menu([i for i in items if not i.is_dir]) if real and not any(i.is_dir for i in items) else None
         if ow: spec += [("Open With", ow)]
-        spec += [None, ("Show Info", "win.info")]
+        spec += [None, ("Quick Look", "win.quick-look"), ("Show Info", "win.info")]
         if any(i.mount or i.volume for i in items): return spec + ([("Eject", "win.eject")] if any(i.mount for i in items) else [])
         if s == "favorites": return spec + [None, ("Remove from Favorites", "win.trash")]
         if not real: return spec + ([("Show Original", "win.original")] if items[0].link else [])
@@ -501,7 +511,7 @@ class Finding:
         s = scheme(self.place())
         real = bool(its) and all(i.real for i in its)
         disk = s not in ("computer", "applications", "favorites", "trash")
-        for n, on in (("open", bool(its)), ("open-new", any(i.is_dir for i in its)), ("trash", bool(its) and (real or s == "favorites" or any(i.mount for i in its))), ("delete", real), ("duplicate", real and s != "trash"),
+        for n, on in (("open", bool(its)), ("quick-look", bool(its)), ("open-new", any(i.is_dir for i in its)), ("trash", bool(its) and (real or s == "favorites" or any(i.mount for i in its))), ("delete", real), ("duplicate", real and s != "trash"),
                       ("alias", real and s != "trash"), ("original", len(its) == 1 and its[0].link), ("rename", real and s != "trash" and all(i.renamable for i in its)), ("eject", any(i.mount for i in its)),
                       ("compress", real and s != "trash" and all(i.path for i in its)), ("compress-options", real and s != "trash" and all(i.path for i in its)),
                       ("extract", any(i.ctype in ops.ARCHIVES for i in its)), ("extract-to", any(i.ctype in ops.ARCHIVES for i in its)), ("show-contents", any(i.ctype in ops.ARCHIVES and i.path for i in its)), ("put-back", s == "trash" and bool(its)),
@@ -529,28 +539,3 @@ def eject(i, win):
             if not ops.is_err(e, ops.E.FAILED_HANDLED, ops.E.CANCELLED): alert(None, "“%s” could not be ejected." % i.name, "It may be in use. " + e.message)
     how = "eject" if m.can_eject() else "unmount"
     (m.eject_with_operation if how == "eject" else m.unmount_with_operation)(0, op, None, done)
-
-
-_clip_ref = None
-
-
-def put_clipboard(targets, uris, text, cut):
-    """GTK 3 cannot set custom clipboard data from Python, so a hidden widget owns the selection."""
-    global _clip_ref
-    if _clip_ref is None:
-        _clip_ref = Gtk.Invisible()
-        _clip_ref.data = None
-
-        def get(w, sel, info, t):
-            uris, text, cut = w.data
-            if info == 0: sel.set(sel.get_target(), 8, (("cut" if cut else "copy") + "\n" + "\n".join(uris)).encode())
-            elif info == 1: sel.set_uris(uris)
-            else: sel.set_text(text, -1)
-
-        def lost(w, e): _cut.clear(); return False
-        _clip_ref.connect("selection-get", get); _clip_ref.connect("selection-clear-event", lost)
-    a = Gdk.SELECTION_CLIPBOARD
-    _clip_ref.data = (uris, text, cut)
-    Gtk.selection_clear_targets(_clip_ref, a)
-    for t in targets: Gtk.selection_add_target(_clip_ref, a, Gdk.Atom.intern(t.target, False), t.info)
-    Gtk.selection_owner_set(_clip_ref, a, Gtk.get_current_event_time())

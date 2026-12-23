@@ -304,6 +304,7 @@ class FinderWindow(Finding, Window):
     def _keys(self, w, e):
         k = Gdk.keyval_name(e.keyval)
         if isinstance(self.get_focus(), Gtk.Entry): return False
+        if self.quick_key(e): return True
         mod = e.state & Gtk.accelerator_get_default_mod_mask()
         if k == "BackSpace" and not mod: self.act_back(); return True
         if k == "Delete": self.act_delete() if mod == Gdk.ModifierType.SHIFT_MASK else self.act_trash() if not mod else None; return not mod or mod == Gdk.ModifierType.SHIFT_MASK

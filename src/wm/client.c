@@ -319,6 +319,7 @@ void client_apply_geometry(Client *c)
     bool halo = c->mapped && c->can_resize && c->decorated && !(c->max_v && c->max_h) && !c->shaded;
     if (halo) XMapWindow(wm.dpy, c->halo); else XUnmapWindow(wm.dpy, c->halo);
     if (c->decorated && fw != c->title_pw) frame_draw(c);
+    if (!c->decorated && (c->g.w != c->shape_w || c->g.h != c->shape_h)) client_sync_shape(c);     /* else clicks fall through the part that is new */
     client_send_configure(c);
 }
 
@@ -350,6 +351,7 @@ void client_sync_shape(Client *c)
     if (!wm.shape_ev) return;
     int bs, xb, yb, cs, xc, yc;
     unsigned wb, hb, wc, hc;
+    c->shape_w = c->g.w; c->shape_h = c->g.h;
     XShapeQueryExtents(wm.dpy, c->win, &bs, &xb, &yb, &wb, &hb, &cs, &xc, &yc, &wc, &hc);
     if (bs && !c->decorated) XShapeCombineShape(wm.dpy, c->frame, ShapeBounding, c->fl, c->ft, c->win, ShapeBounding, ShapeSet);
     else XShapeCombineMask(wm.dpy, c->frame, ShapeBounding, 0, 0, None, ShapeSet);
@@ -549,7 +551,7 @@ void client_lower(Client *c)
 static bool focusable(Client *c)
 {
     return client_visible(c) && c->type != T_DOCK && c->type != T_SPLASH && c->type != T_NOTIFICATION &&
-           (c->takes_focus || c->take_focus_msg);
+           (c->takes_focus || (c->take_focus_msg && c->type != T_UTILITY));      /* a panel that says it wants no keys */
 }
 
 /* A window looks active while its sheet has the focus, so do both. */
@@ -759,6 +761,7 @@ void client_hide_app(Client *c, int mode)
 void show_desktop(bool on)
 {
     if (wm.showing_desktop == on) return;
+    if (expose_showing()) expose_finish();
     wm.showing_desktop = on;
     client_update_visibility();
     long v = on;
@@ -769,6 +772,7 @@ void show_desktop(bool on)
 void set_desktop(unsigned d)
 {
     if ((int)d >= wm.cfg.workspaces || d == wm.desktop) return;
+    if (expose_showing()) expose_finish();
     wm.desktop = d;
     wm.showing_desktop = false;
     if (wm.drag && wm.drag->desktop != ALL_DESKTOPS) wm.drag->desktop = d;   /* carry it along */
@@ -1103,6 +1107,7 @@ void client_manage(Window w, bool existing)
     }
 
     wm.clients = g_list_append(wm.clients, c);
+    if (expose_active() && c->type != T_NOTIFICATION && c->type != T_DOCK) expose_finish();     /* it has no place in the layout */
     wm.stack = g_list_append(wm.stack, c);
     long d = c->desktop;
     set_card(w, A(_NET_WM_DESKTOP), XA_CARDINAL, &d, 1);
@@ -1137,6 +1142,7 @@ void client_manage(Window w, bool existing)
 void client_unmanage(Client *c, bool withdrawn)
 {
     if (wm.drag == c) end_drag(true);
+    expose_forget(c);
     bool focused = wm.focus == c, strut = c->has_strut;
     if (c->sheet && c->mapped) comp_sheet_out(c);
     wm.clients = g_list_remove(wm.clients, c);

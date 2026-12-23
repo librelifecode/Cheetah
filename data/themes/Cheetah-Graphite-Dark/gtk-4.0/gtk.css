@@ -74,11 +74,11 @@ button.default:active, button.suggested-action:active { animation: none; backgro
 button.destructive-action label { color: #a01a10; }
 
 /* flat, toolbar and grouped buttons */
-button.flat, toolbar button, .toolbar button, button.titlebutton, headerbar button.flat {
+button.flat, toolbar button, .toolbar button:not(.combo), button.titlebutton, headerbar button.flat {
   border-color: transparent; background: none; box-shadow: none; border-radius: 5px; padding: 2px 6px;
 }
-button.flat:hover, toolbar button:hover, .toolbar button:hover { background-color: rgba(0,0,0,.05); }
-button.flat:active, toolbar button:active, .toolbar button:active, button.flat:checked, toolbar button:checked, .toolbar button:checked {
+button.flat:hover, toolbar button:hover, .toolbar button:not(.combo):hover { background-color: rgba(0,0,0,.05); }
+button.flat:active, toolbar button:active, .toolbar button:not(.combo):active, button.flat:checked, toolbar button:checked, .toolbar button:not(.combo):checked {
   border-color: rgba(0,0,0,.18); background-color: rgba(0,0,0,.16); box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
 .linked > button { border-radius: 0; border-right-width: 0; padding: 3px 9px 0; }
 .linked > button:first-child { border-radius: 11px 0 0 11px; }
@@ -320,9 +320,9 @@ button:focus:not(:active) { box-shadow: 0 0 0 2px rgba(110,125,145,.55), inset 0
 button.default:backdrop { color: #e6e6e8; border-color: #1c1c1e; background-image: linear-gradient(to bottom, #707176 0%, #5a5b60 42%, #47484c 50%, #525358 78%, #626368 100%); }
 button.default:disabled, button.suggested-action:disabled { color: #77787c; border-color: #38393c; background-image: linear-gradient(to bottom, #48494c, #3e3f42 50%, #444548); }
 button.destructive-action label { color: #ff8a7a; }
-button.flat, toolbar button, .toolbar button, button.titlebutton, headerbar button.flat { color: #e6e6e8; background: none; box-shadow: none; border-color: transparent; }
-button.flat:hover, toolbar button:hover, .toolbar button:hover { background-color: rgba(255,255,255,.07); }
-button.flat:active, toolbar button:active, .toolbar button:active, button.flat:checked, toolbar button:checked, .toolbar button:checked {
+button.flat, toolbar button, .toolbar button:not(.combo), button.titlebutton, headerbar button.flat { color: #e6e6e8; background: none; box-shadow: none; border-color: transparent; }
+button.flat:hover, toolbar button:hover, .toolbar button:not(.combo):hover { background-color: rgba(255,255,255,.07); }
+button.flat:active, toolbar button:active, .toolbar button:not(.combo):active, button.flat:checked, toolbar button:checked, .toolbar button:not(.combo):checked {
   color: #fff; border-color: rgba(0,0,0,.5); background-color: rgba(0,0,0,.35); box-shadow: inset 0 1px 2px rgba(0,0,0,.5); }
 
 entry, spinbutton:not(.vertical) { color: #e6e6e8; background-color: #1a1b1d; background-image: linear-gradient(to bottom, #121314, #1c1d1f 4px);

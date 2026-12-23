@@ -6,10 +6,10 @@ Exec=cheetah-grab
 Icon=cheetah-grab
 Terminal=false
 Categories=Utility;Graphics;
-Keywords=screenshot;capture;screen;
+Keywords=screenshot;capture;screen;record;movie;video;
 StartupWMClass=org.cheetah.Grab
 StartupNotify=true
-Actions=screen;window;selection;
+Actions=screen;window;selection;record;
 
 [Desktop Action screen]
 Name=Screen
@@ -22,3 +22,7 @@ Exec=cheetah-grab --window
 [Desktop Action selection]
 Name=Selection
 Exec=cheetah-grab --selection
+
+[Desktop Action record]
+Name=Record
+Exec=cheetah-grab --record

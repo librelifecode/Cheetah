@@ -267,6 +267,7 @@ class Desktop(Finding, Window):
 
     def _keys(self, w, e):
         if isinstance(self.get_focus(), Gtk.Entry): return False
+        if self.quick_key(e): return True
         k, mod = Gdk.keyval_name(e.keyval), e.state & Gtk.accelerator_get_default_mod_mask()
         if k == "Delete" and mod == Gdk.ModifierType.SHIFT_MASK: self.act_delete(); return True
         if k == "Delete" and not mod: self.act_trash(); return True

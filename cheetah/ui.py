@@ -540,6 +540,20 @@ def human_size(n):
     return "%.1f EB" % n
 
 
+def first_weekday():
+    """The day weeks begin with where the user lives: 0 is Monday, 6 Sunday."""
+    global _weekday
+    if _weekday is None:
+        try:
+            a, b = subprocess.run(["locale", "week-1stday", "first_weekday"], capture_output=True, text=True, timeout=2).stdout.split()
+            _weekday = ((6 if a == "19971130" else 0) + int(b) - 1) % 7
+        except (OSError, ValueError, subprocess.SubprocessError): _weekday = 0
+    return _weekday
+
+
+_weekday = None
+
+
 def rounded(cr, x, y, w, h, r):
     from math import pi
     cr.new_sub_path()
