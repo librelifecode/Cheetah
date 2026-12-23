@@ -5,8 +5,8 @@ import threading
 
 import cairo
 
-from .. import data_path
-from ..ui import GdkPixbuf, accent_rgb, file_dialog, real_font, rounded
+from .. import data_path, iconthemes
+from ..ui import GdkPixbuf, accent_rgb, file_dialog, human_size, real_font, rounded
 from .kit import DRY, Gdk, Gio, GLib, Gtk, Pane, Pango, alert, button, conf, hbox, label, scrolled, spawn, themed_icon, vbox
 
 
@@ -35,7 +35,12 @@ class General(Pane):
         self.form()
         self.row("Appearance:", self.pop("appearance", "accent", [("blue", "Blue"), ("graphite", "Graphite")]), note="For buttons, menus and window controls")
         self.row("Look:", self.radios("appearance", "dark", [(False, "Light"), (True, "Dark")]), note="Dark windows, menus and lists; the gel buttons stay")
-        self.row("Icons:", self.pop("appearance", "icon_theme", themes("icon")))
+        self.icons = self.pop("appearance", "icon_theme", themes("icon"))
+        self.add_theme = button("Add…", self.ask_theme); self.drop_theme = button("Remove…", self.ask_remove)
+        self.row("Icons:", self.icons, self.add_theme, self.drop_theme)
+        self.fetching = None
+        self.told = label("", "aqua-small"); self.told.set_no_show_all(True); self.grid.attach(self.told, 1, self.grid.n, 1, 1); self.grid.n += 1
+        self.syncs.append(self.sync_theme); self.sync_theme()
         self.row("Pointer:", self.pop("appearance", "cursor_theme", [("default", "Standard")] + themes("cursor")), self.pop("appearance", "cursor_size", [(24, "Normal"), (32, "Large"), (48, "Larger"), (64, "Largest")]))
         self.line(); self.form()
         self.row("Text:", self.font("font")); self.row("Fixed-width text:", self.font("mono_font"))
@@ -46,6 +51,74 @@ class General(Pane):
         self.row(None, self.check("appearance", "animations", "Animate windows, menus and sheets"))
         self.line(); self.form()
         self.row("Number of recent items:", self.pop("appearance", "recent_items", [(0, "None"), (5, "5"), (10, "10"), (15, "15"), (20, "20"), (30, "30")]), note="Programs and documents under Recent Items in the paw menu")
+
+    # --- icon themes from GitHub
+    def sync_theme(self): self.drop_theme.set_sensitive(not self.fetching and bool(iconthemes.store_of(conf.get("appearance", "icon_theme"))))
+
+    def list_themes(self):
+        self.busy = True
+        self.icons.remove_all()
+        for k, t in themes("icon"): self.icons.append(k, t)
+        self.icons.set_active_id(conf.get("appearance", "icon_theme"))
+        self.busy = False
+        self.sync_theme()
+
+    def ask_theme(self, address=""):
+        if self.fetching: self.fetching.set(); return                # the button says Stop now
+        e = Gtk.Entry(text=address, activates_default=True, width_chars=40)
+        alert(self.win, "Enter the GitHub address of an icon theme.",
+              "Cheetah downloads the theme and switches to it. Only its pictures are used. Themes belong to the people who made them: check that you may use the one you add.",
+              ("Cancel", "Add"), lambda b: self.fetch_theme(e.get_text()) if b == "Add" and e.get_text().strip() else None, icon="pref-general", extra=e)
+        e.grab_focus()
+
+    def fetch_theme(self, address):
+        if self.fetching: return
+        try: iconthemes.parse(address)
+        except iconthemes.Trouble as e: self.theme_trouble(address, str(e)); return
+        stop = self.fetching = threading.Event()
+        self.add_theme.set_label("Stop"); self.sync_theme(); self.told.set_text("Connecting to GitHub…"); self.told.show()
+        shown = [0]
+
+        def progress(n):
+            if n is not None and n - shown[0] < 500000: return
+            shown[0] = n
+            text = "Preparing the icons…" if n is None else "Downloading: %s" % human_size(n)
+            GLib.idle_add(lambda: self.fetching is stop and self.told.set_text(text) and False)
+
+        def work():
+            ident = trouble = None
+            try: ident = iconthemes.install(address, progress, stop.is_set)
+            except iconthemes.Cancelled: pass
+            except iconthemes.Trouble as e: trouble = str(e)
+            except Exception as e: trouble = "Something unexpected happened: %s" % e
+            GLib.idle_add(done, ident, trouble)
+
+        def done(ident, trouble):
+            if self.gone: return False                               # the pane was closed meanwhile
+            self.fetching = None
+            self.add_theme.set_label("Add…"); self.told.hide()
+            if ident: conf.set("appearance", "icon_theme", ident)
+            self.list_themes()
+            if trouble: self.theme_trouble(address, trouble)
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
+    def theme_trouble(self, address, text):
+        alert(self.win, "The icon theme was not added.", text, ("Cancel", "Try Again"), lambda b: self.ask_theme(address) if b == "Try Again" else None)
+
+    def ask_remove(self):
+        ident = conf.get("appearance", "icon_theme")
+
+        def f(b):
+            if b != "Remove": return
+            conf.set("appearance", "icon_theme", "Cheetah"); iconthemes.remove(ident); self.list_themes()
+        alert(self.win, "Remove “%s”?" % (self.icons.get_active_text() or ident), "Its pictures are deleted, with any other themes from the same address, and Cheetah's own icons are used again.", ("Cancel", "Remove"), f)
+
+    gone = False
+
+    def closed(self):
+        self.gone = True
+        if self.fetching: self.fetching.set()
 
     def font(self, key):
         b = Gtk.FontButton(font=self.real(key)); b.set_filter_func(None)

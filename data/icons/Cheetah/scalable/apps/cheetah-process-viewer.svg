@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab1bd"/><stop offset="1" stop-color="#e8ebf0"/></linearGradient><linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f8fa"/><stop offset="1" stop-color="#b4bac5"/></linearGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f3f6"/><stop offset="1" stop-color="#bdc0c6"/></linearGradient><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#11331f"/><stop offset="1" stop-color="#96ab9f"/></linearGradient></defs>
+<ellipse cx="64" cy="115" rx="42.32" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="116" rx="32.199999999999996" ry="3.3000000000000003" fill="url(#g2)"/>
+<path d="M52 88 h24 l5 18 H47z" fill="url(#g3)" stroke="#7d8593" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+<ellipse cx="64" cy="108" rx="26" ry="6" fill="url(#g4)" stroke="#7d8593" stroke-width="1.5"/>
+<rect x="14" y="14" width="100" height="74" rx="9" fill="url(#g5)" stroke="#7d8593" stroke-width="1.6" />
+<rect x="22" y="22" width="84" height="58" rx="3" fill="url(#g6)" stroke="#091b10" stroke-width="1.2" />
+<rect x="23" y="32" width="82" height="1" rx="0" fill="#6bd98c" opacity="0.35" />
+<rect x="23" y="42" width="82" height="1" rx="0" fill="#6bd98c" opacity="0.35" />
+<rect x="23" y="52" width="82" height="1" rx="0" fill="#6bd98c" opacity="0.35" />
+<rect x="23" y="62" width="82" height="1" rx="0" fill="#6bd98c" opacity="0.35" />
+<rect x="23" y="72" width="82" height="1" rx="0" fill="#6bd98c" opacity="0.35" />
+<path d="M23 66 h14 l7-26 9 40 8-30 7 16 h10 l6-14 6 14 h15" fill="none" stroke="#8dfcaa" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M22 22 h84 v10 q-42 6-84 18z" fill="#fff" opacity="0.18" />
+</svg>

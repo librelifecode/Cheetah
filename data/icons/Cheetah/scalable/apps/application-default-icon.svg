@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.3000000000000003"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#cfe0f4"/><stop offset="1" stop-color="#6fa3dd"/></linearGradient></defs>
+<ellipse cx="64" cy="115" rx="44.160000000000004" ry="5.4" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="116" rx="33.599999999999994" ry="3.3000000000000003" fill="url(#g2)"/>
+<path d="M64 8 L116 60 L64 112 L12 60z" fill="url(#g3)" stroke="#2f5f9f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M88.88 57.55 L88.88 62.45 L82.66 65.66 L81.20 69.19 L83.33 75.86 L79.86 79.33 L73.19 77.20 L69.66 78.66 L66.45 84.88 L61.55 84.88 L58.34 78.66 L54.81 77.20 L48.14 79.33 L44.67 75.86 L46.80 69.19 L45.34 65.66 L39.12 62.45 L39.12 57.55 L45.34 54.34 L46.80 50.81 L44.67 44.14 L48.14 40.67 L54.81 42.80 L58.34 41.34 L61.55 35.12 L66.45 35.12 L69.66 41.34 L73.19 42.80 L79.86 40.67 L83.33 44.14 L81.20 50.81 L82.66 54.34z M64 51 a9 9 0 1 0 0.01 0z" fill="#2f5f9f" fill-rule="evenodd"/>
+<path d="M64 14 L106 56 q-42-16-84 0z" fill="#fff" opacity="0.55" />
+</svg>

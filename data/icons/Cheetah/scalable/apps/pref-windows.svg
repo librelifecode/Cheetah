@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.8500000000000005"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e8ef"/></linearGradient><linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f8fa"/><stop offset="1" stop-color="#bcc3ce"/></linearGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e8ef"/></linearGradient><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f8fa"/><stop offset="1" stop-color="#bcc3ce"/></linearGradient><linearGradient id="g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e8ef"/></linearGradient><linearGradient id="g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f8fa"/><stop offset="1" stop-color="#bcc3ce"/></linearGradient></defs>
+<ellipse cx="64" cy="113" rx="47.84" ry="6.3" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="114" rx="36.4" ry="3.8500000000000005" fill="url(#g2)"/>
+<rect x="36" y="14" width="84" height="58" rx="5" fill="url(#g3)" stroke="#6b7482" stroke-width="1.8" />
+<rect x="36" y="14" width="84" height="13" rx="5" fill="url(#g4)" stroke="#6b7482" stroke-width="1.5" />
+<ellipse cx="45" cy="20.5" rx="3.4" ry="3.4" fill="#c9ced7" stroke="#555" stroke-width="0.6"/>
+<ellipse cx="55" cy="20.5" rx="3.4" ry="3.4" fill="#c9ced7" stroke="#555" stroke-width="0.6"/>
+<ellipse cx="65" cy="20.5" rx="3.4" ry="3.4" fill="#c9ced7" stroke="#555" stroke-width="0.6"/>
+<rect x="22" y="32" width="84" height="58" rx="5" fill="url(#g5)" stroke="#6b7482" stroke-width="1.8" />
+<rect x="22" y="32" width="84" height="13" rx="5" fill="url(#g6)" stroke="#6b7482" stroke-width="1.5" />
+<ellipse cx="31" cy="38.5" rx="3.4" ry="3.4" fill="#c9ced7" stroke="#555" stroke-width="0.6"/>
+<ellipse cx="41" cy="38.5" rx="3.4" ry="3.4" fill="#c9ced7" stroke="#555" stroke-width="0.6"/>
+<ellipse cx="51" cy="38.5" rx="3.4" ry="3.4" fill="#c9ced7" stroke="#555" stroke-width="0.6"/>
+<rect x="8" y="50" width="84" height="58" rx="5" fill="url(#g7)" stroke="#6b7482" stroke-width="1.8" />
+<rect x="8" y="50" width="84" height="13" rx="5" fill="url(#g8)" stroke="#6b7482" stroke-width="1.5" />
+<ellipse cx="17" cy="56.5" rx="3.4" ry="3.4" fill="#ef4b3f" stroke="#555" stroke-width="0.6"/>
+<ellipse cx="27" cy="56.5" rx="3.4" ry="3.4" fill="#f6b52e" stroke="#555" stroke-width="0.6"/>
+<ellipse cx="37" cy="56.5" rx="3.4" ry="3.4" fill="#55b946" stroke="#555" stroke-width="0.6"/>
+</svg>
