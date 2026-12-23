@@ -231,6 +231,7 @@ void client_read_transient(Client *c);
 void client_sync_shape(Client *c);
 void client_position_sheets(Client *parent);
 void client_refit_all(void);
+void client_rescue_all(void);
 void client_apply_gravity(Client *c, int x, int y);
 Rect tile_rect(Rect wa, Tile t);
 bool client_visible(Client *c);

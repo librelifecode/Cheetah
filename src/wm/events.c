@@ -385,6 +385,7 @@ static void screen_changed(XEvent *e)
     comp_configure_screen();
     ewmh_desktops();
     ewmh_workarea();
+    client_rescue_all();
     client_refit_all();
 }
 

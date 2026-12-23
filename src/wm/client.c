@@ -889,6 +889,31 @@ void client_tile(Client *c, Tile t)
     comp_refresh_frame(c);
 }
 
+/* The outer rectangle *o, moved wholly into a work area if its middle is on no monitor. */
+static bool bring_back(Rect *o)
+{
+    int x = o->x + o->w / 2, y = o->y + o->h / 2;
+    Monitor *m = monitor_at(x, y);
+    if (x >= m->r.x && x < m->r.x + m->r.w && y >= m->r.y && y < m->r.y + m->r.h) return false;
+    Rect wa = monitor_workarea(m);
+    o->x = MAX(wa.x, MIN(o->x, wa.x + wa.w - o->w));      /* too big: keep the top left corner in */
+    o->y = MAX(wa.y, MIN(o->y, wa.y + wa.h - o->h));
+    return true;
+}
+
+/* After a monitor change: nothing stays behind where a monitor used to be. Not for strut
+ * changes, which must leave alone a window that was dragged half off the screen. */
+void client_rescue_all(void)
+{
+    for (GList *l = wm.clients; l; l = l->next) {
+        Client *c = l->data;
+        if (c->type == T_DOCK || c->type == T_DESKTOP || c->sheet) continue;
+        if (!normal_size(c)) { bring_back(&c->saved); continue; }   /* where it will be restored to */
+        Rect o = client_outer(c), n = o;
+        if (bring_back(&n)) client_move_resize(c, (Rect){ c->g.x + n.x - o.x, c->g.y + n.y - o.y, c->g.w, c->g.h });
+    }
+}
+
 /* After a monitor or strut change. */
 void client_refit_all(void)
 {
