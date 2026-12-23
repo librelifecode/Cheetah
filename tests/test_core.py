@@ -7,6 +7,7 @@ import tarfile
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 TMP = tempfile.TemporaryDirectory(prefix="cheetah-test-")
 os.environ.update(CHEETAH_CONFIG=TMP.name + "/cheetah.conf", XDG_CONFIG_HOME=TMP.name + "/config", XDG_CONFIG_DIRS=TMP.name + "/etc", CHEETAH_DRY_RUN="1")
@@ -98,6 +99,8 @@ class LoginItems(unittest.TestCase):
         for n, extra in (("yes", ""), ("only", "OnlyShowIn=GNOME;\n"), ("not", "NotShowIn=Cheetah;\n"), ("ours", "OnlyShowIn=GNOME;Cheetah;\n"), ("gone", "TryExec=/no/such/program\n"), ("hidden", "Hidden=true\n")):
             with open("%s/%s.desktop" % (d, n), "w") as f: f.write("[Desktop Entry]\nType=Application\nName=%s\nExec=true\n%s" % (n, extra))
         with open(d + "/lock.desktop", "w") as f: f.write("[Desktop Entry]\nType=Application\nName=L\nExec=light-locker\n")
+        # GLib keeps the first answer for the system folders, and another test may have asked already
+        p = mock.patch.object(autostart, "folders", lambda: [autostart.user_dir(), d]); p.start(); self.addCleanup(p.stop)
         on = lambda: {e.name for e in autostart.entries() if e.on}
         self.assertEqual(on(), {"yes", "ours"})
         autostart.switch("yes.desktop", False); self.assertEqual(on(), {"ours"})
