@@ -41,7 +41,9 @@ class MenuBar(Gtk.Window):
         row.pack_end(self.xtray, False, False, 0)
         row.set_margin_start(0)
         self.add(row)
-        for m in (self.bar, self.right): m.set_size_request(-1, H)
+        for m in (self.bar, self.right):
+            m.set_size_request(-1, H)
+            m.connect("insert", self._hang)
         self.connect_after("draw", self._corners)
         self.actions = Gio.SimpleActionGroup()
         for n, fn in shell.menu_actions().items():
@@ -80,6 +82,10 @@ class MenuBar(Gtk.Window):
         if self.get_window():
             s = Gdk.Screen.get_default()
             x11.set_strut(self.get_window().get_xid(), s.get_width(), s.get_height(), top=m.y + H, start=m.x, end=m.x + m.width - 1)
+
+    def _hang(self, bar, item, at):
+        """Menus that hang from the bar keep a flat top; all others are round on every corner."""
+        if item.get_submenu(): item.get_submenu().get_style_context().add_class("from-bar")
 
     def _corners(self, w, cr):
         a, r = self.get_allocated_width(), 7
