@@ -378,7 +378,10 @@ def drop_tiny(top, dirs, own):
     """What a theme has only at a tiny size would be shown enlarged; Cheetah's own drawing is better.
     The menu bar's icons and those of buttons are meant to be small."""
     dirs = [(d, v) for d, v in dirs if v.get("Context") in ("Places", "Devices", "MimeTypes", "Applications")]
-    tiny = {n for n, (_, size) in drawings(top, dirs).items() if size < 32} & own
+    big = drawings(top, dirs)
+    tiny = {n for n, (_, size) in big.items() if size < 32} & own
+    # GTK would take the flat variant of a theme before the full drawing of the next one
+    tiny |= {n for n in big if n.endswith("-symbolic") and n[:-9] in own and (n[:-9] in tiny or n[:-9] not in big)}
     for d, _ in dirs:
         if os.path.islink(os.path.join(top, d)): continue
         for f in os.listdir(os.path.join(top, d)):
