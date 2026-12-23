@@ -7,7 +7,7 @@ for _n, _v in (("Gtk", "3.0"), ("Gdk", "3.0"), ("GdkX11", "3.0"), ("GdkPixbuf", 
     try: gi.require_version(_n, _v)
     except ValueError: pass                                         # not needed by every program
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
