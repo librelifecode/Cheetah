@@ -11,6 +11,10 @@ import unittest
 import zlib
 from unittest import mock
 
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf                                     # noqa: E402
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from cheetah import iconthemes as T                                      # noqa: E402
 
@@ -87,8 +91,30 @@ class Archives(Fetched):
         hidden, dev, hard = tarfile.TarInfo("r/dev.png"), tarfile.TarInfo("r/fifo.png"), tarfile.TarInfo("r/hard.png")
         hidden.type, dev.type, hard.type, hard.linkname = tarfile.CHRTYPE, tarfile.FIFOTYPE, tarfile.LNKTYPE, "/etc/passwd"
         got = self.unpack(("r/index.theme", b"x"), ("r/a.png", png()), ("r/a.svg", b"<svg/>"), ("r/install.sh", b"#!/bin/sh"), ("r/fake.png", b"#!/bin/sh"), ("r/fake.svg", b"no"),
-                          ("r/huge.png", png(50000, 50000)), ("r/bomb.svg", b'<!DOCTYPE x [<!ENTITY a "b">]><svg/>'), ("r/.git/a.png", png()), ("r/x.xpm", b"x"), ("r/fat.svg", b"<svg/>" + b" " * T.MAX_PICTURE), hidden, dev, hard)
+                          ("r/huge.png", png(50000, 50000)), ("r/bomb.svg", b'<!DOCTYPE x [<!ENTITY a "bb"><!ENTITY b "&a;&a;">]><svg/>'), ("r/file.svg", b'<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><svg/>'),
+                          ("r/many.svg", b'<!DOCTYPE x [<!ENTITY a "' + b"b" * 300 + b'">]><svg>' + b"&a;" * 2001 + b"</svg>"), ("r/.git/a.png", png()), ("r/x.xpm", b"x"), ("r/fat.svg", b"<svg/>" + b" " * T.MAX_PICTURE), hidden, dev, hard)
         self.assertEqual(got, ["a.png", "a.svg", "index.theme"])
+
+    def test_addresses_drawing_programs_define(self):
+        ns = b'<!DOCTYPE svg [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n<!ENTITY ns_ai \'http://ns.adobe.com/x/\'>]><svg xmlns="&ns_svg;"/>'
+        self.assertEqual(self.unpack(("r/a.svg", ns)), ["a.svg"])
+
+    def test_pictures_under_the_wrong_name(self):
+        self.assertEqual(self.unpack(("r/a.png", b"<svg/>"), ("r/b.svg", png()), ("r/link.png", "a.png"), ("r/again.png", "link.png"), ("r/c.svg", "b.svg")), ["a.svg", "again.svg", "b.png", "c.png", "link.svg"])
+        for f in ("again.svg", "c.png"): self.assertTrue(os.path.isfile(os.path.join(self.dir, "root", f)), f)
+
+    def test_windows_icons(self):
+        def ico(w, h, body, bits=32, size=None, start=None): return struct.pack("<HHHBBBBHHII", 0, 1, 1, w % 256, h % 256, 0, 0, 1, bits, len(body) if size is None else size, 22 if start is None else start) + body
+        def bmp(w, h, px, bits=32): return struct.pack("<IiiHHIIiiII", 40, w, h * 2, 1, bits, 0, 0, 0, 0, 0, 0) + px + bytes(4 * h)
+        px = bytes((1, 2, 3, 4)) * 2 + bytes((5, 6, 7, 8)) * 2                     # blue, green, red, opacity; the bottom row first
+        self.assertEqual(self.unpack(("r/disk.png", ico(2, 2, bmp(2, 2, px)))), ["disk.png"])
+        with open(os.path.join(self.dir, "root", "disk.png"), "rb") as f: p = GdkPixbuf.PixbufLoader(); p.write(f.read()); p.close()
+        p = p.get_pixbuf()
+        self.assertEqual((p.get_width(), p.get_height(), p.get_pixels()[:4], p.get_pixels()[p.get_rowstride():][:4]), (2, 2, bytes((7, 6, 5, 8)), bytes((3, 2, 1, 4))))
+        self.assertEqual(T.picture(ico(16, 16, png())), (".png", png()))
+        whole = ico(2, 2, bmp(2, 2, px))
+        for bad in (ico(2, 2, bmp(2, 2, px)[:44]), ico(2, 2, bmp(2, 2, px, 8)), ico(2, 2, bmp(-2, 2, px)), ico(2, 2, bmp(2, 1 << 29, px)), ico(2, 2, b"x", start=1 << 31), ico(2, 2, png(50000, 50000)), b"\0\0\1\0", *(whole[:n] for n in range(4, 60, 5))):
+            self.assertIsNone(T.picture(bad))
 
     def test_nothing_leaves_the_folder(self):
         got = self.unpack(("r/../../out.png", png()), ("/abs/../x.png", png()), ("r/a/../../../out.png", png()), ("r/ok.png", png()), ("r/a\nb.png", png()),
@@ -143,6 +169,18 @@ class Themes(Fetched):
         self.assertIn("Inherits=github.some-one.theme.A,Cheetah,", read(os.path.join(self.homes[1], i, "index.theme")))
         self.assertTrue(os.path.isfile(os.path.join(self.homes[1], i, "128x128/apps/a.png")))
         with self.assertRaises(T.Trouble): self.install(*parts, address="https://github.com/some-one/theme/tree/main/C")
+
+    def test_names_that_mean_the_same(self):
+        i = self.install(("r/index.theme", index(BIG)), ("r/128x128/apps/preferences-system-bluetooth.png", png(128, 128)), ("r/128x128/apps/drive-harddisk.png", png(128, 128)))
+        names = self.names(i)
+        for n in ("blueman", "pref-bluetooth"): self.assertEqual(names[n + ".png"], "preferences-system-bluetooth.png")
+        self.assertEqual(names["drive-harddisk-system.png"], "drive-harddisk.png")
+        self.assertNotIn("cheetah-finder.png", names)
+
+    def test_plain_folders_the_index_forgot(self):
+        i = self.install(("r/index.theme", index(BIG)), ("r/128x128/apps/a.png", png(128, 128)), ("r/24x24/status/battery-000.png", png(24, 24)), ("r/24x24/odd/a.png", png(24, 24)))
+        text = read(os.path.join(self.homes[1], i, "index.theme"))
+        self.assertRegex(text, r"\[24x24/status\]\nSize=24\n"); self.assertNotIn("24x24/odd", text)
 
     def test_index_is_not_trusted(self):
         i = self.install(("r/index.theme", index(BIG, ("../../..", 16, "Fixed", "Places"), ("/etc", 16, "Fixed", "Places"), ("missing", 16, "Fixed", "Places"), extra="Inherits=../../x\nHidden=true\nExec=sh\n")),

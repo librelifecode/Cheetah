@@ -13,6 +13,7 @@ only, and nothing before the first heading is shown.
 - This window welcomes you when Cheetah starts, and tells you what is new after an update. Untick the box below to keep it from opening; it stays in the paw menu.
 - Cheetah's icons are all its own drawings now.
 - Any icon theme on GitHub can take their place: System Preferences, General, Add… beside Icons. One click in this window fetches the Mac OS X Cheetah icons and switches to them.
+- Many more icons switch along with a theme, the hard disks on the desktop among them. If you added a theme before, add it once more to get them.
 - Menus have round corners, drop-down arrows are sharp, and default buttons no longer pulse.
 
 ## Version 1.3.2
