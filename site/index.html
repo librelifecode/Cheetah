@@ -16,6 +16,7 @@ h1 { margin: 0; font-size: 40px; } h2 { margin: 36px 0 8px; padding-top: 20px; b
 a { color: var(--link); } p.lead { font-size: 19px; color: var(--soft); margin-top: 4px; }
 img { display: block; width: 100%; height: auto; margin: 20px 0; border: 1px solid var(--line); border-radius: 6px; }
 pre { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 14px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin: 12px 0 20px; border: 1px solid var(--line); border-radius: 6px; background: #000; }
 .button { display: inline-block; margin: 4px 10px 4px 0; padding: 7px 20px; border-radius: 20px; border: 1px solid #2a62b8; text-decoration: none; color: #06224a;
           background: linear-gradient(#cfe6ff, #6fb0f7 48%, #4a96ee 52%, #a5dcff); }
 footer { margin-top: 36px; font-size: 13px; color: var(--soft); }
@@ -27,6 +28,14 @@ footer { margin-top: 36px; font-size: 13px; color: var(--soft); }
 <p class="lead">A small, complete desktop for Debian, with the look and feel of the first Mac OS X.</p>
 <p><a class="button" href="#install">Install</a> <a class="button" href="https://github.com/librelifecode/Cheetah">Source code</a> <a class="button" href="https://github.com/librelifecode/Cheetah/releases">Releases</a></p>
 <img src="screenshot.png" width="1280" height="800" alt="The Cheetah desktop with the Finder, System Preferences and the Calculator">
+
+<h2 id="ad">Watch the ad</h2>
+<p id="ad-warning"><strong>Warning: this video has bright flashes and fast movement.</strong> It may not be safe to watch if flashing lights affect you. It lasts 56 seconds and has sound.</p>
+<video controls playsinline preload="none" poster="ad-poster.jpg" width="1280" height="720" aria-label="The ad for Cheetah 1.4.0" aria-describedby="ad-warning">
+<source src="ad.webm" type="video/webm">
+<a href="ad.webm">Download the video</a>
+</video>
+<p>The &ldquo;old school icons&rdquo; in it are an optional theme by B00merang Artwork, not part of Cheetah.</p>
 
 <h2>What is in it</h2>
 <ul>
