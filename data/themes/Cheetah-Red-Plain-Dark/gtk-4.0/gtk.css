@@ -149,13 +149,14 @@ scrollbar slider:backdrop { border-color: #8f8f8f; }
 scrollbar.vertical slider:backdrop { background-image: linear-gradient(to right, #c9c9c9 0%, #ffffff 32%, #dcdcdc 55%, #f8f8f8 100%); }
 scrollbar.horizontal slider:backdrop { background-image: linear-gradient(to bottom, #c9c9c9 0%, #ffffff 32%, #dcdcdc 55%, #f8f8f8 100%); }
 scrollbar.vertical slider:disabled, scrollbar.horizontal slider:disabled { border-color: transparent; background: none; }
-scrollbar button { min-width: 15px; min-height: 15px; padding: 0; border-radius: 0; border: none; box-shadow: none; color: #333; background-color: #ededed; }
+/* The arrow fills the button's content box, so that has to be as big as the picture (9px) or the arrow is stretched and blurs. */
+scrollbar button { min-width: 9px; min-height: 9px; padding: 3px; border-radius: 0; border: none; box-shadow: none; color: #333; background-color: #ededed; }
 scrollbar.vertical button { border-top: 1px solid #b0b0b0; background-image: linear-gradient(to right, #d0d0d0, #fdfdfd 45%, #e6e6e6); }
 scrollbar.horizontal button { border-left: 1px solid #b0b0b0; background-image: linear-gradient(to bottom, #d0d0d0, #fdfdfd 45%, #e6e6e6); }
 scrollbar button:active { background-image: none; background-color: #ef908c; }
 scrollbar button:disabled { color: #b0b0b0; }
-scrollbar.vertical button.up { -gtk-icon-source: url("../../Cheetah-Dark/gtk-3.0/assets/arrow-up.png"); } scrollbar.vertical button.down { -gtk-icon-source: url("../../Cheetah-Dark/gtk-3.0/assets/arrow-down.png"); }
-scrollbar.horizontal button.up { -gtk-icon-source: url("../../Cheetah-Dark/gtk-3.0/assets/arrow-left.png"); } scrollbar.horizontal button.down { -gtk-icon-source: url("../../Cheetah-Dark/gtk-3.0/assets/arrow-right.png"); }
+scrollbar.vertical button.up { -gtk-icon-source: -gtk-scaled(url("../../Cheetah-Dark/gtk-3.0/assets/arrow-up.png"), url("../../Cheetah-Dark/gtk-3.0/assets/arrow-up@2.png")); } scrollbar.vertical button.down { -gtk-icon-source: -gtk-scaled(url("../../Cheetah-Dark/gtk-3.0/assets/arrow-down.png"), url("../../Cheetah-Dark/gtk-3.0/assets/arrow-down@2.png")); }
+scrollbar.horizontal button.up { -gtk-icon-source: -gtk-scaled(url("../../Cheetah-Dark/gtk-3.0/assets/arrow-left.png"), url("../../Cheetah-Dark/gtk-3.0/assets/arrow-left@2.png")); } scrollbar.horizontal button.down { -gtk-icon-source: -gtk-scaled(url("../../Cheetah-Dark/gtk-3.0/assets/arrow-right.png"), url("../../Cheetah-Dark/gtk-3.0/assets/arrow-right@2.png")); }
 scrolledwindow junction { background-color: #ececec; border: none; }
 scrolledwindow > viewport { background: none; }
 scrolledwindow.frame, frame > border, .frame { border: 1px solid #b5b5b5; border-top-color: #8a8a8a; border-radius: 0; }

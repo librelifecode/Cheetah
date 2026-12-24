@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Version 1.4.2
+
+- Fixed: the arrows on scroll bars are sharp, and no longer too big for their buttons.
+
 ## Version 1.4.1
 
 - The power button asks before the computer shuts down. System Preferences, Energy Saver, can make it sleep, shut down at once or do nothing instead.

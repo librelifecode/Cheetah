@@ -14,7 +14,7 @@ from cheetah import accents, data_path, ui                               # noqa:
 from cheetah.config import Config, conf                                  # noqa: E402
 from cheetah.finder import desktop                                       # noqa: E402
 from cheetah.prefs import personal                                       # noqa: E402
-from cheetah.ui import GLib, Gtk                                         # noqa: E402
+from cheetah.ui import GdkPixbuf, GLib, Gtk                              # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 THEMES = os.path.join(ROOT, "data", "themes")
@@ -42,6 +42,17 @@ class Accents(unittest.TestCase):
                         for u in set(re.findall(r'url\("([^"]+)"\)', css)): self.assertTrue(os.path.exists(os.path.join(d, v, u)), (d, u))
                     p, bad = Gtk.CssProvider(), []
                     p.connect("parsing-error", lambda p, s, e: bad.append(e.message)); p.load_from_path(os.path.join(d, "gtk-3.0", "gtk.css")); self.assertEqual(bad, [], d)
+
+    def test_scroll_bar_arrows_are_not_stretched(self):
+        """GTK stretches an arrow to fill its button's content box, so the two have to be the same size."""
+        for d in sorted(os.listdir(THEMES)):
+            g = os.path.join(THEMES, d, "gtk-3.0")
+            with open(os.path.join(g, "gtk.css")) as f: css = f.read()
+            box = tuple(int(x) for x in re.search(r"\nscrollbar button { min-width: (\d+)px; min-height: (\d+)px;", css).groups())
+            arrows = re.findall(r'-gtk-scaled\(url\("([^"]+/arrow-\w+\.png)"\), url\("([^"]+/arrow-\w+@2\.png)"\)\)', css); self.assertEqual(len(arrows), 4, d)
+            for pair in arrows:
+                for k, u in enumerate(pair, 1):
+                    i, w, h = GdkPixbuf.Pixbuf.get_file_info(os.path.join(g, u)); self.assertEqual((w, h), (box[0] * k, box[1] * k), (d, u))
 
     def test_names(self):
         self.addCleanup(forget); forget(); self.assertEqual(ui.theme_name(), "Cheetah")
