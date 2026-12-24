@@ -22,6 +22,7 @@ ME = "org.cheetah.Launchpad.desktop"
 # what comes first, the way a new Mac's Applications folder looked; names are desktop ids, the first one installed wins
 FIRST = (("org.cheetah.Finder.desktop",), ("org.cheetah.Preferences.desktop",), ("org.cheetah.TextEdit.desktop",), ("org.cheetah.Preview.desktop",),
          ("org.cheetah.Player.desktop",), ("org.cheetah.Sherlock.desktop",), ("org.cheetah.Calculator.desktop",), ("org.cheetah.Clock.desktop",),
+         ("org.cheetah.Photos.desktop",), ("org.cheetah.Camera.desktop",), ("org.cheetah.Weather.desktop",),
          ("org.cheetah.Stickies.desktop",), ("org.gnome.Contacts.desktop",), ("org.gnome.SimpleScan.desktop", "simple-scan.desktop"),
          ("org.gnome.Chess.desktop", "gnome-chess.desktop"), ("libreoffice-writer.desktop",), ("libreoffice-calc.desktop",), ("libreoffice-impress.desktop",))
 DURATION = .18

@@ -67,7 +67,7 @@ void ewmh_init(void)
         A__NET_WM_ACTION_FULLSCREEN, A__NET_WM_ACTION_CHANGE_DESKTOP, A__NET_WM_ACTION_CLOSE, A__NET_WM_ACTION_ABOVE,
         A__NET_WM_ACTION_BELOW, A__NET_WM_STRUT, A__NET_WM_STRUT_PARTIAL, A__NET_WM_ICON, A__NET_WM_ICON_GEOMETRY,
         A__NET_WM_PID, A__NET_WM_PING, A__NET_WM_SYNC_REQUEST, A__NET_WM_USER_TIME, A__NET_WM_WINDOW_OPACITY,
-        A__GTK_FRAME_EXTENTS, A__GTK_SHOW_WINDOW_MENU,
+        A__GTK_FRAME_EXTENTS, A__GTK_SHOW_WINDOW_MENU, A__GTK_WORKAREAS,
     };
     Atom v[G_N_ELEMENTS(sup)];
     for (unsigned i = 0; i < G_N_ELEMENTS(sup); i++) v[i] = atoms[sup[i]];
@@ -121,13 +121,28 @@ void ewmh_desktops(void)
 
 void ewmh_workarea(void)
 {
-    Rect all = { 0, 0, wm.sw, wm.sh };
-    Monitor whole = { all, true };
-    Rect r = monitor_workarea(&whole);
+    /* one rectangle for all monitors: what the bars along the outer edges leave. Bars between two monitors would cut it in half */
+    int l = 0, t = 0, ri = wm.sw, b = wm.sh;
+    long *per = g_new(long, 4 * wm.nmon);
+    for (int i = 0; i < wm.nmon; i++) {
+        Rect m = wm.mon[i].r, a = monitor_workarea(&wm.mon[i]);
+        per[4 * i] = a.x; per[4 * i + 1] = a.y; per[4 * i + 2] = a.w; per[4 * i + 3] = a.h;
+        if (m.x <= 0) l = MAX(l, a.x);
+        if (m.y <= 0) t = MAX(t, a.y);
+        if (m.x + m.w >= wm.sw) ri = MIN(ri, a.x + a.w);
+        if (m.y + m.h >= wm.sh) b = MIN(b, a.y + a.h);
+    }
+    if (ri - l < 100 || b - t < 100) { l = t = 0; ri = wm.sw; b = wm.sh; }
+    Rect r = { l, t, ri - l, b - t };
     long *v = g_new(long, 4 * wm.cfg.workspaces);
     for (int i = 0; i < wm.cfg.workspaces; i++) { v[4 * i] = r.x; v[4 * i + 1] = r.y; v[4 * i + 2] = r.w; v[4 * i + 3] = r.h; }
     set_card(wm.root, A(_NET_WORKAREA), XA_CARDINAL, v, 4 * wm.cfg.workspaces);
-    g_free(v);
+    for (int i = 0; i < wm.cfg.workspaces; i++) {                /* and one for each monitor, the way GTK reads them */
+        char name[32];
+        snprintf(name, sizeof name, "_GTK_WORKAREAS_D%d", i);
+        set_card(wm.root, XInternAtom(wm.dpy, name, False), XA_CARDINAL, per, 4 * wm.nmon);
+    }
+    g_free(v); g_free(per);
 }
 
 static bool want(long action, bool cur) { return action == 1 || (action == 2 && !cur); }

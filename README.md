@@ -31,6 +31,8 @@ project's licence. This project has nothing to do with Apple.
 - The Finder, with icon, list and column views, Quick Look, undo, archives and picture conversion.
 - Exposé, screen recording and a clipboard history.
 - Calendar, which keeps in step with CalDAV servers, and a Dictionary.
+- Photos, with albums and import from cameras and phones; Camera, Weather and an emoji and character picker.
+- The menu bar and Dock on every display if you like, and a size of its own for each display.
 - System Preferences with 24 panes, light or dark, in eight colours, with or without the pinstripes.
 - Its own session, lock screen, screen savers, notifications and everyday applications.
 
@@ -94,6 +96,10 @@ It has its own settings there, and sleep, restart and network changes are only p
 | orage, gnome-calendar | Calendar: day, week and month, repeating events, reminders, CalDAV accounts (Nextcloud, Fastmail, iCloud, Posteo, your own), subscriptions and `.ics` files |
 | xfce4-dict | Dictionary: installed dictionaries and thesaurus, or a server such as dict.org if you allow it |
 | clipman | clipboard history, with text, pictures and files |
+| shotwell | Photos: a library with albums, favourites, search and a slideshow; import from cameras, phones, cards and folders, without taking the same picture twice |
+| cheese | Camera: pictures, four in a row and movies from a webcam, with effects |
+| gnome-characters | Characters: emoji, symbols and letters by name, typed into the program you were using |
+| gnome-weather | Weather: now, the next hours and days for the cities you choose, from Open-Meteo, once you allow it |
 | and more | Calculator, Clock, Stickies, Key Caps, and Help Viewer for the help (F1 in any Cheetah program) |
 
 Debian's own tools fill in the rest, and in Cheetah they go by the names a Mac of 2001 gave them:
@@ -125,6 +131,7 @@ package) or Qt's own support is there. Programs that offer no menus keep them in
 | Super+Shift+6 | record the screen, or stop |
 | Super+V | clipboard history |
 | Super+Shift+D | look up the selected word in Dictionary |
+| Super+. | emoji and special characters |
 | Space, in the Finder | Quick Look |
 | Super+Alt+Esc | Force Quit |
 | Super+L | lock |

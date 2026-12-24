@@ -50,9 +50,9 @@ class Windows(Pane):
 
 NAMES = {"switch-window": "Next window", "switch-window-back": "Previous window", "switch-same-app": "Next window of this program", "close": "Close window", "quit": "Quit program", "minimize": "Minimize", "hide": "Hide program", "zoom": "Zoom", "restore-size": "Back to normal size", "tile-left": "Left half of the screen", "tile-right": "Right half of the screen",
          "fullscreen": "Full screen", "shade": "Roll up or down", "above": "Keep in front", "move": "Move with the arrow keys", "resize": "Resize with the arrow keys", "expose": "Exposé: all windows", "expose-app": "Exposé: this program’s windows", "show-desktop": "Show the desktop", "workspace-next": "Next workspace", "workspace-prev": "Previous workspace", "carry-next": "Take window to the next workspace", "carry-prev": "Take window to the previous workspace",
-         "launchpad": "Show Launchpad", "launcher": "Open, find or work out anything", "clipboard": "Clipboard history", "dictionary": "Look up the selected text", "terminal": "New Terminal window", "finder": "New Finder window", "force-quit": "Force Quit…", "logout": "Log out, restart or shut down", "power-button": "Power button", "lock": "Lock the screen", "grab-screen": "Picture of the screen", "grab-selection": "Picture of a part", "grab-window": "Picture of the front window", "record": "Record the screen, or stop",
+         "launchpad": "Show Launchpad", "launcher": "Open, find or work out anything", "clipboard": "Clipboard history", "dictionary": "Look up the selected text", "characters": "Characters and emoji", "terminal": "New Terminal window", "finder": "New Finder window", "force-quit": "Force Quit…", "logout": "Log out, restart or shut down", "power-button": "Power button", "lock": "Lock the screen", "grab-screen": "Picture of the screen", "grab-selection": "Picture of a part", "grab-window": "Picture of the front window", "record": "Record the screen, or stop",
          "volume-up": "Louder", "volume-down": "Quieter", "volume-mute": "Mute", "mic-mute": "Mute the microphone", "media-play": "Play or pause", "media-stop": "Stop", "media-next": "Next track", "media-prev": "Previous track", "brightness-up": "Brighter", "brightness-down": "Dimmer"}
-KEYS = {"Super": "Super", "Ctrl": "Control", "Alt": "Alt", "Shift": "Shift", "space": "Space", "grave": "`", "Escape": "Esc", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "XF86AudioRaiseVolume": "🔊 key", "XF86AudioLowerVolume": "🔉 key", "XF86AudioMute": "🔇 key"}
+KEYS = {"Super": "Super", "Ctrl": "Control", "Alt": "Alt", "Shift": "Shift", "space": "Space", "period": ".", "grave": "`", "Escape": "Esc", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "XF86AudioRaiseVolume": "🔊 key", "XF86AudioLowerVolume": "🔉 key", "XF86AudioMute": "🔇 key"}
 
 
 def pretty(combo): return "   or   ".join("-".join(KEYS.get(k, k.replace("XF86", "").upper() if len(k) == 1 else k.replace("XF86", "")) for k in c.split("+")) for c in combo.split(";") if c)
@@ -136,6 +136,17 @@ class Shortcuts(Pane):
         alert(self.win, "Do you want to go back to the original shortcuts?", "Your own commands stay.", ("Cancel", "Use Defaults"), go)
 
 
+def cheetah_programs():
+    """[(program, kinds of files)] for Cheetah's own programs, with only the kinds another program opens at present."""
+    out = []
+    for a in Gio.AppInfo.get_all():
+        if not (a.get_id() or "").startswith("org.cheetah."): continue
+        now = lambda t: (lambda d: d and d.get_id())(Gio.AppInfo.get_default_for_type(t, False))
+        types = [t for t in a.get_supported_types() if now(t) != a.get_id()]
+        if types: out.append((a, types))
+    return sorted(out, key=lambda r: r[0].get_name().casefold())
+
+
 class Defaults(Pane):
     ident, title, icon = "defaults", "Default Programs", "pref-defaults"
     KINDS = (("Web browser", ("x-scheme-handler/http", "x-scheme-handler/https", "text/html", "x-scheme-handler/about", "application/xhtml+xml")), ("Mail", ("x-scheme-handler/mailto", "message/rfc822")), ("Text", ("text/plain", "text/markdown", "text/x-log", "text/csv", "application/json", "text/x-python", "text/x-csrc", "text/x-shellscript")),
@@ -150,6 +161,19 @@ class Defaults(Pane):
             b.append_separator(); b.append_custom_item("other", "Other…", Gio.ThemedIcon.new("folder-open")); b.set_active(0); b.now = Gio.AppInfo.get_default_for_type(types[0], False)
             b.connect("changed", self.chosen, types); b.connect("custom-item-activated", lambda b, n, t=types: choose_app(self.win, "Choose a program:", lambda a: self.use(a, t)))
             self.row(name + ":", b)
+        self.ours = button("Use Cheetah’s Programs…", self.take_over); self.ours.set_sensitive(bool(cheetah_programs()))
+        self.pack_start(hbox(None, self.ours, None), False, False, 0)
+        self.pack_start(label("Makes Finder, TextEdit, Preview, Player, Expander and the others open everything they can. Your web browser and mail program stay.", "aqua-small", x=.5, wrap=True, max_width_chars=70, justify=Gtk.Justification.CENTER), False, False, 0)
+
+    def take_over(self):
+        rows = cheetah_programs()
+
+        def go(b):
+            if b != "Use Cheetah’s": return
+            try: [a.set_as_default_for_type(t) for a, types in rows for t in types]
+            except GLib.Error as e: alert(self.win, "That could not be saved.", e.message)
+            GLib.timeout_add(150, lambda: self.win.open_pane("defaults", True) and False)
+        alert(self.win, "Do you want to open your files with Cheetah’s programs?", "This changes what opens in %s. It counts for your other desktops too. You can choose others here again at any time." % ", ".join(a.get_name() for a, _ in rows), ("Cancel", "Use Cheetah’s"), go, icon="pref-defaults")
 
     def chosen(self, b, types):
         a = b.get_app_info()

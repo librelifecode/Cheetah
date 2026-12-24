@@ -7,6 +7,7 @@ import gi
 gi.require_version("GtkSource", "4")
 from gi.repository import GtkSource                                 # noqa: E402
 
+from .. import spelling                                             # noqa: E402
 from ..config import conf                                           # noqa: E402
 from ..docapp import DocApp, takes_files                            # noqa: E402
 from ..ui import (EDIT, HELP, WINDOW, Gdk, Gio, GLib, Gtk, Pango, Window, alert, button, file_dialog, hbox, label, real_font, run, scrolled, spawn)  # noqa: E402
@@ -50,12 +51,20 @@ class Doc(Window):
         a.connect("activate", lambda a, v: self.set_language(v.get_string())); self.add_action(a)
         self.buf.connect("modified-changed", lambda b: self.set_modified(b.get_modified()))
         for s in ("notify::can-undo", "notify::can-redo", "notify::has-selection"): self.buf.connect(s, lambda *x: self.update())
+        self.spell = spelling.install(self, self.view, "textedit", self.prose)
         self.watch = conf.watch(self.conf_changed)
         self.connect("destroy", self._gone)
         if path: self.load(path)
         self.update()
         self.show_all(); self.finder.hide()
         self.view.grab_focus()
+
+    def prose(self, i):
+        """Whether the text at i is worth a spelling check: in a program's source, only comments and strings are."""
+        l = self.buf.get_language()
+        if not l: return True
+        has = lambda c: self.buf.iter_has_context_class(i, c)
+        return not has("no-spell-check") if l.get_section() == "Markup" else has("comment") or has("string")
 
     def look_up(self, w, m):
         b = self.buf.get_selection_bounds(); t = " ".join(self.buf.get_text(*b, False).split()) if b else ""
@@ -263,6 +272,7 @@ class Doc(Window):
     def set_language(self, ident):
         self.buf.set_language(GtkSource.LanguageManager.get_default().get_language(ident) if ident else None)
         self.lookup_action("language").set_state(GLib.Variant("s", ident))
+        self.spell.again()
 
     def act_font(self):
         d = Gtk.FontChooserDialog(title="Fonts", transient_for=self, modal=True, font=real_font(conf.get("textedit", "font", "") or conf.get("appearance", "mono_font")))
@@ -285,8 +295,10 @@ class Doc(Window):
         for s, v in (("top", 15), ("bottom", 15), ("left", 15), ("right", 15)): getattr(c, "set_%s_margin" % s)(v, Gtk.Unit.MM)
         op = Gtk.PrintOperation(job_name=self.get_title(), embed_page_setup=True)
         op.connect("paginate", lambda o, ctx: c.paginate(ctx) and (o.set_n_pages(c.get_n_pages()) or True)); op.connect("draw-page", lambda o, ctx, n: c.draw_page(ctx, n))
+        self.buf.remove_tag(self.spell.tag, *self.buf.get_bounds())          # the marks are not for paper
         try: op.run(Gtk.PrintOperationAction.PRINT_DIALOG, self)
         except GLib.Error as e: alert(self, "The document could not be printed.", e.message)
+        self.spell.again()
 
 
 class TextEdit(DocApp):
@@ -304,10 +316,11 @@ class TextEdit(DocApp):
         title, edit = EDIT
         return [self.file_menu(("Save", "win.save", "<Primary>s"), ("Save As…", "win.save-as", "<Primary><Shift>s"), ("Revert to Saved", "win.revert"), None, ("Print…", "win.print", "<Primary>p")),
                 (title, edit + [None, ("Find", [("Find and Replace…", "win.find", "<Primary>f"), ("Find Next", "win.find-next", "<Primary>g"), ("Find Previous", "win.find-previous", "<Primary><Shift>g"), ("Use Selection for Find", "win.use-selection", "<Primary>e"), None, ("Match Capitals", "win.match-case")]),
-                                ("Go to Line…", "win.go-to-line", "<Primary>l"), None, ("Transformations", [("Make Upper Case", "win.upper-case"), ("Make Lower Case", "win.lower-case"), ("Capitalize", "win.capitals")]), ("Statistics…", "win.count")]),
+                                ("Go to Line…", "win.go-to-line", "<Primary>l"), None, spelling.menu(), ("Special Characters…", "app.characters"), ("Transformations", [("Make Upper Case", "win.upper-case"), ("Make Lower Case", "win.lower-case"), ("Capitalize", "win.capitals")]), ("Statistics…", "win.count")]),
                 ("Format", [("Font…", "win.font", "<Primary>t"), ("Bigger", "win.bigger", "<Primary>equal"), ("Smaller", "win.smaller", "<Primary>minus"), None, ("Wrap to Window", "win.wrap"), ("Line Numbers", "win.line-numbers"), None, ("Colors for", lang)]),
                 WINDOW, HELP]
 
+    def act_characters(self): spawn("cheetah-characters")
     def new_window(self): self.wired(Doc(self)).present_with_time(Gtk.get_current_event_time())
 
     def wired(self, d): takes_files(d.view, self.open_files); return d

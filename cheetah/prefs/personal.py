@@ -244,7 +244,7 @@ class Dock(Pane):
         self.line(); self.form()
         self.row("Position on screen:", self.radios("dock", "position", [("left", "Left"), ("bottom", "Bottom"), ("right", "Right")]))
         self.row("Minimize using:", self.pop("windows", "minimize_effect", [("genie", "Genie Effect"), ("scale", "Scale Effect"), ("none", "No Effect")]))
-        self.row(None, vbox(self.check("dock", "autohide", "Automatically hide and show the Dock"), self.check("dock", "bounce", "Bounce icons when opening programs"),
+        self.row(None, vbox(self.check("dock", "every_display", "Show the Dock on every display"), self.check("dock", "autohide", "Automatically hide and show the Dock"), self.check("dock", "bounce", "Bounce icons when opening programs"),
                             self.check("dock", "minimize_into_app", "Minimize windows into their program's icon"), self.check("dock", "indicators", "Show a mark under open programs"), spacing=4))
         self.pack_start(label("Drag programs, files and folders to the Dock to keep them there. Drag them off to remove them.", "aqua-small", x=.5, wrap=True, max_width_chars=70, justify=Gtk.Justification.CENTER), False, False, 0)
 
@@ -255,6 +255,7 @@ class MenuBar(Pane):
     def build(self):
         self.form()
         self.row("Programs:", self.check("menubar", "global_menu", "Show menus at the top of the screen"), note="Works with GTK and Qt programs. The others keep the menus in their windows.")
+        self.row(None, self.check("menubar", "every_display", "Show the menu bar on every display"), note="Icons of programs that run in the background stay on the main display.")
         self.line(); self.form()
         c = self.check("menubar", "clock", "Show the date and time")
         subs = [self.check("menubar", "clock_day", "Show the day of the week"), self.check("menubar", "clock_date", "Show the date"), self.check("menubar", "clock_seconds", "Show seconds"), self.check("menubar", "clock_24h", "Use a 24-hour clock")]

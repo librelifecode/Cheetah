@@ -26,23 +26,25 @@ def draw_logo(cr, widget, lit=False):
 
 
 class MenuBar(Gtk.Window):
-    def __init__(self, shell):
+    def __init__(self, shell, which=0):
+        """which counts the displays, 0 being the main one. Only that one has the tray, whose icons can be in one place at a time."""
         super().__init__(title="Menu Bar", type_hint=Gdk.WindowTypeHint.DOCK, decorated=False, resizable=True)
-        self.shell, self.current, self.dbm = shell, None, None
+        self.shell, self.which, self.used, self.current, self.dbm = shell, which, True, None, None
         self.set_accept_focus(False)
         self.stick()
         self.bus = shell.bus
-        self.registrar = appmenu.Registrar(self.bus, lambda: self.refresh(True))
+        self.registrar = shell.menubar.registrar if which else appmenu.Registrar(self.bus, lambda: shell.refresh_menus(True))
         self.bar = Gtk.MenuBar()
         self.right = Gtk.MenuBar(pack_direction=Gtk.PackDirection.LTR)
-        self.tray = sni.TrayArea(self.bus)
-        self.xtray = sni.XTray()
         row = Gtk.Box()
         row.get_style_context().add_class("menubar")
         row.pack_start(self.bar, False, False, 0)
         row.pack_end(self.right, False, False, 0)
-        row.pack_end(self.tray, False, False, 0)
-        row.pack_end(self.xtray, False, False, 0)
+        self.xtray = None
+        if not which:
+            self.tray, self.xtray = sni.TrayArea(self.bus), sni.XTray()
+            row.pack_end(self.tray, False, False, 0)
+            row.pack_end(self.xtray, False, False, 0)
         row.set_margin_start(0)
         self.add(row)
         for m in (self.bar, self.right):
@@ -78,8 +80,16 @@ class MenuBar(Gtk.Window):
         self.place()
 
     # --- geometry
+    def use(self, on):
+        if on == self.used: return
+        self.used = on
+        if on: self.show(); self.place(); self.refresh(True)
+        else: self.bar.cancel(); self.right.cancel(); self.hide()
+
     def place(self):
-        m = self.shell.monitor()
+        rs = self.shell.screens()
+        if not self.used or self.which >= len(rs): return
+        m = rs[self.which]
         self.move(m.x, m.y)
         self.set_size_request(m.width, H)
         self.resize(m.width, H)
@@ -101,7 +111,7 @@ class MenuBar(Gtk.Window):
         for e in self.extras:
             e.item.set_visible(e.wanted())
             if getattr(e, "area", None): e.area.queue_draw()           # dark or light ink
-        self.xtray.follow()
+        if self.xtray: self.xtray.follow()
         for n, key in (("magnify", "magnify"), ("autohide", "autohide")):
             self.actions.lookup_action(n).set_state(GLib.Variant("b", conf.get("dock", key)))
         self.bar.queue_draw(); self.right.queue_draw()
@@ -151,6 +161,7 @@ class MenuBar(Gtk.Window):
 
     def refresh(self, force=False):
         """Show the menus of the window now in front."""
+        if not self.used: return
         win = self.shell.active_window()
         xid = win.get_xid() if win else 0
         if xid == self.current and not force: return

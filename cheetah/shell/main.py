@@ -40,8 +40,12 @@ class Shell:
         self.bezel = notify.Bezel(self.monitor)
         from .agenda import Agenda
         self.agenda = Agenda(self)
-        self.menubar = menubar.MenuBar(self)
-        self.dock = dock.Dock(self)
+        self.bars, self.docks = [], []             # the main display's first; the others only while they are wanted
+        self.new_bar, self.new_dock = lambda n: menubar.MenuBar(self, n), lambda n: dock.Dock(self, n)
+        self.menubar = self.new_bar(0); self.bars.append(self.menubar)
+        self.dock = self.new_dock(0); self.docks.append(self.dock)
+        self.spread()
+        conf.watch(self.spread)
         from .. import names
         if names.folder() in os.environ.get("XDG_DATA_DIRS", "").split(":"): appdb.db().listeners.insert(0, names.refresh)
         self.launcher = self.forcequit = self.pad = None
@@ -49,8 +53,8 @@ class Shell:
         self.displays_changed()
         self.bus.register_object("/org/cheetah/Shell", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.call, None, None)
         Gio.bus_own_name_on_connection(self.bus, "org.cheetah.Shell", 0, None, None)
-        self.screen.connect("active-window-changed", lambda *a: self.menubar.refresh())
-        self.menubar.refresh(True)
+        self.screen.connect("active-window-changed", lambda *a: self.refresh_menus())
+        self.refresh_menus(True)
         g = Gdk.Screen.get_default()
         self._place = 0
         for s in ("monitors-changed", "size-changed"): g.connect(s, lambda *a: self.replace())
@@ -65,10 +69,47 @@ class Shell:
         d = Gdk.Display.get_default()
         return (d.get_primary_monitor() or d.get_monitor(0)).get_geometry()
 
+    def screens(self):
+        """The displays, the main one first. Mirrored ones count once."""
+        d, out = Gdk.Display.get_default(), [self.monitor()]
+        for n in range(d.get_n_monitors()):
+            g = d.get_monitor(n).get_geometry()
+            if g.width and g.height and not any((g.x, g.y) == (o.x, o.y) for o in out): out.append(g)
+        return out
+
+    def spread(self):
+        """Give every display a menu bar and a Dock, if that is wanted. Those no longer needed are kept, hidden, for the next time."""
+        n = len(self.screens())
+        was = [w.used for w in self.bars]
+        for rows, new, group in ((self.bars, self.new_bar, "menubar"), (self.docks, self.new_dock, "dock")):
+            want = n if conf.get(group, "every_display") else 1
+            while len(rows) < want:
+                rows.append(new(len(rows)))
+                if rows is self.bars: rows[-1].refresh(True)
+            for k, w in enumerate(rows): w.use(k < want)
+        if [w.used for w in self.bars] != was: [k.place() for k in self.docks]       # a Dock at the side ends below the menu bar
+
+    def has_bar(self, which): return which < len(self.bars) and self.bars[which].used
+    def refresh_menus(self, force=False):
+        for b in self.bars: b.refresh(force)
+
+    def dock_for(self, w):
+        """The Dock a window belongs to: the one on its display, or else the main one."""
+        x, y, ww, h = w.get_geometry()
+        on = [k for k in self.docks if k.used]
+        return next((k for k in on if k.mon.x <= x + ww / 2 < k.mon.x + k.mon.width and k.mon.y <= y + h / 2 < k.mon.y + k.mon.height), on[0] if on else None)
+
+    def bounce(self, key):
+        """A program is starting: its icon jumps in every Dock."""
+        for k in self.docks: k.launching[key] = True; k.start_bounce(key)
+
     def replace(self):
         if self._place: GLib.source_remove(self._place)
 
-        def go(): self._place = 0; self.menubar.place(); self.dock.place(); return False
+        def go():
+            self._place = 0; self.spread()
+            for w in self.bars + self.docks: w.place()
+            return False
         self._place = GLib.timeout_add(150, go)
 
     def windows(self):
@@ -126,7 +167,7 @@ class Shell:
         elif name == "displays-changed": self.displays_changed()
         elif name == "window-menu": self.window_menu(int(arg))
         elif name == "clipboard": self.clipboard.open()
-        elif name in ("dictionary", "calendar"): spawn("cheetah-" + name, *(("--selection",) if name == "dictionary" else ()))
+        elif name in ("dictionary", "calendar", "characters"): spawn("cheetah-" + name, *(("--selection",) if name == "dictionary" else ()))
         elif name == "record": spawn("cheetah-grab", "--record")
         elif name.startswith("grab-"): spawn("cheetah-grab", "--" + name[5:])
         elif name in ("volume-up", "volume-down"):
@@ -147,8 +188,7 @@ class Shell:
         if app_id in ("org.cheetah.Launchpad.desktop", "org.cheetah.Launchpad"): self.launchpad(); return
         a = appdb.db().get(app_id)
         if a and appdb.launch(a):
-            self.dock.launching[a.get_id()] = True
-            self.dock.start_bounce(a.get_id())
+            self.bounce(a.get_id())
 
     def open_uri(self, uri):
         try: Gio.AppInfo.launch_default_for_uri(uri, Gdk.Display.get_default().get_app_launch_context())

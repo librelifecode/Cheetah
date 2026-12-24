@@ -138,10 +138,9 @@ class Desktop(Finding, Window):
         d = Gdk.Display.get_default()
         m = d.get_primary_monitor() or d.get_monitor(0)
         g = m.get_geometry()
-        area = x11.get(x11.root, "_NET_WORKAREA") or []
         x, y, aw, ah = g.x, g.y + 22, g.width, g.height - 22
-        if len(area) >= 4:                                          # the Dock's edge, on the main screen
-            wx, wy, ww, wh = [v // scale for v in area[:4]]
+        areas = [v // scale for v in x11.get(x11.root, "_GTK_WORKAREAS_D0") or x11.get(x11.root, "_NET_WORKAREA") or []]
+        for wx, wy, ww, wh in zip(*[iter(areas)] * 4):              # the Dock's edge, on the main screen
             x0, y0, x1, y1 = max(x, wx), max(y, wy), min(x + aw, wx + ww), min(y + ah, wy + wh)
             if x1 - x0 > 200 and y1 - y0 > 200: x, y, aw, ah = x0, y0, x1 - x0, y1 - y0
         self.view.canvas.area = (x, y, aw, ah)
