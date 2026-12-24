@@ -98,7 +98,7 @@ class Shell:
             "launch": self.launch, "open": self.open_uri, "clear-recent": self.clear_recent,
             "dock-position": lambda p: conf.set("dock", "position", p), "force-quit": self.force_quit,
             "sleep": lambda: self.dialogs.power(self, "sleep"), "restart": lambda: self.dialogs.power(self, "restart"),
-            "shutdown": lambda: self.dialogs.power(self, "shutdown"), "logout": lambda: self.dialogs.power(self, "logout"), "lock": self.lock,
+            "shutdown": lambda: self.dialogs.power(self, "shutdown"), "power-button": self.power_button, "logout": lambda: self.dialogs.power(self, "logout"), "lock": self.lock,
             "hide": act(self.hide_app), "hide-others": act(lambda w: x11.message(w.get_xid(), "_CHEETAH_HIDE_APP", 2)), "show-all": self.show_all,
             "quit": self.quit_active, "close": act(lambda w: w.close(t())), "minimize": act(lambda w: w.minimize()),
             "zoom": act(lambda w: w.unmaximize() if w.is_maximized() else w.maximize()), "fullscreen": act(lambda w: w.set_fullscreen(not w.is_fullscreen())),
@@ -121,7 +121,7 @@ class Shell:
         elif name in ("expose", "expose-app"): x11.message(x11.root, "_CHEETAH_EXPOSE", name == "expose-app")
         elif name == "terminal": self.launch("org.cheetah.Terminal.desktop")
         elif name == "finder": self.open_folder(os.path.expanduser("~"))
-        elif name in ("force-quit", "logout", "shutdown", "restart", "sleep", "lock", "quit", "about", "welcome"): self.menu_actions()[name]()
+        elif name in ("force-quit", "logout", "shutdown", "power-button", "restart", "sleep", "lock", "quit", "about", "welcome"): self.menu_actions()[name]()
         elif name == "preferences": self.preferences(arg or None)
         elif name == "displays-changed": self.displays_changed()
         elif name == "window-menu": self.window_menu(int(arg))
@@ -263,6 +263,11 @@ class Shell:
                 self.notifier.show("Energy Saver", text, "%d%% remains." % level, "battery", hints={"urgency": 2 if limit < 5 else 1})
 
     # --- ending the session
+    def power_button(self):
+        what = conf.get("power", "button")
+        if what == "ask": self.dialogs.power(self, "shutdown", countdown=False)       # it may have been touched by accident
+        elif what in ("sleep", "shutdown"): self.end(what)
+
     def confirm_logout(self): return conf.get("session", "confirm_logout")
 
     def end(self, mode):

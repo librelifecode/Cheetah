@@ -123,7 +123,7 @@ class Session:
         self.conf, self.x11, self.loop = conf, x11, GLib.MainLoop()
         self.inhibitors, self.cookie, self.watches, self.clients = {}, int(time.time()) % 100000, {}, 0
         self.locker, self.locked, self.lock_wanted, self.ready, self.saver_since = None, False, False, [], 0
-        self.guard, self.lid_guard, self.lid_closed, self.path = None, None, False, None
+        self.guard, self.lid_guard, self.button_guard, self.lid_closed, self.path = None, None, None, False, None
         self.greeter = None
         self.children, self.ending, self.asleep, self.held, self.sys = [], False, False, None, None
 
@@ -189,7 +189,7 @@ class Session:
         if text != getattr(self, "was", None) and shutil.which("xrdb"):
             self.was = text; subprocess.run(["xrdb", "-merge"], input=text.encode(), stderr=subprocess.DEVNULL)
 
-    def changed(self): self.resources(); self.power(); self.lid()
+    def changed(self): self.resources(); self.power(); self.lid(); self.portal.changed()
 
     # --- the bus
     def serve(self):
@@ -197,6 +197,8 @@ class Session:
         reg("/org/cheetah/Session", SESSION, self.on_session, lambda *a: V("b", self.locked))
         for p in ("/org/freedesktop/ScreenSaver", "/ScreenSaver"): reg(p, SAVER, self.on_saver)
         reg("/org/gnome/SessionManager", MANAGER, self.on_manager, lambda c, s, p, i, n: V("b", True) if n == "SessionIsActive" else V("s", "cheetah"))
+        from .portal import Settings
+        self.portal = Settings(self.bus, self.conf)
         for n in ("org.freedesktop.ScreenSaver", "org.gnome.SessionManager"): Gio.bus_own_name_on_connection(self.bus, n, Gio.BusNameOwnerFlags.NONE, None, None)
 
     def on_session(self, c, sender, path, iface, m, args, inv):
@@ -328,7 +330,7 @@ class Session:
         if self.path:
             sub("org.freedesktop.login1.Session", "Lock", self.path, lambda *a: self.lock()); sub("org.freedesktop.login1.Session", "Unlock", self.path, lambda *a: self.unlock())
         sub("org.freedesktop.UPower", "PropertiesChanged", "/org/freedesktop/UPower", lambda c, s, p, i, n, a: "LidIsClosed" in a.unpack()[1] and self.lid_moved(a.unpack()[1]["LidIsClosed"]))
-        self.take_guard(); self.lid()
+        self.take_guard(); self.lid(); self.button()
 
     def inhibitor(self, what, why, mode):
         try: r, fds = self.sys.call_with_unix_fd_list_sync(*LOGIN, "Inhibit", V("(ssss)", (what, "Cheetah", why, mode)), None, 0, 3000, None, None); return fds.get(r.unpack()[0])
@@ -352,6 +354,10 @@ class Session:
         mine = self.conf.get("power", "lid") != "suspend"
         if mine and self.lid_guard is None: self.lid_guard = self.inhibitor("handle-lid-switch", "The lid is set up in System Preferences", "block")
         elif not mine and self.lid_guard is not None: os.close(self.lid_guard); self.lid_guard = None
+
+    def button(self):
+        """logind would shut down at once. The window manager passes the key on to the shell, which asks first."""
+        if not DRY and self.sys and self.button_guard is None: self.button_guard = self.inhibitor("handle-power-key", "Cheetah asks what to do", "block")
 
     def lid_moved(self, closed):
         if closed and not self.lid_closed and self.conf.get("power", "lid") == "lock": self.lock()

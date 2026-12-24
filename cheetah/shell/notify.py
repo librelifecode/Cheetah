@@ -1,10 +1,15 @@
-"""Notifications (org.freedesktop.Notifications) and the volume/brightness bezel."""
+"""Notifications (org.freedesktop.Notifications) and the volume/brightness bezel.
+
+A notification nobody reacted to stays open, as its program sees it: its bubble goes, and
+it waits in the list under the bell in the menu bar. Do Not Disturb puts it there at once."""
 import os
 import re
+import time
 
 import cairo
 from .. import config
 from ..config import conf
+from .. import appdb
 from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, label, hbox, vbox, rounded, see_through, themed_icon
 
 XML = """<node><interface name="org.freedesktop.Notifications">
@@ -14,6 +19,8 @@ XML = """<node><interface name="org.freedesktop.Notifications">
 <method name="GetServerInformation"><arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/></method>
 <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal><signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal></interface></node>"""
 PATH, IFACE = "/org/freedesktop/Notifications", "org.freedesktop.Notifications"
+PICTURES = ("image-data", "image_data", "icon_data")
+MOST = 50                                                           # missed notifications that are kept
 
 
 def glass(win, radius=8, fill=None, stripes=True, edge=None):
@@ -48,10 +55,26 @@ def safe_markup(s):
     except GLib.Error: return GLib.markup_escape_text(re.sub(r"</?[biu]>", "", s))
 
 
+def plain(s):
+    """The words of a body, without its tags."""
+    try: return Pango.parse_markup(safe_markup(s), -1, "\0")[2].strip()
+    except GLib.Error: return s.strip()
+
+
+class Note:
+    """What a program sent."""
+
+    def __init__(self, ident, app, icon, title, body, actions, hints, sender):
+        self.ident, self.app, self.icon, self.title, self.body, self.actions, self.hints, self.sender, self.when = ident, app, icon, title, body, actions, hints, sender, time.time()
+
+    def opens(self): return "default" in self.actions[::2]
+
+
 class Bubble(Gtk.Window):
-    def __init__(self, server, ident, app, icon, title, body, actions, hints, timeout):
+    def __init__(self, server, note, timeout):
+        ident, app, icon, title, body, actions, hints = note.ident, note.app, note.icon, note.title, note.body, note.actions, note.hints
         super().__init__(type=Gtk.WindowType.POPUP, type_hint=Gdk.WindowTypeHint.NOTIFICATION)
-        self.server, self.ident, self._timer = server, ident, 0
+        self.server, self.note, self.ident, self._timer = server, note, ident, 0
         glass(self)
         pic = self.picture(app, icon, hints)
         pic.set_valign(Gtk.Align.START)
@@ -82,7 +105,7 @@ class Bubble(Gtk.Window):
         self.show_all()
 
     def picture(self, app, icon, hints):
-        for k in ("image-data", "image_data", "icon_data"):
+        for k in PICTURES:
             if k in hints:
                 w, h, stride, alpha, bits, ch, data = hints[k]
                 try:
@@ -122,6 +145,7 @@ class Bubble(Gtk.Window):
 class Notifier:
     def __init__(self, bus, monitor):
         self.bus, self.monitor, self.bubbles, self.next, self.clicks = bus, monitor, [], 1, {}       # clicks: what the shell itself does
+        self.missed, self.unseen, self.listeners = [], False, []      # missed: newest first
         bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.call, None, None)
         Gio.bus_own_name_on_connection(bus, IFACE, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE, None, None)
 
@@ -129,11 +153,13 @@ class Notifier:
         if method == "GetCapabilities": inv.return_value(GLib.Variant("(as)", (["body", "body-markup", "actions", "icon-static", "persistence"],)))
         elif method == "GetServerInformation": inv.return_value(GLib.Variant("(ssss)", ("Cheetah", "Cheetah", "1.0", "1.2")))
         elif method == "CloseNotification":
-            for b in [b for b in self.bubbles if b.ident == args.unpack()[0]]: b.close(3)
+            i = args.unpack()[0]
+            for b in [b for b in self.bubbles if b.ident == i]: b.close(3)
+            for n in [n for n in self.missed if n.ident == i]: self.drop(n, 3)
             inv.return_value(None)
         else:
             app, rid, icon, title, body, actions, hints, timeout = args.unpack()
-            inv.return_value(GLib.Variant("(u)", (self.show(app, title, body, icon, actions, hints, timeout, rid),)))
+            inv.return_value(GLib.Variant("(u)", (self.show(app, title, body, icon, actions, hints, timeout, rid, sender=sender),)))
 
     def senders_file(self): return os.path.join(os.path.dirname(config.path()), "notifiers")
 
@@ -149,23 +175,30 @@ class Notifier:
             with open(self.senders_file(), "a") as f: f.write(app + "\n")
         except OSError: pass
 
-    def wanted(self, app, hints):
+    def wanted(self, app):
         if not conf.get("notifications", "enabled"): return False
-        if app in [m for m in conf.get("notifications", "muted").split(";") if m]: return False
-        return not conf.get("notifications", "quiet") or (hints or {}).get("urgency") == 2
+        return app not in [m for m in conf.get("notifications", "muted").split(";") if m]
 
-    def show(self, app, title, body="", icon="", actions=(), hints=None, timeout=-1, replaces=0, clicked=None):
-        self.note_sender(app)
-        if not self.wanted(app, hints):
+    @staticmethod
+    def held(hints): return conf.get("notifications", "quiet") and hints.get("urgency") != 2
+
+    def show(self, app, title, body="", icon="", actions=(), hints=None, timeout=-1, replaces=0, clicked=None, sender=None):
+        self.note_sender(app); hints = hints or {}
+        if not self.wanted(app):
             ident = replaces or self.next
             if not replaces: self.next += 1
+            for b in [b for b in self.bubbles if b.ident == replaces]: b.hold(); self.bubbles.remove(b); b.destroy()
+            self.missed = [n for n in self.missed if n.ident != replaces]; self.clicks.pop(ident, None); self.tell(); self.arrange()
             GLib.idle_add(lambda: self.emit("NotificationClosed", GLib.Variant("(uu)", (ident, 3))) and False)
             return ident
         ident = replaces
         for b in [b for b in self.bubbles if b.ident == replaces]: b.hold(); self.bubbles.remove(b); b.destroy()
         if not ident: ident, self.next = self.next, self.next + 1
         if clicked: self.clicks[ident] = clicked
-        self.bubbles.append(Bubble(self, ident, app, icon, title, body, list(actions), hints or {}, timeout))
+        note = Note(ident, app, icon, title, body, list(actions), hints, sender)
+        if any(n.ident == ident for n in self.missed): self.missed = [n for n in self.missed if n.ident != ident]; self.tell()
+        if self.held(hints): self.miss(note); self.arrange(); return ident
+        self.bubbles.append(Bubble(self, note, timeout))
         if len(self.bubbles) > 5: self.bubbles[0].close(1)
         self.arrange()
         if conf.get("notifications", "sound") and GLib.find_program_in_path("canberra-gtk-play"):
@@ -186,9 +219,56 @@ class Notifier:
 
     def closed(self, b, why):
         if b in self.bubbles: self.bubbles.remove(b)
-        self.clicks.pop(b.ident, None)
-        self.emit("NotificationClosed", GLib.Variant("(uu)", (b.ident, why)))
+        if why == 1: self.miss(b.note)
+        else: self.over(b.ident, why)
         self.arrange()
+
+    def over(self, ident, why):
+        self.clicks.pop(ident, None)
+        self.emit("NotificationClosed", GLib.Variant("(uu)", (ident, why)))
+
+    # --- the ones nobody saw
+    def tell(self):
+        for f in list(self.listeners): f()
+
+    def miss(self, note):
+        """Keep it, unless its program says that it is only worth a moment."""
+        if note.hints.get("transient"): self.over(note.ident, 1); return
+        note.hints = {k: v for k, v in note.hints.items() if k not in PICTURES}        # they can be large, and the list does not show them
+        self.missed.insert(0, note); self.unseen = True
+        for n in self.missed[MOST:]: self.over(n.ident, 1)
+        del self.missed[MOST:]
+        self.tell()
+
+    def drop(self, note, why=2):
+        if note not in self.missed: return
+        self.missed.remove(note); self.over(note.ident, why); self.tell()
+
+    def clear(self):
+        for n in list(self.missed): self.drop(n)
+
+    def seen(self):
+        if self.unseen: self.unseen = False; self.tell()
+
+    def alive(self, name):
+        try: return self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", (name,)), None, 0, 1000, None).unpack()[0]
+        except GLib.Error: return False
+
+    def app_of(self, note):
+        """The program it came from, if it can be told."""
+        ident = note.hints.get("desktop-entry") or ""
+        a = appdb.db().get(ident if ident.endswith(".desktop") else ident + ".desktop") if ident else None
+        return a or next((a for a in appdb.db().visible() if note.app and a.get_name().casefold() == note.app.casefold()), None)
+
+    def open(self, note):
+        """Chosen from the list: what a click on the bubble would have done, or else just the program."""
+        fn = self.clicks.get(note.ident)
+        if fn and note.opens(): fn("default")
+        elif note.opens() and note.sender and self.alive(note.sender): self.emit("ActionInvoked", GLib.Variant("(us)", (note.ident, "default")))
+        else:
+            a = self.app_of(note)
+            if a: appdb.launch(a)
+        self.drop(note)
 
     def emit(self, sig, v): self.bus.emit_signal(None, PATH, IFACE, sig, v)
 

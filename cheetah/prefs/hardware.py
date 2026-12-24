@@ -218,6 +218,7 @@ class Energy(Pane):
         self.row("Put the computer to sleep after:" if not bat else "On the power adapter, sleep after:", self.times("sleep_ac"))
         if bat: self.row("On the battery, sleep after:", self.times("sleep_battery"))
         if bat or os.path.exists("/proc/acpi/button/lid"): self.row("When the lid is closed:", self.pop("power", "lid", [("suspend", "Sleep"), ("lock", "Lock the screen"), ("nothing", "Do nothing")]))
+        self.row("When the power button is pressed:", self.pop("power", "button", [("ask", "Ask what to do"), ("sleep", "Sleep"), ("shutdown", "Shut down"), ("nothing", "Do nothing")]))
         self.row(None, self.check("power", "lock_on_sleep", "Ask for my password after sleep"))
         self.pack_start(label("Playing movies and programs that ask for it keep the computer awake.", "aqua-small", x=.5), False, False, 0)
 

@@ -40,7 +40,7 @@ THEMES := $(wildcard data/themes/Cheetah*)
 
 install: all
 	install -d $(BIN) $(LIB) $(DATA)/cheetah $(DATA)/applications $(DATA)/icons $(DATA)/themes $(DATA)/xsessions $(DATA)/man/man7 \
-	  $(DATA)/doc/cheetah-desktop $(DATA)/xdg-desktop-portal $(ETC)/xdg/cheetah $(ETC)/pam.d
+	  $(DATA)/doc/cheetah-desktop $(DATA)/xdg-desktop-portal/portals $(ETC)/xdg/cheetah $(ETC)/pam.d
 	install -m755 build/cheetah-wm build/cheetah-tray build/cheetah-lock $(BIN)
 	cp -P --preserve=mode,links bin/* $(BIN)
 	rm -rf $(LIB)/cheetah && cp -r cheetah $(LIB)/ && find $(LIB) -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -54,6 +54,7 @@ install: all
 	install -m644 LICENSE $(DATA)/doc/cheetah-desktop/copyright
 	install -m644 README.md $(DATA)/doc/cheetah-desktop/
 	install -m644 data/etc/cheetah-portals.conf $(DATA)/xdg-desktop-portal/
+	install -m644 data/etc/cheetah.portal $(DATA)/xdg-desktop-portal/portals/
 	install -m644 data/etc/cheetah-lock.pam $(ETC)/pam.d/cheetah-lock
 	[ -e $(ETC)/xdg/cheetah/cheetah.conf ] || install -m644 data/etc/cheetah.conf $(ETC)/xdg/cheetah/cheetah.conf
 
@@ -61,7 +62,7 @@ uninstall:
 	for f in cheetah-wm cheetah-tray cheetah-lock $(notdir $(wildcard bin/*)); do rm -f "$(BIN)/$$f"; done
 	rm -rf $(LIB) $(DATA)/cheetah $(DATA)/icons/Cheetah $(addprefix $(DATA)/themes/,$(notdir $(THEMES))) $(DATA)/doc/cheetah-desktop
 	rm -f $(DATA)/applications/org.cheetah.*.desktop $(DATA)/applications/cheetah-mimeapps.list $(DATA)/xsessions/cheetah.desktop \
-	  $(DATA)/man/man7/cheetah.7 $(DATA)/xdg-desktop-portal/cheetah-portals.conf $(ETC)/pam.d/cheetah-lock $(ETC)/xdg/cheetah/cheetah.conf
+	  $(DATA)/man/man7/cheetah.7 $(DATA)/xdg-desktop-portal/cheetah-portals.conf $(DATA)/xdg-desktop-portal/portals/cheetah.portal $(ETC)/pam.d/cheetah-lock $(ETC)/xdg/cheetah/cheetah.conf
 
 # ---- a Debian package, without debhelper ----
 ARCH  := $(shell dpkg --print-architecture 2>/dev/null)

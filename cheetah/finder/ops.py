@@ -3,11 +3,13 @@ undo list live on the main loop.
 
 Rules that keep files safe: a source is only removed once its own copy is
 complete, links are never followed when deleting, deleting stops at the edge of
-a disk, and an existing file is only replaced after the person says so."""
+a disk, and an existing file is only replaced after the person says so. It then goes to
+the Trash, where undo finds it."""
 import os
 import shutil
 import threading
 import time
+from urllib.parse import unquote
 
 from ..config import conf
 from ..ui import Gdk, Gio, GLib, Gtk, alert, human_size, label, vbox, hbox, button, themed_icon
@@ -128,7 +130,8 @@ class Job:
     def __init__(self, title, verb, work, parent=None, done=None):
         self.title, self.verb, self.work, self.parent, self.done = title, verb, work, parent, done
         self.cancel, self.total, self.count, self.bytes, self.items = Gio.Cancellable(), 0, 0, 0, 0
-        self.current, self.policy, self.errors, self.made, self.row = "", None, [], [], None
+        self.current, self.policy, self.errors, self.row = "", None, [], None
+        self.arrived, self.log, self.emptied = [], [], []            # what is new, how to undo it, and folders that were merged away
         self.started, self.asking = time.monotonic(), False
         running.append(self)
         self.tick = GLib.timeout_add(120, self.show)
@@ -159,6 +162,10 @@ class Job:
         ev.wait()
         self.asking = False; self.started += time.monotonic() - t          # thinking is not working time
         return box[0]
+
+    def came(self, src, dst, mark=None):
+        """src is now at dst. mark tells which item in the Trash was there before."""
+        self.arrived.append(dst); self.log.append((src, dst, mark))
 
     def problem(self, text, detail, many):
         """Something went wrong with one item: skip it or stop."""
@@ -242,6 +249,7 @@ def conflict(job, src, dst, many):
         except GLib.Error: return "unknown"
     detail = "New: %s\nExisting: %s" % (when(src), when(dst))
     if folders: detail = "Merging adds the new items to the folder that is already there.\n\n" + detail
+    else: detail += "\n\n" + ("Replace puts the existing one in the Trash." if can_trash(dst) else "There is no Trash here, so Replace deletes the existing one for good.")
     doit = "Merge" if folders else "Replace"
 
     def show(ans):
@@ -256,32 +264,30 @@ def conflict(job, src, dst, many):
 
 
 def transfer(job, src, dst, move, many, top=True):
-    """Copy or move one item. True if everything in it arrived."""
+    """Copy or move one item. True if everything in it arrived. top: undoing the job has to know about it by itself."""
     job.check()
     job.current = name_of(src)
-    replace = False
+    merge = False
     if exists(dst):
         what = conflict(job, src, dst, many)
         if what == "skip": return False
         if what == "keep": dst = free_name(dst.get_parent(), name_of(dst), is_folder=is_dir(src))
-        elif is_dir(src) != is_dir(dst):                            # a file and a folder: set the old one aside in the Trash
-            dst.trash(job.cancel)
-        else: replace = True
+        elif is_dir(src) and is_dir(dst): merge = True
+        else: return replace(job, src, dst, move, many)
     folder = is_dir(src)
-    if move and not (folder and replace):
+    if move and not merge:
         try:
-            src.move(dst, F.NOFOLLOW_SYMLINKS | F.NO_FALLBACK_FOR_MOVE | (F.OVERWRITE if replace else F.NONE), job.cancel, None, None)
-            if top: job.made.append((src, dst, replace))
+            src.move(dst, F.NOFOLLOW_SYMLINKS | F.NO_FALLBACK_FOR_MOVE, job.cancel, None, None)
+            if top: job.came(src, dst)
             job.count += 1
             return True
         except GLib.Error as e:
             if not is_err(e, E.NOT_SUPPORTED, E.WOULD_RECURSE, E.WOULD_MERGE): return failed(job, src, dst, e, many)
     if not folder:
         base = job.bytes
-        new = not replace
-        try: src.copy(dst, F.NOFOLLOW_SYMLINKS | (F.OVERWRITE if replace else F.NONE), job.cancel, lambda n, t, *a: setattr(job, "bytes", base + n), None)
+        try: src.copy(dst, F.NOFOLLOW_SYMLINKS, job.cancel, lambda n, t, *a: setattr(job, "bytes", base + n), None)
         except GLib.Error as e:
-            if new and not is_err(e, E.EXISTS):                      # never leave half a file behind
+            if not is_err(e, E.EXISTS):                              # never leave half a file behind
                 try: dst.delete(None)
                 except GLib.Error: pass
             return failed(job, src, dst, e, many)
@@ -289,22 +295,75 @@ def transfer(job, src, dst, move, many, top=True):
         if move:
             try: src.delete(job.cancel)
             except GLib.Error as e: return failed(job, src, dst, e, many)
-        if top: job.made.append((src, dst, replace))
+        if top: job.came(src, dst)
         return True
     try:
-        if not replace: dst.make_directory(job.cancel)
+        if not merge: dst.make_directory(job.cancel)
         kids = [i.get_name() for i in src.enumerate_children("standard::name", NOFOLLOW, job.cancel)]
     except GLib.Error as e: return failed(job, src, dst, e, many)
-    if top: job.made.append((src, dst, replace))
+    if top: job.arrived.append(dst) if merge else job.came(src, dst)
     ok = True
-    for n in kids: ok = transfer(job, src.get_child(n), dst.get_child(n), move, True, False) and ok
-    if not replace:
+    for n in kids: ok = transfer(job, src.get_child(n), dst.get_child(n), move, True, merge and top) and ok
+    if not merge:
         try: src.copy_attributes(dst, F.NOFOLLOW_SYMLINKS, job.cancel)
         except GLib.Error: pass
     if move and ok:
         try: src.delete(job.cancel)                                  # only works once it is empty
         except GLib.Error as e: return failed(job, src, dst, e, many)
+        if merge: job.emptied.append(src)
     return ok
+
+
+def ident(f):
+    """What stays the same about a file when it moves within its disk."""
+    try: s = os.lstat(f.get_path())
+    except (OSError, TypeError): return None
+    return s.st_dev, s.st_ino
+
+
+def replace(job, src, dst, move, many):
+    """Put src where dst is. The new one arrives under a name of its own first and the old one then goes
+    to the Trash, so that both are safe whatever happens. Without a Trash the old one is overwritten."""
+    if not (can_trash(dst) and ident(dst)) and not is_dir(src) and not is_dir(dst): return overwrite(job, src, dst, move, many)
+    new, mark = free_name(dst.get_parent(), name_of(dst), is_folder=is_dir(src)), ident(dst)
+    ok = transfer(job, src, new, move, many, False)
+    if not ok and not is_dir(new): return False                      # for a folder, the person chose to go on without some of it
+    try:
+        dst.trash(job.cancel)
+        try: new.move(dst, F.NOFOLLOW_SYMLINKS | F.NO_FALLBACK_FOR_MOVE, None, None, None)
+        except GLib.Error:
+            old = in_trash(dst, mark)
+            if old: bring_back(job, old, dst)
+            raise
+    except GLib.Error as e:
+        if is_err(e, E.NOT_SUPPORTED) and not is_dir(new) and not is_dir(dst) and exists(dst):        # no Trash here after all
+            try: new.move(dst, F.NOFOLLOW_SYMLINKS | F.OVERWRITE, None, None, None); job.arrived.append(dst); return True
+            except GLib.Error as x: e = x
+        try: new.move(src, F.NOFOLLOW_SYMLINKS, None, None, None) if move else remove_tree(job, new)
+        except GLib.Error: pass
+        return failed(job, src, dst, e, many)
+    job.came(src, dst, mark)
+    return ok
+
+
+def can_trash(f):
+    try: return f.query_info("access::can-trash", NOFOLLOW, None).get_attribute_boolean("access::can-trash")
+    except GLib.Error: return False
+
+
+def overwrite(job, src, dst, move, many):
+    base = job.bytes
+    try:
+        if move:
+            try: src.move(dst, F.NOFOLLOW_SYMLINKS | F.NO_FALLBACK_FOR_MOVE | F.OVERWRITE, job.cancel, None, None); job.arrived.append(dst); return True
+            except GLib.Error as e:
+                if not is_err(e, E.NOT_SUPPORTED, E.WOULD_RECURSE, E.WOULD_MERGE): raise
+        src.copy(dst, F.NOFOLLOW_SYMLINKS | F.OVERWRITE, job.cancel, lambda n, t, *a: setattr(job, "bytes", base + n), None)
+        if move: src.delete(job.cancel)
+    except GLib.Error as e: return failed(job, src, dst, e, many)
+    finally: job.count += 1
+    job.arrived.append(dst)
+    return True
 
 
 def failed(job, src, dst, e, many):
@@ -331,7 +390,6 @@ def copy_or_move(uris, dest_uri, move=False, parent=None, done=None, record=True
         alert(parent if not getattr(parent, "is_desktop", False) else None, "“%s” cannot be put inside itself." % name_of(bad)); return
     if move: srcs = [s for s in srcs if not (s.get_parent() and s.get_parent().equal(dest))]
     if not srcs: return
-    pairs = []
 
     def work(job):
         local = [s for s in srcs]
@@ -355,13 +413,17 @@ def copy_or_move(uris, dest_uri, move=False, parent=None, done=None, record=True
             transfer(job, s, d, move, len(local) > 1)
 
     def finished(job):
-        clean = [(a, b) for a, b, rep in job.made if not rep]
-        if record and clean:
-            pairs.extend(clean)
-            word = plural(len(clean), "Item") if len(clean) > 1 else "“%s”" % name_of(clean[0][0])
-            if move: history.push("Move of " + word, lambda: move_back(clean, parent), lambda: copy_or_move([a.get_uri() for a, _ in clean], dest_uri, True, parent, record=False))
-            else: history.push("Copy of " + word, lambda: trash([b.get_uri() for _, b in clean], parent, record=False), lambda: copy_or_move(uris, dest_uri, False, parent, record=False))
-        if done: done([b for _, b, _ in job.made])
+        if record and job.log:
+            word = plural(len(job.log), "Item") if len(job.log) > 1 else "“%s”" % name_of(job.log[0][0])
+            title = ("Move of " if move else "Copy of ") + word
+            if any(mark or not b.get_parent().equal(dest) for _, b, mark in job.log):       # something was replaced or merged
+                was = dict(log=job.log, emptied=job.emptied)
+                history.push(title, lambda: take_back(was, move, parent), lambda: again(was, move, parent))
+            else:
+                pairs = [(a, b) for a, b, _ in job.log]
+                if move: history.push(title, lambda: move_back(pairs, parent), lambda: copy_or_move([a.get_uri() for a, _ in pairs], dest_uri, True, parent, record=False))
+                else: history.push(title, lambda: trash([b.get_uri() for _, b in pairs], parent, record=False), lambda: copy_or_move(uris, dest_uri, False, parent, record=False))
+        if done: done([b for b in job.arrived if b.get_parent().equal(dest)])
     n = len(srcs)
     what = plural(n, "item") if n > 1 else "“%s”" % name_of(srcs[0])
     return Job("%s %s to “%s”" % ("Moving" if move else "Copying", what, name_of(dest) if dest.get_uri() != "file:///" else "/"), "Moving" if move else "Copying", work, parent, finished)
@@ -386,6 +448,39 @@ def link(uris, dest_uri, parent=None, done=None):
         except GLib.Error as e: alert(parent, "The alias could not be made.", explain(e)); break
     if made: history.push("Make Alias", lambda: trash([m.get_uri() for m in made], parent, record=False), lambda: link(uris, dest_uri, parent))
     if done: done(made)
+
+
+def take_back(was, moved, parent):
+    """Undo of a job that replaced or merged something: the new items leave, and the old ones come back out of the Trash."""
+    def work(job):
+        for f in reversed(was["emptied"]):
+            if not exists(f): f.make_directory_with_parents(job.cancel)
+        for a, b, mark in reversed(was["log"]):
+            job.check(); old = None
+            if mark:
+                old = in_trash(b, mark)
+                if not old: job.problem("The “%s” that was replaced is no longer in the Trash." % name_of(b), "The new one was left where it is.", len(was["log"]) > 1); continue
+            if exists(b):
+                if moved:
+                    if not _return(job, b, a, True): continue
+                else:
+                    try: b.trash(job.cancel)
+                    except GLib.Error as e: job.problem("“%s” could not be moved to the Trash." % name_of(b), explain(e), len(was["log"]) > 1); continue
+            if old: bring_back(job, old, b)
+    return Job("Undoing the " + ("move" if moved else "copy"), "Moving", work, parent)
+
+
+def again(was, moved, parent):
+    """Redo of the same."""
+    def work(job):
+        job.policy = "replace-all"
+        for a, b, _ in was["log"]: transfer(job, a, b, moved, len(was["log"]) > 1)
+        for f in was["emptied"]:
+            try: f.delete(job.cancel)
+            except GLib.Error: pass                                  # something else is in it by now
+
+    def finished(job): was["log"] = job.log                          # the Trash holds other copies now
+    return Job("Moving again" if moved else "Copying again", "Moving" if moved else "Copying", work, parent, finished)
 
 
 # --- trash and delete
@@ -463,6 +558,34 @@ def trash_entries():
     return out
 
 
+def trash_folders(f):
+    """Where the Trash of the disk f is on may keep its things: in the home folder or at the top of the disk."""
+    out, top = [os.path.join(GLib.get_user_data_dir(), "Trash")], os.path.realpath(os.path.dirname(f.get_path()))
+    while not os.path.ismount(top): top = os.path.dirname(top)
+    return out + [os.path.join(top, ".Trash", str(os.getuid())), os.path.join(top, ".Trash-%d" % os.getuid())]
+
+
+def in_trash(f, mark):
+    """(the item in the Trash that used to be f, told from others of that name by its mark, and the note beside it).
+    This looks at the disk, as trash:/// can take a while to list something new."""
+    for d in trash_folders(f):
+        try: names = [e.name for e in os.scandir(os.path.join(d, "files")) if e.inode() == mark[1]]
+        except OSError: continue
+        for n in names:
+            t, note, k = Gio.File.new_for_path(os.path.join(d, "files", n)), os.path.join(d, "info", n + ".trashinfo"), GLib.KeyFile()
+            try: k.load_from_file(note, GLib.KeyFileFlags.NONE); was = unquote(k.get_value("Trash Info", "Path"))
+            except GLib.Error: continue
+            if ident(t) == mark and os.path.basename(was) == f.get_basename(): return t, note
+    return None
+
+
+def bring_back(job, found, f):
+    if not transfer(job, found[0], f, True, True): return False
+    try: os.unlink(found[1])
+    except OSError: pass
+    return True
+
+
 def put_back_paths(uris, parent):
     """Undo of a move to the Trash. The Trash can take a moment to list something new."""
     want = {Gio.File.new_for_uri(u).get_path() for u in uris}
@@ -482,7 +605,7 @@ def put_back_paths(uris, parent):
 def _return(job, a, b, many):
     p = b.get_parent()
     if p and not exists(p): p.make_directory_with_parents(job.cancel)
-    transfer(job, a, b, True, many)
+    return transfer(job, a, b, True, many)
 
 
 def put_back(pairs, parent, done=None):

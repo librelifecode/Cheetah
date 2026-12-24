@@ -73,10 +73,11 @@ class Notifications(Pane):
     def build(self):
         self.form()
         on = self.check("notifications", "enabled", "Show notifications from programs")
-        quiet = self.check("notifications", "quiet", "Do Not Disturb: hold them back, except urgent ones")
+        quiet = self.check("notifications", "quiet", "Do Not Disturb: only list them under the bell, except urgent ones")
         quiet.set_margin_start(18)
         f = lambda *a: quiet.set_sensitive(on.get_active()); f(); on.connect("toggled", f)
         self.row(None, vbox(on, quiet, spacing=4))
+        self.row(None, self.check("menubar", "notifications", "Show the bell in the menu bar"), note="It lists the notifications you missed, until you log out.")
         self.row("Show them at the:", self.pop("notifications", "position", [("top-right", "Top right"), ("top-left", "Top left"), ("bottom-right", "Bottom right"), ("bottom-left", "Bottom left")]))
         self.row("Keep them for:", self.slide("notifications", "seconds", 2, 20, 1, fmt=lambda v: "%d seconds" % v))
         self.row(None, self.check("notifications", "sound", "Play a sound when one arrives"))
