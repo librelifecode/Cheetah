@@ -264,7 +264,7 @@ class MenuBar(Pane):
         self.line(); self.form()
         bat = self.check("menubar", "battery", "Battery, if there is one"); pct = self.check("menubar", "battery_percent", "with the percentage"); pct.set_margin_start(18)
         h = lambda *a: pct.set_sensitive(bat.get_active()); h(); bat.connect("toggled", h)
-        self.row("Also show:", vbox(self.check("menubar", "volume", "Volume"), self.check("menubar", "network", "Network"), bat, pct, self.check("menubar", "workspaces", "Workspaces"), self.check("menubar", "clipboard", "Clipboard history"), spacing=4))
+        self.row("Also show:", vbox(self.check("menubar", "volume", "Volume"), self.check("menubar", "network", "Network"), bat, pct, self.check("menubar", "workspaces", "Workspaces"), self.check("menubar", "clipboard", "Clipboard history"), self.check("menubar", "notifications", "Missed notifications"), spacing=4))
         self.line(); self.form()
         on = self.check("clipboard", "history", "Remember what is copied"); subs = [self.check("clipboard", "paste", "Paste an item as soon as it is chosen"), self.check("clipboard", "keep", "Keep copied text after logging out")]
         f = lambda *a: [s.set_sensitive(on.get_active()) for s in subs]; f(); on.connect("toggled", f)

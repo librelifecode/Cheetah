@@ -18,9 +18,9 @@ ALIAS = {"wallpaper": "desktop", "background": "desktop", "appearance": "general
          "language": "international", "region": "international", "accessibility": "access", "universal-access": "access", "print": "printers", "notify": "notifications"}
 KEYWORDS = {"general": "appearance accent colour blue purple pink red orange green teal graphite lines stripes pinstripes dark mode light night look color theme icons font text size smoothing scroll bar recent items",
             "desktop": "wallpaper background picture photo folder icons rotate", "dock": "magnification size position hide minimize genie bounce",
-            "menubar": "clock time date battery volume network workspaces global menu clipboard history copy paste", "screensaver": "saver lock password idle hot corners",
+            "menubar": "clock time date battery volume network workspaces global menu clipboard history copy paste notifications bell", "screensaver": "saver lock password idle hot corners",
             "login": "startup autostart login items open at login", "displays": "monitor screen resolution rotation brightness mirror refresh",
-            "energy": "power sleep battery lid suspend display", "keyboard": "layout repeat caps lock language input num lock",
+            "energy": "power button sleep battery lid suspend shut down display", "keyboard": "layout repeat caps lock language input num lock",
             "mouse": "trackpad touchpad pointer speed double click scroll natural tap", "sound": "volume speaker microphone output input alert",
             "network": "wifi wireless ethernet vpn ip address proxy", "defaults": "default programs browser mail open with",
             "accounts": "user password picture login account", "datetime": "date time zone clock ntp", "shortcuts": "keyboard shortcuts keys commands hotkeys",

@@ -41,6 +41,7 @@ static const struct { const char *action, *def; } defaults[] = {
     { "finder",             "Super+e" },
     { "force-quit",         "Super+Alt+Escape;Ctrl+Alt+Escape" },
     { "logout",             "Super+Shift+q;Ctrl+Alt+Delete" },
+    { "power-button",       "XF86PowerOff" },
     { "lock",               "Super+l;Ctrl+Alt+l" },
     { "grab-screen",        "Super+Shift+3;Print" },
     { "grab-selection",     "Super+Shift+4;Shift+Print" },

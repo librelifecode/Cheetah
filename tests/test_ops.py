@@ -148,6 +148,89 @@ class Ops(unittest.TestCase):
             self.assertEqual(tree(s), want); self.assertEqual(os.listdir(other), [])
         finally: shutil.rmtree(other, ignore_errors=True)
 
+    # --- replacing
+    def undo(self): ops.history.undo(); pump(lambda: not ops.running)
+    def redo(self): ops.history.redo(); pump(lambda: not ops.running)
+
+    def need_trash(self):
+        if not ops.can_trash(Gio.File.new_for_path(self.make("probe"))): self.skipTest("no Trash on this disk")
+        os.unlink(self.path("probe"))
+
+    def test_replace_can_be_undone(self):
+        self.need_trash()
+        for move in (False, True):
+            self.make("one/f.txt", b"new"); self.make("two/f.txt", b"old")
+            before = tree(self.d); self.answers = ["Replace"]
+            wait(ops.copy_or_move([uri(self.path("one/f.txt"))], uri(self.path("two")), move))
+            after = tree(self.d)
+            self.assertEqual(after["two/f.txt"], b"new"); self.assertEqual("one/f.txt" in after, not move)
+            for _ in range(2):
+                self.undo(); self.assertEqual(tree(self.d), before)
+                self.redo(); self.assertEqual(tree(self.d), after)
+            self.undo(); self.assertEqual(self.answers, [])
+
+    def test_replacing_twice_brings_back_the_right_one(self):
+        self.need_trash()
+        self.make("a/f", b"A"); self.make("b/f", b"B"); self.make("dst/f", b"first")
+        for n in "ab": self.answers = ["Replace"]; wait(ops.copy_or_move([uri(self.path(n, "f"))], uri(self.path("dst"))))
+        now = lambda: tree(self.path("dst"))
+        self.assertEqual(now(), {"f": b"B"})
+        self.undo(); self.assertEqual(now(), {"f": b"A"}); self.undo(); self.assertEqual(now(), {"f": b"first"})
+        self.redo(); self.redo(); self.assertEqual(now(), {"f": b"B"}); self.undo(); self.undo(); self.assertEqual(now(), {"f": b"first"})
+
+    def test_replace_inside_a_merge_can_be_undone(self):
+        self.need_trash()
+        for move in (False, True):
+            self.make("one/F/same", b"mine"); self.make("one/F/new", b"n"); self.make("one/F/sub/x", b"1"); self.make("two/F/same", b"theirs"); self.make("two/F/sub/x", b"2"); self.make("two/F/kept", b"k")
+            before = tree(self.d); self.answers = ["Merge", ("Replace", True)]
+            wait(ops.copy_or_move([uri(self.path("one/F"))], uri(self.path("two")), move))
+            after = tree(self.d)
+            self.assertEqual(tree(self.path("two/F")), {"same": b"mine", "new": b"n", "sub": None, "sub/x": b"1", "kept": b"k"}); self.assertEqual("one/F" in after, not move)
+            self.undo(); self.assertEqual(tree(self.d), before)
+            self.redo(); self.assertEqual(tree(self.d), after)
+            self.undo(); self.assertEqual(tree(self.d), before)
+
+    def test_a_file_and_a_folder_replace_each_other(self):
+        self.need_trash()
+        self.make("one/F/x", b"1"); self.make("two/F", b"a file")
+        for src, dst in (("one/F", "two"), ("two/F", "one")):
+            before = tree(self.d); self.answers = ["Replace"]
+            wait(ops.copy_or_move([uri(self.path(src))], uri(self.path(dst))))
+            self.assertEqual(tree(self.path(dst, "F")) if src == "one/F" else tree(self.path(dst))["F"], {"x": b"1"} if src == "one/F" else b"a file")
+            self.undo(); self.assertEqual(tree(self.d), before)
+
+    def test_undo_when_the_trash_was_emptied(self):
+        self.need_trash()
+        self.make("one/f", b"new"); old = Gio.File.new_for_path(self.make("two/f", b"old")); mark = ops.ident(old); self.answers = ["Replace"]
+        wait(ops.copy_or_move([uri(self.path("one/f"))], uri(self.path("two"))))
+        for p in ops.in_trash(old, mark): os.unlink(p.get_path() if isinstance(p, Gio.File) else p)      # only ours: this may be a real Trash
+        self.answers = ["Skip"]
+        self.undo()
+        self.assertEqual(tree(self.path("two")), {"f": b"new"}); self.assertIn("no longer in the Trash", self.asked[-1])
+
+    def test_replace_without_a_trash(self):
+        self.make("one/f", b"new"); self.make("two/f", b"old")
+        real, ops.can_trash = ops.can_trash, lambda f: False
+        try:
+            for move in (False, True):
+                self.answers = ["Replace"]; wait(ops.copy_or_move([uri(self.path("one/f"))], uri(self.path("two")), move))
+                self.assertEqual(tree(self.path("two")), {"f": b"new"}); self.assertEqual(ops.history.undos, [])
+        finally: ops.can_trash = real
+
+    def test_a_failed_replace_keeps_the_old_one(self):
+        self.make("one/f", b"new"); self.make("two/f", b"old"); before = tree(self.d)
+        real = Gio.File.trash
+
+        def no(self_, c): raise GLib.Error.new_literal(Gio.io_error_quark(), "no", Gio.IOErrorEnum.PERMISSION_DENIED)
+        cls = type(Gio.File.new_for_path("/"))
+        cls.trash = no
+        real_can, ops.can_trash = ops.can_trash, lambda f: True
+        try:
+            for move in (False, True):
+                self.answers = ["Replace", "Skip"]; wait(ops.copy_or_move([uri(self.path("one/f"))], uri(self.path("two")), move))
+                self.assertEqual(tree(self.d), before)
+        finally: del cls.trash; ops.can_trash = real_can; self.assertEqual(Gio.File.trash, real)
+
     # --- delete and trash
     def test_delete_does_not_follow_links(self):
         self.make("precious/keep", b"!"); self.make("junk/x", b"")

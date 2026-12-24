@@ -4,6 +4,14 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Since version 1.4.0
+
+- The power button asks before the computer shuts down. System Preferences, Energy Saver, can make it sleep, shut down at once or do nothing instead.
+- A bell in the menu bar lists the notifications you missed. Click one to open it. Do Not Disturb puts new ones there instead of throwing them away.
+- Dark mode reaches browsers, newer GNOME programs and Flatpaks that follow the desktop's light or dark setting. They change at once.
+- Super-Space finds your files and works out sums such as 12*7 or 20% of 80. Return copies the answer.
+- Replace in the Finder puts the old file in the Trash, and Undo brings it back, also after merging folders.
+
 ## Version 1.4.0
 
 - Six more colours beside Blue and Graphite: Purple, Pink, Red, Orange, Green and Teal, each with a desktop picture to match. System Preferences, General, Appearance.

@@ -112,7 +112,7 @@ package) or Qt's own support is there. Programs that offer no menus keep them in
 
 | | |
 |---|---|
-| Super+Space | open a program or file, or work out a sum |
+| Super+Space | open a program or file, or work out a sum (Return copies the answer) |
 | Super+E | Finder |
 | Ctrl+Alt+T | Terminal |
 | Super+D | show the desktop |
