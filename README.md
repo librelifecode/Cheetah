@@ -15,6 +15,12 @@ And in dark mode:
 
 ![The same desktop in dark mode](docs/screenshot-dark.png)
 
+Watch the ad (56 seconds, with sound). **Warning: it has bright flashes and fast movement.**
+
+[![The Cheetah name and paw, from the end of the ad. Click to go to the video.](docs/ad-poster.jpg)](https://librelifecode.github.io/Cheetah/#ad)
+
+The "old school icons" in the ad are an optional [icon theme](#icon-themes) by B00merang Artwork, not part of Cheetah.
+
 All artwork, the icons included, is original, drawn by the scripts in `tools/` and under this
 project's licence. This project has nothing to do with Apple.
 

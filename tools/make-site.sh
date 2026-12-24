@@ -22,5 +22,5 @@ printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
 gpg --batch --yes --clearsign -o "$dist/InRelease" "$dist/Release"
 gpg --batch --yes --armor --detach-sign -o "$dist/Release.gpg" "$dist/Release"
 gpg --batch --export > "$repo/cheetah.gpg"
-cp site/index.html "$out/"
-cp docs/screenshot.png docs/screenshot-dark.png "$out/"
+cp site/index.html site/ad.webm "$out/"
+cp docs/screenshot.png docs/screenshot-dark.png docs/ad-poster.jpg "$out/"
