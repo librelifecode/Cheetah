@@ -9,6 +9,7 @@ A repository goes into ~/.local/share/cheetah/icon-themes/OWNER.NAME, and each t
 in it gets a link in ~/.local/share/icons, where every program looks. The link's name
 starts with "github.", so it can never stand in for a theme of the system."""
 import glob
+import hashlib
 import http.client
 import os
 import posixpath
@@ -57,7 +58,7 @@ ALIASES = {
     "cheetah-expander": "file-roller ark org.gnome.FileRoller",
     "cheetah-preview": "image-viewer eog org.gnome.eog",
     "cheetah-player": "multimedia-video-player quicktime media-player totem org.gnome.Totem multimedia-player",
-    "cheetah-photos": "multimedia-photo-manager shotwell org.gnome.Photos photos",
+    "cheetah-photos": "multimedia-photo-manager shotwell org.gnome.Photos photos f-spot photobook",
     "cheetah-camera": "cheese org.gnome.Cheese camera-photo",
     "cheetah-weather": "weather org.gnome.Weather weather-few-clouds",
     "cheetah-characters": "org.gnome.Characters accessories-character-map gucharmap",
@@ -481,10 +482,45 @@ def add_names(top, big, own, lost):
     return os.path.isdir(folder)
 
 
-def write_index(top, title, dirs, inherits):
-    with open(os.path.join(top, "index.theme"), "w", encoding="utf-8") as f:
-        f.write("[Icon Theme]\nName=%s\nInherits=%s\nExample=folder\nDirectories=%s\n" % (title.replace("\\", "\\\\"), ",".join(inherits), ",".join(d for d, _ in dirs)))
+NAMED = ("cheetah-names", {"Size": 128, "MinSize": 8, "MaxSize": 512, "Type": "Scalable", "Context": "Applications"})
+
+
+def stamp(own):
+    """Changes whenever Cheetah asks for other names than before."""
+    return hashlib.sha256(repr((sorted(ALIASES.items()), sorted(own.items()))).encode()).hexdigest()[:16]
+
+
+def write_index(top, title, dirs, inherits, names):
+    path = os.path.join(top, "index.theme")
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write("[Icon Theme]\nName=%s\nInherits=%s\nExample=folder\nX-Cheetah-Names=%s\nDirectories=%s\n" % (title.replace("\\", "\\\\"), ",".join(inherits), names, ",".join(d for d, _ in dirs)))
         for d, v in dirs: f.write("\n[%s]\n%s" % (d, "".join("%s=%s\n" % x for x in v.items())))
+    os.replace(path + ".new", path)
+
+
+def refresh():
+    """Give the themes fetched earlier the names that a newer Cheetah uses, such as those of its new
+    programs. It works on what is there already, without the network."""
+    icons, own, now = homes()[1], None, None
+    for ident in sorted(os.listdir(icons)) if os.path.isdir(icons) else ():
+        if not store_of(ident): continue
+        top = os.path.realpath(os.path.join(icons, ident)); index = os.path.join(top, "index.theme")
+        if own is None: own = own_names(); now = stamp(own)
+        try:
+            with open(index, encoding="utf-8") as f:
+                if "X-Cheetah-Names=%s\n" % now in f.read(): continue
+            found = read_index(index)
+            if not found: continue
+            title, dirs, inherits = found
+            dirs = [x for x in dirs if x[0] != NAMED[0]]
+            big, folder = drawings(top, dirs), os.path.join(top, NAMED[0])
+            # names of the theme's own that led to a drawing which was dropped; only these links still know where to
+            lost = {}
+            for f in os.listdir(folder) if os.path.isdir(folder) else ():
+                stem, to = os.path.splitext(f)[0], os.path.splitext(os.path.basename(os.path.realpath(os.path.join(folder, f))))[0]
+                if stem not in ALIASES and stem not in own and to in big: lost[stem] = to
+            write_index(top, title, dirs + [NAMED] if add_names(top, big, own, lost) else dirs, inherits, now)
+        except OSError: continue                                       # it goes on as it was
 
 
 def find_themes(root):
@@ -529,8 +565,8 @@ def build(root, store, name):
         for f in names:
             if not os.path.exists(os.path.join(d, f)): os.unlink(os.path.join(d, f))
     for folder, top, title, dirs, inherits, lost in ready:                   # once nothing more goes away
-        if add_names(top, drawings(top, dirs), own, lost): dirs = dirs + [("cheetah-names", {"Size": 128, "MinSize": 8, "MaxSize": 512, "Type": "Scalable", "Context": "Applications"})]
-        write_index(top, title or name, dirs, [beside[x] for x in inherits if x in beside and beside[x] != ids[folder]] + ["Cheetah", "Adwaita", "gnome", "hicolor"])
+        if add_names(top, drawings(top, dirs), own, lost): dirs = dirs + [NAMED]
+        write_index(top, title or name, dirs, [beside[x] for x in inherits if x in beside and beside[x] != ids[folder]] + ["Cheetah", "Adwaita", "gnome", "hicolor"], stamp(own))
     return [(folder, ids[folder]) for folder, *_ in ready]
 
 

@@ -4,6 +4,11 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Since version 1.4.1
+
+- Icon themes from GitHub cover Cheetah's new programs as well. Themes you added before catch up by themselves the next time you log in, so there is no need to add them again.
+- Photos takes its icon from the theme too, where the theme has one that fits.
+
 ## Version 1.4.1
 
 - The power button asks before the computer shuts down. System Preferences, Energy Saver, can make it sleep, shut down at once or do nothing instead.
