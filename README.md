@@ -158,7 +158,8 @@ always has it. The notes are in [`data/updates.md`](data/updates.md): add a head
 Any icon theme on GitHub can take the place of Cheetah's icons: in System Preferences, under General,
 click Add… beside Icons and enter the address of its page. For a theme kept in a folder of a larger
 project, enter the address of that folder. Cheetah downloads it into `~/.local/share`, keeps only its
-PNG and SVG pictures, and uses its own icons for whatever the theme lacks. Add it again to update it.
+PNG and SVG pictures, and uses its own icons for whatever the theme lacks. Add it again to
+update its pictures; new programs of Cheetah get their icons from it at the next login.
 
 The welcome window has a button that does this for one theme, Mac OS X Cheetah by B00merang Artwork,
 whose page states no licence. Nothing is downloaded until you press it.
