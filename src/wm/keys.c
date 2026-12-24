@@ -37,6 +37,7 @@ static const struct { const char *action, *def; } defaults[] = {
     { "launcher",           "Super+space;Alt+F2" },
     { "clipboard",          "Super+v" },
     { "dictionary",         "Super+Shift+d" },
+    { "characters",         "Super+period" },
     { "terminal",           "Ctrl+Alt+t" },
     { "finder",             "Super+e" },
     { "force-quit",         "Super+Alt+Escape;Ctrl+Alt+Escape" },

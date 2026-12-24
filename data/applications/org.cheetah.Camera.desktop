@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+GenericName=Webcam
+Exec=cheetah-camera
+Icon=cheetah-camera
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=webcam;photo;booth;selfie;picture;movie;effects;
+StartupWMClass=org.cheetah.Camera
+StartupNotify=true

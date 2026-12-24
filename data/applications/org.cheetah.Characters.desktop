@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Characters
+GenericName=Character and Emoji Picker
+Exec=cheetah-characters
+Icon=cheetah-characters
+Terminal=false
+Categories=Utility;
+Keywords=emoji;smiley;symbol;unicode;arrow;special;
+StartupWMClass=org.cheetah.Characters
+StartupNotify=true

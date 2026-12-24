@@ -2,7 +2,8 @@
 import json
 import os
 
-from ..ui import EDIT_PLAIN, HELP, App, Gdk, Gio, GLib, Gtk, Pango, alert, file_dialog, popup, run
+from .. import spelling
+from ..ui import EDIT_PLAIN, HELP, App, Gdk, Gio, GLib, Gtk, Pango, alert, file_dialog, popup, run, spawn
 
 COLORS = {"Yellow": ("#fef49c", "#fdea3d"), "Blue": ("#adf4ff", "#7ee3f6"), "Green": ("#b2ff9b", "#8af06c"), "Pink": ("#ffc7e9", "#ff9fd9"), "Purple": ("#d6c9ff", "#b9a6fb"), "Gray": ("#eeeeee", "#d2d2d2")}
 FILE = os.path.join(GLib.get_user_data_dir(), "cheetah", "stickies.json")
@@ -37,6 +38,7 @@ class Note(Gtk.ApplicationWindow):
             a = Gio.SimpleAction.new(n, None); a.connect("activate", lambda a, p, fn=fn: fn()); self.add_action(a)
         a = Gio.SimpleAction.new_stateful("color", GLib.VariantType("s"), GLib.Variant("s", d.get("color", "Yellow"))); a.connect("activate", self.recolor); self.add_action(a)
         a = Gio.SimpleAction.new_stateful("front", None, GLib.Variant("b", d.get("front", False))); a.connect("activate", self.front); self.add_action(a)
+        spelling.install(self, self.view, "stickies")
         self.set_keep_above(d.get("front", False))
         self.dress()
         self.buf.connect("changed", lambda *a: app.save_soon()); self.connect("configure-event", lambda *a: app.save_soon() and False); self.connect("delete-event", lambda *a: self.shut() or True)
@@ -112,7 +114,8 @@ class Stickies(App):
     def __init__(self): super().__init__(); self.notes, self.timer, self.kept = [], 0, None
 
     def menus(self):
-        return [("File", [("New Note", "app.new", "<Primary>n"), ("Import Text…", "app.import"), ("Export Text…", "win.export"), None, ("Delete Note…", "win.close", "<Primary>w"), None, ("Open at Login", "app.at-login")]), EDIT_PLAIN,
+        return [("File", [("New Note", "app.new", "<Primary>n"), ("Import Text…", "app.import"), ("Export Text…", "win.export"), None, ("Delete Note…", "win.close", "<Primary>w"), None, ("Open at Login", "app.at-login")]),
+                (EDIT_PLAIN[0], EDIT_PLAIN[1] + [None, spelling.menu(), ("Special Characters…", "app.characters")]),
                 ("Note", [("Bigger Text", "win.bigger", "<Primary>plus"), ("Smaller Text", "win.smaller", "<Primary>minus"), None, ("Keep in Front", "win.front"), ("Roll Up", "win.roll", "<Primary>r")]), ("Color", [(c, "win.color::" + c) for c in COLORS]), HELP]
 
     def do_activate(self):
@@ -128,6 +131,8 @@ class Stickies(App):
         last = self.get_active_window()
         d = {"color": last.d.get("color", "Yellow")} if isinstance(last, Note) else {}
         n = Note(self, d); self.notes.append(n); n.present()
+
+    def act_characters(self): spawn("cheetah-characters")
 
     def act_import(self):
         def got(p):

@@ -52,6 +52,7 @@ text/calendar=org.cheetah.Calendar.desktop
 x-scheme-handler/webcal=org.cheetah.Calendar.desktop
 x-scheme-handler/webcals=org.cheetah.Calendar.desktop
 x-scheme-handler/dict=org.cheetah.Dictionary.desktop
+x-content/image-dcf=org.cheetah.Photos.desktop
 application/zip=org.cheetah.Expander.desktop
 application/x-tar=org.cheetah.Expander.desktop
 application/x-compressed-tar=org.cheetah.Expander.desktop

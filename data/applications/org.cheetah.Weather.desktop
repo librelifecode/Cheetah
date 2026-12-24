@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+GenericName=Weather Forecast
+Exec=cheetah-weather
+Icon=cheetah-weather
+Terminal=false
+Categories=Utility;
+Keywords=forecast;temperature;rain;sun;wind;
+StartupWMClass=org.cheetah.Weather
+StartupNotify=true

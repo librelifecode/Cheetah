@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.8500000000000005"/></filter><radialGradient id="g2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.27999999999999997"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b6eaa"/><stop offset="0.5" stop-color="#4f93e3"/><stop offset="1" stop-color="#a7c9f1"/></linearGradient><linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0.12"/></linearGradient><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6753a0"/><stop offset="0.5" stop-color="#8a6fd6"/><stop offset="1" stop-color="#c4b7ea"/></linearGradient><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0.12"/></linearGradient><linearGradient id="g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8241"/><stop offset="0.5" stop-color="#4fae57"/><stop offset="1" stop-color="#a7d6ab"/></linearGradient><linearGradient id="g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0.12"/></linearGradient><linearGradient id="g9" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a6a0e"/><stop offset="0.5" stop-color="#fcc21b"/><stop offset="1" stop-color="#fddd81"/></linearGradient><radialGradient id="g10" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fef2d1" stop-opacity="0.85"/><stop offset="1" stop-color="#fde08d" stop-opacity="0"/></radialGradient><linearGradient id="g11" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.92"/><stop offset="1" stop-color="#fff" stop-opacity="0.08"/></linearGradient></defs>
+<ellipse cx="64" cy="113" rx="47.84" ry="6.3" fill="#000" opacity="0.315" filter="url(#f1)"/>
+<ellipse cx="64" cy="114" rx="36.4" ry="3.8500000000000005" fill="url(#g2)"/>
+<rect x="12" y="14" width="48" height="46" rx="9" fill="url(#g3)" stroke="#234266" stroke-width="1.5" />
+<rect x="15.7" y="16" width="40.6" height="19.32" rx="7.2" fill="url(#g4)" />
+<text x="36" y="48" font-size="31" font-weight="bold" font-family="DejaVu Sans, sans-serif" text-anchor="middle" fill="#ffffff">é</text>
+<rect x="66" y="14" width="48" height="46" rx="9" fill="url(#g5)" stroke="#3e3160" stroke-width="1.5" />
+<rect x="69.7" y="16" width="40.6" height="19.32" rx="7.2" fill="url(#g6)" />
+<text x="90" y="48" font-size="31" font-weight="bold" font-family="DejaVu Sans, sans-serif" text-anchor="middle" fill="#ffffff">Ω</text>
+<rect x="12" y="64" width="48" height="46" rx="9" fill="url(#g7)" stroke="#234e27" stroke-width="1.5" />
+<rect x="15.7" y="66" width="40.6" height="19.32" rx="7.2" fill="url(#g8)" />
+<text x="36" y="98" font-size="31" font-weight="bold" font-family="DejaVu Sans, sans-serif" text-anchor="middle" fill="#ffffff">€</text>
+<ellipse cx="91" cy="87" rx="26" ry="26" fill="url(#g9)" stroke="#644d0a" stroke-width="1.1818181818181819"/>
+<ellipse cx="91" cy="100.52" rx="18.72" ry="10.92" fill="url(#g10)"/>
+<ellipse cx="91" cy="74.52" rx="17.16" ry="10.4" fill="url(#g11)"/>
+<ellipse cx="82" cy="82" rx="3.4" ry="5" fill="#4a2c05"/>
+<ellipse cx="100" cy="82" rx="3.4" ry="5" fill="#4a2c05"/>
+<path d="M77 93 q14 16 28 0" fill="none" stroke="#4a2c05" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

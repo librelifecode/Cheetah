@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sends a command to the running shell, e.g.: cheetah-ctl launcher
 [ $# -gt 0 ] || { echo "usage: cheetah-ctl COMMAND [ARGUMENT]
-commands: launchpad expose expose-app launcher clipboard dictionary calendar terminal finder preferences [PANE] force-quit lock sleep logout
+commands: launchpad expose expose-app launcher clipboard characters dictionary calendar terminal finder preferences [PANE] force-quit lock sleep logout
           restart shutdown power-button quit about welcome grab-screen grab-window grab-selection record
           volume-up volume-down volume-mute brightness-up brightness-down
           media-play media-stop media-next media-prev" >&2; exit 2; }

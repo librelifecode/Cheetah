@@ -138,9 +138,10 @@ def paint_icon(cr, surf, cx, cy, size, alpha=1.0):
 
 
 class Dock(Gtk.Window):
-    def __init__(self, shell):
+    def __init__(self, shell, which=0):
+        """which counts the displays, 0 being the main one."""
         super().__init__(title="Dock", type_hint=Gdk.WindowTypeHint.DOCK, decorated=False, app_paintable=True)
-        self.shell, self.items, self.mon, self.origin = shell, [], shell.monitor(), (0, 0)
+        self.shell, self.which, self.used, self.items, self.mon, self.origin = shell, which, True, [], shell.screens()[which], (0, 0)
         self.set_accept_focus(False)
         self.stick()
         self.pointer, self.zoom, self.zoom_to = None, 0.0, 0.0      # pointer: position along the edge
@@ -167,7 +168,7 @@ class Dock(Gtk.Window):
         self.trash_mon.connect("changed", lambda *a: self.trash_soon())
         self._rebuild, self._trash = 0, 0
         self.conf_seen = None
-        self.upgrade()
+        if not which: self.upgrade()
         conf.watch(self.conf_changed)
         self.conf_changed()
         self.show()
@@ -204,17 +205,28 @@ class Dock(Gtk.Window):
             conf.set_many("dock", {"items": ";".join(v), "has_launchpad": True})
         else: conf.set("dock", "has_launchpad", True)
 
-    def length(self): return self.mon.height - 22 if self.pos != "bottom" else self.mon.width
+    def use(self, on):
+        if on == self.used: return
+        self.used = on
+        if on: self.show(); self.place(); self.rebuild()
+        else: self.hide()
+
+    def roof(self): return 22 if self.shell.has_bar(self.which) else 0        # the menu bar above it, if this display has one
+    def length(self): return self.mon.height - self.roof() if self.pos != "bottom" else self.mon.width
     def across(self): return int(max(self.M, self.S * 1.8) + FOOT + LABEL)
     def thick(self): return self.S + FOOT + 5
 
     def place(self):
-        self.mon = m = self.shell.monitor()
+        rs = self.shell.screens()
+        if not self.used or self.which >= len(rs): return
+        self.mon = m = rs[self.which]
         L, A = self.length(), self.across()
         w, h = (L, A) if self.pos == "bottom" else (A, L)
         x = m.x if self.pos != "right" else m.x + m.width - A
-        y = m.y + m.height - A if self.pos == "bottom" else m.y + 22
-        self.set_size_request(w, h); self.resize(w, h); self.move(x, y)
+        y = m.y + m.height - A if self.pos == "bottom" else m.y + self.roof()
+        g = Gdk.Geometry(); g.min_width, g.min_height, g.max_width, g.max_height = w, h, w, h
+        self.set_size_request(w, h); self.set_geometry_hints(None, g, Gdk.WindowHints.MIN_SIZE | Gdk.WindowHints.MAX_SIZE)      # or it keeps its first size as the smallest
+        self.resize(w, h); self.move(x, y)
         self.origin = (x, y)
         if self.get_window():
             s, t = Gdk.Screen.get_default(), 0 if self.autohide else self.thick()
@@ -280,7 +292,7 @@ class Dock(Gtk.Window):
 
     # --- contents
     def soon(self):
-        if not self._rebuild: self._rebuild = GLib.idle_add(self._do)
+        if self.used and not self._rebuild: self._rebuild = GLib.idle_add(self._do)
 
     def _do(self): self._rebuild = 0; self.rebuild(); return False
 
@@ -402,6 +414,7 @@ class Dock(Gtk.Window):
         for i in self.items:
             ws = i.windows if i.kind in ("app", "window") else []
             for w in ws:
+                if self.shell.dock_for(w) is not self: continue
                 into = conf.get("dock", "minimize_into_app")
                 if w.is_minimized() and i.kind == "app" and not into: continue
                 a = i.pos[0] if i.kind == "window" or into else slot.pos[0] - self.S * .5

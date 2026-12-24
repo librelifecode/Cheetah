@@ -1,15 +1,20 @@
 """Monitors, through xrandr. No GTK here: the session, the shell and the Displays pane share it."""
 import hashlib
 import json
+import math
 import re
 import subprocess
 
 from .config import conf
 
+SIZES = (50, 67, 75, 80, 90, 100, 110, 125, 133, 150, 175, 200, 225, 250, 300)      # how large things look on a display, in per cent
+FINE = 110                                 # dots per inch an ordinary monitor stays below
+
 
 class Output:
     def __init__(self, name):
         self.name, self.connected, self.primary, self.on, self.x, self.y, self.w, self.h, self.rotation, self.modes, self.mode, self.rate, self.best, self.edid, self.mm = name, False, False, False, 0, 0, 0, 0, "normal", {}, "", 0.0, "", "", 0
+        self.zoom, self.zoomed = 100, False                # the size of things, and whether the X server is stretching the picture now
 
     @property
     def title(self):
@@ -22,10 +27,21 @@ class Output:
 
     def turned(self): return self.rotation in ("left", "right")
 
-    def size(self):
+    def dots(self):
         try: w, h = (int(v) for v in re.match(r"(\d+)x(\d+)", self.mode).groups())
         except AttributeError: return 0, 0
         return (h, w) if self.turned() else (w, h)
+
+    def size(self):
+        """The room on the desktop it takes: fewer points than it has dots when things are shown larger."""
+        return tuple(math.ceil(v * 100 / self.zoom - 1e-6) for v in self.dots())
+
+    def suggested(self):
+        """The size at which things are about as large as on an ordinary monitor."""
+        w = max(self.dots())
+        if self.mm < 100 or not w: return 100              # a projector or television, or one that does not say
+        dpi = w * 25.4 / self.mm
+        return 100 if dpi <= FINE else min((z for z in SIZES if 100 <= z <= 200), key=lambda z: abs(z - dpi / 96 * 100))
 
 
 def parse(text):
@@ -51,6 +67,10 @@ def parse(text):
                 if r.group(3): cur.best = cur.best or m.group(1)
     for o in outs:
         if not o.best and o.modes: o.best = next(iter(o.modes))
+        dots = o.dots()[0]
+        if o.on and o.w and dots and abs(dots - o.w) > 1:
+            z = dots * 100 / o.w; near = min(SIZES, key=lambda s: abs(s - z))
+            o.zoomed, o.zoom = True, near if abs(near - z) < 1.5 else max(25, round(z))
     return outs
 
 
@@ -71,8 +91,24 @@ def plan(outs):
         if not o.on or not o.connected or not o.mode:
             if o.on or o.connected or o.w: a += ["--output", o.name, "--off"]
             continue
-        a += ["--output", o.name, "--mode", o.mode] + (["--rate", "%.2f" % o.rate] if o.rate else []) + ["--pos", "%dx%d" % (o.x, o.y), "--rotate", o.rotation] + (["--primary"] if o.primary else [])
+        a += ["--output", o.name, "--mode", o.mode] + (["--rate", "%.2f" % o.rate] if o.rate else []) + ["--pos", "%dx%d" % (o.x, o.y), "--rotate", o.rotation] + stretch(o) + (["--primary"] if o.primary else [])
     return a
+
+
+def stretch(o):
+    """Drivers that cannot stretch a picture refuse even to be asked, so say nothing while there is no need."""
+    if o.zoom == 100: return ["--scale", "1x1"] if o.zoomed else []
+    k = "%.6g" % (100 / o.zoom)
+    return ["--scale", k + "x" + k, "--filter", "nearest" if o.zoom % 100 == 0 else "bilinear"]          # whole steps stay crisp
+
+
+def unstretched(outs):
+    """The same displays, side by side, with everything at its normal size: any driver can do that."""
+    x = 0
+    for o in outs:
+        o.zoom, o.zoomed = 100, False
+        if o.on: o.x, o.y = x, 0; x += o.size()[0]
+    return outs
 
 
 def tidy(outs):
@@ -84,7 +120,7 @@ def tidy(outs):
     if not any(o.primary for o in on): on[0].primary = True
 
 
-def save(outs): conf.set("displays", signature(outs), json.dumps([dict(name=o.name, on=o.on, x=o.x, y=o.y, mode=o.mode, rate=o.rate, rotation=o.rotation, primary=o.primary) for o in outs if o.connected]))
+def save(outs): conf.set("displays", signature(outs), json.dumps([dict(name=o.name, on=o.on, x=o.x, y=o.y, mode=o.mode, rate=o.rate, rotation=o.rotation, primary=o.primary, zoom=o.zoom) for o in outs if o.connected]))
 
 
 def saved(outs):
@@ -93,7 +129,7 @@ def saved(outs):
     except ValueError: return None
     by = {o.name: o for o in outs if o.connected}
     if not rows or any(r["name"] not in by or (r["on"] and r["mode"] not in by[r["name"]].modes) for r in rows) or not any(r["on"] for r in rows): return None
-    for o in outs: o.on = False
+    for o in outs: o.on, o.zoom = False, 100
     for r in rows:
         for k, v in r.items(): setattr(by[r["name"]], k, v)
     return outs
@@ -120,7 +156,8 @@ def restore(hotplug=False):
     if not new: return False
     after = plan(new)
     if after == before: return False
-    subprocess.run(after, timeout=20)
+    if subprocess.run(after, timeout=20).returncode and any(o.zoom != 100 for o in new):
+        subprocess.run(plan(unstretched(new)), timeout=20)          # a refusal can leave a display dark: light it again, at its normal size
     return True
 
 

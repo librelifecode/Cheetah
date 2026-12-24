@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+GenericName=Photo Library
+Exec=cheetah-photos %U
+Icon=cheetah-photos
+Terminal=false
+Categories=Graphics;Photography;
+Keywords=picture;album;import;camera;phone;library;
+StartupWMClass=org.cheetah.Photos
+StartupNotify=true
+MimeType=x-content/image-dcf;

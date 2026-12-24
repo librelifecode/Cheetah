@@ -24,15 +24,20 @@ class Displays(Pane):
         self.name = label("", "aqua-strong")
         self.res, self.rate, self.turn = Gtk.ComboBoxText(), Gtk.ComboBoxText(), Gtk.ComboBoxText()
         for k, t in self.TURNS: self.turn.append(k, t)
+        self.zoom = Gtk.ComboBoxText(); self.hint = label("", "aqua-small")
         self.on, self.main = Gtk.CheckButton(label="Use this display"), Gtk.CheckButton(label="Main display, with the menu bar and Dock")
         self.form()
-        self.row("Display:", self.name); self.row("Resolution:", self.res, label("at"), self.rate); self.row("Rotation:", self.turn); self.row(None, vbox(self.on, self.main, spacing=4))
+        self.row("Display:", self.name); self.row("Resolution:", self.res, label("at"), self.rate); self.row("Size of everything:", self.zoom, self.hint); self.row("Rotation:", self.turn); self.row(None, vbox(self.on, self.main, spacing=4))
         self.mirror = Gtk.CheckButton(label="Mirror displays")
         self.res.connect("changed", lambda c: self.change("mode", c.get_active_id())); self.rate.connect("changed", lambda c: self.change("rate", c.get_active_id())); self.turn.connect("changed", lambda c: self.change("rotation", c.get_active_id()))
+        self.zoom.connect("changed", lambda c: self.change("zoom", c.get_active_id()))
         self.on.connect("toggled", lambda b: self.change("on", b.get_active())); self.main.connect("toggled", lambda b: b.get_active() and self.change("primary", True)); self.mirror.connect("toggled", lambda b: self.change("mirror", b.get_active()))
+        self.every = [self.check("menubar", "every_display", "Menu bar"), self.check("dock", "every_display", "Dock")]
+        self.both = hbox(label("On every display:"), *self.every, spacing=12, halign=Gtk.Align.CENTER); self.both.show_all(); self.both.set_no_show_all(True)
         self.bright = None
         d = next(iter(os.listdir("/sys/class/backlight")), None) if os.path.isdir("/sys/class/backlight") else None
         if d: self.row("Brightness:", self.brightness(d))
+        self.pack_start(self.both, False, False, 0)
         self.ok = button("Apply", self.apply, default=True); self.back = button("Undo Changes", self.load)
         self.pack_start(hbox(self.mirror, None, button("Detect Displays", self.detect), self.back, self.ok), False, False, 0)
         self.load()
@@ -65,7 +70,7 @@ class Displays(Pane):
 
     def show_one(self):
         o = self.one(); self.quiet = True
-        self.res.remove_all(); self.rate.remove_all()
+        self.res.remove_all(); self.rate.remove_all(); self.zoom.remove_all()
         many = len(self.live()) > 1
         if o:
             self.name.set_text(o.title if o.title == o.name else "%s (%s)" % (o.title, o.name))
@@ -73,9 +78,13 @@ class Displays(Pane):
             self.res.set_active_id(o.mode or o.best)
             for r in o.modes.get(o.mode or o.best, []): self.rate.append("%.2f" % r, "%g Hz" % round(r, 1) if r else "Standard")
             self.rate.set_active_id("%.2f" % o.rate) or self.rate.set_active(0)
+            best = o.suggested()
+            for z in sorted({*displays.SIZES, o.zoom}): self.zoom.append(str(z), "%d%%%s" % (z, " (normal)" if z == 100 else " (suggested)" if z == best else ""))
+            self.zoom.set_active_id(str(o.zoom)); self.hint.set_text("" if o.zoom == 100 else "like %d × %d" % o.size())
             self.turn.set_active_id(o.rotation); self.on.set_active(o.on); self.main.set_active(o.primary)
         else: self.name.set_text("No display can be changed here.")
-        for w in (self.res, self.rate, self.turn, self.main): w.set_sensitive(bool(o) and o.on)
+        self.both.set_visible(many)
+        for w in (self.res, self.rate, self.zoom, self.turn, self.main): w.set_sensitive(bool(o) and o.on)
         self.on.set_sensitive(many and bool(o) and (not o.on or sum(x.on for x in self.live()) > 1)); self.mirror.set_visible(many); self.mirror.set_no_show_all(not many); self.mirror.set_active(self.mirrored())
         diff = displays.plan(self.outs) != displays.plan(self.was); self.ok.set_sensitive(diff); self.back.set_sensitive(diff)
         self.quiet = False; self.map.queue_draw()
@@ -84,6 +93,7 @@ class Displays(Pane):
         o = self.one()
         if self.quiet or not o or v is None: return
         if what == "rate": o.rate = float(v)
+        elif what == "zoom": o.zoom = int(v)
         elif what == "mode": o.mode, o.rate = v, max(o.modes[v])
         elif what == "primary":
             for x in self.outs: x.primary = x is o
@@ -94,7 +104,7 @@ class Displays(Pane):
                 o.on = False
                 if o.primary: o.primary = False
         else: setattr(o, what, v)
-        if what in ("mode", "rotation", "on") and not self.mirrored(): self.settle()
+        if what in ("mode", "rotation", "zoom", "on") and not self.mirrored(): self.settle()
         displays.tidy(self.outs); self.show_one()
 
     def set_mirror(self, v):
@@ -103,7 +113,7 @@ class Displays(Pane):
             common = [m for m in on[0].modes if all(m in o.modes for o in on)]
             if not common: alert(self.win, "These displays have no resolution in common."); return
             best = max(common, key=lambda m: [int(x) for x in re.findall(r"\d+", m)[:2]])
-            for o in on: o.on, o.mode, o.rate, o.x, o.y, o.rotation = True, best, max(o.modes[best]), 0, 0, "normal"
+            for o in on: o.on, o.mode, o.rate, o.x, o.y, o.rotation, o.zoom = True, best, max(o.modes[best]), 0, 0, "normal", 100
         else:
             x = 0
             for o in on: o.mode, o.rate, o.x, o.y = o.best, max(o.modes[o.best]), x, 0; x += o.size()[0]
@@ -183,7 +193,9 @@ class Displays(Pane):
         old, new = copy.deepcopy(self.was), copy.deepcopy(self.outs)
 
         def done(st, out, err):
-            if st: alert(self.win, "The displays could not be changed.", err or out); self.load(); return
+            if st:                                        # xrandr stops half way, perhaps with a display switched off
+                why = "The graphics driver of this computer cannot show things at another size." if any(o.zoom != 100 for o in new) and "Transform" in err else err or out
+                run_async(displays.plan(old), lambda *a: (self.load(), alert(self.win, "The displays could not be changed.", why))); return
             GLib.timeout_add(700, ask)
 
         def ask():

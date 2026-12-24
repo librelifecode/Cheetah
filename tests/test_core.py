@@ -78,6 +78,37 @@ class Displays(unittest.TestCase):
         self.assertEqual(p[:11], ["xrandr", "--output", "DP-1", "--mode", "1920x1080", "--rate", "60.00", "--pos", "0x0", "--rotate", "normal"])
         self.assertIn("--primary", p); self.assertNotIn("HDMI-2", p)
 
+    def test_size_of_things(self):
+        t = XRANDR.replace("1920x1080+0+0", "960x540+0+0").replace("+1920+-100", "+960+0")
+        dp, hd = displays.parse(t)[:2]
+        self.assertEqual((dp.zoom, dp.zoomed, dp.size(), hd.zoom, hd.zoomed), (200, True, (960, 540), 100, False))
+        p = displays.plan([dp]); self.assertEqual(p[p.index("--scale"):][:4], ["--scale", "0.5x0.5", "--filter", "nearest"])
+        dp.zoom = 100; p = displays.plan([dp]); self.assertEqual(p[p.index("--scale") + 1], "1x1")      # back to normal has to be said once
+        self.assertNotIn("--scale", displays.plan(displays.parse(XRANDR)))                             # but never where nothing was stretched
+        hd.zoom = 150; self.assertEqual(hd.size(), (720, 1280))                                        # it is turned
+        for z in displays.SIZES:                                                                       # every size is found again in what xrandr reports
+            dp.zoom = z; w, h = dp.size(); self.assertEqual(displays.parse(XRANDR.replace("1920x1080+0+0", "%dx%d+0+0" % (w, h)))[0].zoom, z)
+
+    def test_suggested_size(self):
+        o = displays.Output("eDP-1"); o.modes, o.mode = {"2880x1800": [60.0]}, "2880x1800"
+        for mm, z in ((290, 200), (344, 200), (610, 125), (0, 100), (1600, 100)): o.mm = mm; self.assertEqual(o.suggested(), z, mm)
+        self.assertEqual(self.o["DP-1"].suggested(), 100)
+
+    def test_a_driver_that_cannot_stretch(self):
+        """The first command fails and leaves the display dark; a second one lights it without the size."""
+        a = list(self.o.values()); self.o["DP-1"].zoom = 200; displays.save(a); ran = []
+        real = displays.read, displays.subprocess
+        displays.read = lambda: displays.parse(XRANDR)
+        displays.subprocess = type("S", (), dict(run=staticmethod(lambda cmd, **kw: ran.append(cmd) or type("R", (), dict(returncode="--scale" in cmd)))))
+        try: self.assertTrue(displays.restore())
+        finally: displays.read, displays.subprocess = real
+        self.assertEqual(["--scale" in r for r in ran], [True, False])
+        self.assertIn("1920x0", ran[1])
+
+    def test_saved_size(self):
+        a = list(self.o.values()); self.o["DP-1"].zoom = 150; displays.save(a)
+        self.assertEqual([o.zoom for o in displays.saved(displays.parse(XRANDR))[:2]], [150, 100])
+
     def test_new_monitor_goes_to_the_right_and_a_lost_one_is_switched_off(self):
         n = {o.name: o for o in displays.arrange(list(self.o.values()))}
         self.assertEqual((n["VGA-1"].on, n["VGA-1"].x, n["VGA-1"].mode), (True, 3000, "1024x768"))

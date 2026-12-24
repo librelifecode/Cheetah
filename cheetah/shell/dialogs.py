@@ -134,7 +134,7 @@ class Launcher(Gtk.Window):
             except ValueError: self.get_display().beep()
         else:
             a = appdb.db().get(ident)
-            if a: appdb.launch(a); self.shell.dock.launching[ident] = True; self.shell.dock.start_bounce(ident)
+            if a: appdb.launch(a); self.shell.bounce(ident)
 
 
 def x11_time():

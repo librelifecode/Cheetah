@@ -369,6 +369,53 @@ def _():
     return i
 
 
+@icon("apps/cheetah-photos", "apps/multimedia-photo-manager", "apps/shotwell")
+def _():
+    i = Icon().shadow(64, 114, 54, 7)
+    for rot, a, b in ((-13, "#f7b75c", "#c9561f"), (9, "#a8dd86", "#3f8a35")):
+        i.add('<g transform="rotate(%d 64 66)">' % rot)
+        i.rect(16, 24, 92, 80, 2, i.grad((0, "#ffffff"), (1, "#e4e7ec")), "#7f8794", 1.6).rect(23, 31, 78, 58, 0, i.grad((0, a), (1, b)), "#5a616c", 1); i.add("</g>")
+    i.rect(14, 26, 100, 82, 2, i.grad((0, "#ffffff"), (1, "#eceff3")), "#6f7784", 1.8)
+    i.rect(21, 33, 86, 60, 0, i.grad((0, "#3f86dc"), (.7, "#a9d4f8"), (1, "#e3f3fe")), "#59616d", 1.2)
+    i.circle(85, 49, 8, i.rgrad((0, "#fffbe0"), (1, "#ffd84a"), r=.6))
+    i.path("M21 80 L46 53 L62 71 L74 60 L107 86 V93 H21z", i.grad((0, "#7bab6a"), (1, "#2f6d3a")), "#28572f", 1.2)
+    i.path("M46 53 L37 63 L44 61 L48 65 L55 63z", "#ffffff", op=.92)
+    return i.path("M21 33 h86 v14 q-44 4-86 26z", "#fff", op=.22)
+
+
+@icon("apps/cheetah-camera", "apps/cheese", "apps/org.gnome.Cheese", "apps/org.gnome.Snapshot")
+def _():
+    i = Icon().shadow(64, 108, 56, 8)
+    i.path("M40 34 l7-13 q2-3 5-3 h24 q3 0 5 3 l7 13z", i.grad((0, "#f4f6f9"), (1, "#a9afb9")), "#5f6672", 1.6)
+    i.slab(8, 32, 112, 72, 13, "#c3c8d0").rect(8.8, 54, 110.4, 30, 0, i.grad((0, "#4b515b"), (1, "#2a2e35")))
+    i.gel(17, 38, 18, 9, 4.5, "#d63a2f").rect(94, 38, 17, 10, 2, i.grad((0, "#ffffff"), (1, "#c9dcf2")), "#5f6672", 1.2)
+    i.circle(64, 69, 31, i.grad((0, "#ffffff"), (1, "#9aa1ac")), "#4f5661", 1.8).circle(64, 69, 24, "#1b1f26", "#0b0d10", 1.4)
+    i.circle(64, 69, 18, i.rgrad((0, "#7fc0ff"), (.45, "#2a62b4"), (1, "#0b1a38"), cy=.68, r=.62))
+    i.ellipse(64, 60, 13, 8, i.grad((0, "#fff", .85), (1, "#fff", .05))).circle(71, 77, 2.6, "#fff", op=.55)
+    return i.path("M10 46 q0-12 12-12 h84 q12 0 12 12z", i.grad((0, "#fff", .7), (1, "#fff", .1)))
+
+
+@icon("apps/cheetah-weather", "apps/weather", "apps/org.gnome.Weather")
+def _():
+    i = Icon().shadow(66, 112, 50, 7)
+    i.group("translate(48 46)", lambda i: [i.path("M0 -42 L5 -30 H-5z", "#f7a51c", "#b96a06", 1.2, extra='transform="rotate(%d)"' % a) for a in range(0, 360, 36)] and i)
+    i.ball(48, 46, 27, "#fdb515")
+    cloud = "M36 104 q-20 0-20-18 q0-16 17-18 q3-20 24-20 q17 0 23 15 q6-4 13-2 q11 3 11 14 q14 2 14 15 q0 14-17 14z"
+    i.path(cloud, i.grad((0, "#ffffff"), (.6, "#e3ebf5"), (1, "#a9bcd6")), "#6d83a3", 1.8)
+    i.path("M36 70 q4-17 21-17 q14 0 19 13 q-20-4-40 4z", i.grad((0, "#fff"), (1, "#fff", .2)))
+    return i.ellipse(66, 97, 40, 5, "#fff", op=.4)
+
+
+@icon("apps/cheetah-characters", "apps/gucharmap", "apps/org.gnome.Characters")
+def _():
+    i = Icon().shadow(64, 114, 52, 7)
+    for x, y, c, t in ((12, 14, "#4f93e3", "é"), (66, 14, "#8a6fd6", "Ω"), (12, 64, "#4fae57", "€")):
+        i.gel(x, y, 48, 46, 9, c); i.text(x + 24, y + 34, t, 31, "#ffffff")
+    i.ball(91, 87, 26, "#fcc21b")
+    i.ellipse(82, 82, 3.4, 5, "#4a2c05").ellipse(100, 82, 3.4, 5, "#4a2c05")
+    return i.path("M77 93 q14 16 28 0", stroke="#4a2c05", sw=3.8)
+
+
 # places
 ICONS["places/folder"] = ICONS["places/inode-directory"] = lambda: folder()
 ICONS["places/folder-open"] = ICONS["actions/folder-open"] = ICONS["places/folder-drag-accept"] = lambda: folder(open_=True)
