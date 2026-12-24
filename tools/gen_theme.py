@@ -191,13 +191,14 @@ scrollbar slider:backdrop { border-color: #8f8f8f; }
 scrollbar.vertical slider:backdrop { background-image: linear-gradient(to right, #c9c9c9 0%%, #ffffff 32%%, #dcdcdc 55%%, #f8f8f8 100%%); }
 scrollbar.horizontal slider:backdrop { background-image: linear-gradient(to bottom, #c9c9c9 0%%, #ffffff 32%%, #dcdcdc 55%%, #f8f8f8 100%%); }
 scrollbar.vertical slider:disabled, scrollbar.horizontal slider:disabled { border-color: transparent; background: none; }
-scrollbar button { min-width: 15px; min-height: 15px; padding: 0; border-radius: 0; border: none; box-shadow: none; color: #333; background-color: #ededed; }
+/* The arrow fills the button's content box, so that has to be as big as the picture (9px) or the arrow is stretched and blurs. */
+scrollbar button { min-width: 9px; min-height: 9px; padding: 3px; border-radius: 0; border: none; box-shadow: none; color: #333; background-color: #ededed; }
 scrollbar.vertical button { border-top: 1px solid #b0b0b0; background-image: linear-gradient(to right, #d0d0d0, #fdfdfd 45%%, #e6e6e6); }
 scrollbar.horizontal button { border-left: 1px solid #b0b0b0; background-image: linear-gradient(to bottom, #d0d0d0, #fdfdfd 45%%, #e6e6e6); }
 scrollbar button:active { background-image: none; background-color: %(mid)s; }
 scrollbar button:disabled { color: #b0b0b0; }
-scrollbar.vertical button.up { -gtk-icon-source: url("assets/arrow-up.png"); } scrollbar.vertical button.down { -gtk-icon-source: url("assets/arrow-down.png"); }
-scrollbar.horizontal button.up { -gtk-icon-source: url("assets/arrow-left.png"); } scrollbar.horizontal button.down { -gtk-icon-source: url("assets/arrow-right.png"); }
+scrollbar.vertical button.up { -gtk-icon-source: -gtk-scaled(url("assets/arrow-up.png"), url("assets/arrow-up@2.png")); } scrollbar.vertical button.down { -gtk-icon-source: -gtk-scaled(url("assets/arrow-down.png"), url("assets/arrow-down@2.png")); }
+scrollbar.horizontal button.up { -gtk-icon-source: -gtk-scaled(url("assets/arrow-left.png"), url("assets/arrow-left@2.png")); } scrollbar.horizontal button.down { -gtk-icon-source: -gtk-scaled(url("assets/arrow-right.png"), url("assets/arrow-right@2.png")); }
 scrolledwindow junction { background-color: #ececec; border: none; }
 scrolledwindow > viewport { background: none; }
 scrolledwindow.frame, frame > border, .frame { border: 1px solid #b5b5b5; border-top-color: #8a8a8a; border-radius: 0; }
@@ -566,10 +567,10 @@ def assets(d, pal, dark=False):
     parts["tri-open"] = lambda sc: triangle(12, 12, ((1.5, 3), (10.5, 3), (6, 10)), k, sc)
     parts["tri-closed-sel"] = lambda sc: triangle(12, 12, ((3, 1.5), (10, 6), (3, 10.5)), wh, sc)
     parts["tri-open-sel"] = lambda sc: triangle(12, 12, ((1.5, 3), (10.5, 3), (6, 10)), wh, sc)
-    parts["arrow-up"] = lambda sc: triangle(9, 9, ((4.5, 1), (8.5, 7.5), (.5, 7.5)), ar, sc)
-    parts["arrow-down"] = lambda sc: triangle(9, 9, ((4.5, 8), (8.5, 1.5), (.5, 1.5)), ar, sc)
-    parts["arrow-left"] = lambda sc: triangle(9, 9, ((1, 4.5), (7.5, .5), (7.5, 8.5)), ar, sc)
-    parts["arrow-right"] = lambda sc: triangle(9, 9, ((8, 4.5), (1.5, .5), (1.5, 8.5)), ar, sc)
+    parts["arrow-up"] = lambda sc: triangle(9, 9, ((4.5, 2), (9, 7), (0, 7)), ar, sc)    # flat sides on whole pixels, so they stay crisp
+    parts["arrow-down"] = lambda sc: triangle(9, 9, ((4.5, 7), (9, 2), (0, 2)), ar, sc)
+    parts["arrow-left"] = lambda sc: triangle(9, 9, ((2, 4.5), (7, 0), (7, 9)), ar, sc)
+    parts["arrow-right"] = lambda sc: triangle(9, 9, ((7, 4.5), (2, 0), (2, 9)), ar, sc)
 
     def popup(sc):
         s, c = canvas(8, 13, sc); c.set_source_rgba(.03, .06, .14, 1)      # flat sides on whole pixels, so they stay crisp
@@ -582,7 +583,8 @@ def assets(d, pal, dark=False):
         parts["win-" + n] = lambda sc, cc=cc: bead(g if gr else cc, sc)
     parts["win-off"] = lambda sc: bead((.42, .43, .46) if dark else (.84, .85, .87), sc)
     for n, fn in parts.items(): fn(1).write_to_png(os.path.join(d, n + ".png"))
-    popup(2).write_to_png(os.path.join(d, "popup-arrows@2.png"))    # for sharp screens
+    for n, fn in parts.items():
+        if "arrow" in n: fn(2).write_to_png(os.path.join(d, n + "@2.png"))    # for sharp screens
 
 
 GTK2 = """# GTK 2 fallback colours
