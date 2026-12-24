@@ -177,6 +177,23 @@ class Themes(Fetched):
         self.assertEqual(names["drive-harddisk-system.png"], "drive-harddisk.png")
         self.assertNotIn("cheetah-finder.png", names)
 
+    def test_themes_added_earlier_get_new_names(self):
+        grey = png(colour=(90, 90, 90))
+        with mock.patch.object(T, "ALIASES", {k: v for k, v in T.ALIASES.items() if k != "cheetah-photos"}), mock.patch.object(T, "own_names", dict):
+            i = self.install(("r/index.theme", index(BIG, SMALL, ("128x128/places", 128, "Fixed", "Places"), name="Old", extra="Inherits=x\n")), ("r/128x128/apps/f-spot.png", png(128, 128)), ("r/128x128/apps/cheese.png", png(128, 128)),
+                             ("r/128x128/places/folder.png", png(128, 128)), ("r/16x16/places/folder.png", grey), ("r/16x16/places/theirs.png", "folder.png"))
+        before, path = self.names(i), os.path.join(self.homes[1], i, "index.theme")
+        self.assertNotIn("cheetah-photos.png", before); self.assertEqual(before["theirs.png"], "folder.png")
+        old = read(path)
+        T.refresh()
+        after = self.names(i)
+        self.assertEqual(after["cheetah-photos.png"], "f-spot.png")
+        self.assertEqual({n: after.get(n) for n in before}, before)
+        groups = lambda t: [sorted(l for l in g.splitlines() if not l.startswith("X-Cheetah-Names=")) for g in t.split("\n\n")]
+        self.assertEqual(groups(read(path)), groups(old))
+        with mock.patch.object(T, "add_names") as again: T.refresh()              # nothing to do the second time
+        again.assert_not_called()
+
     def test_plain_folders_the_index_forgot(self):
         i = self.install(("r/index.theme", index(BIG)), ("r/128x128/apps/a.png", png(128, 128)), ("r/24x24/status/battery-000.png", png(24, 24)), ("r/24x24/odd/a.png", png(24, 24)))
         text = read(os.path.join(self.homes[1], i, "index.theme"))

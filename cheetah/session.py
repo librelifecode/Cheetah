@@ -139,6 +139,10 @@ class Session:
             from . import displays
             displays.restore()
         except Exception as e: log("displays:", e)
+        try:
+            from . import iconthemes
+            iconthemes.refresh()                                   # before any program looks for its icons
+        except Exception as e: log("icon themes:", e)
         self.wm = Part(self, "cheetah-wm", ["cheetah-wm"], ["cheetah-wm", "--no-effects"])
         self.shell, self.finder = Part(self, "cheetah-shell", ["cheetah-shell"]), Part(self, "cheetah-finder", ["cheetah-finder", "--desktop"])
         self.parts = [self.wm, self.shell, self.finder]

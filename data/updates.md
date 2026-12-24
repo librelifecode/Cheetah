@@ -4,8 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
-## Version 1.4.2
+## Since version 1.4.1
 
+- Icon themes from GitHub cover Cheetah's new programs as well. Themes you added before catch up by themselves the next time you log in, so there is no need to add them again.
+- Photos takes its icon from the theme too, where the theme has one that fits.
 - Fixed: the arrows on scroll bars are sharp, and no longer too big for their buttons.
 
 ## Version 1.4.1
