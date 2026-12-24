@@ -11,13 +11,14 @@ only, and nothing before the first heading is shown.
 - Dark mode reaches browsers, newer GNOME programs and Flatpaks that follow the desktop's light or dark setting. They change at once.
 - Super-Space finds your files and works out sums such as 12*7 or 20% of 80. Return copies the answer.
 - Replace in the Finder puts the old file in the Trash, and Undo brings it back, also after merging folders.
-- Photos keeps your pictures in one library, with albums, and imports them from a camera, a phone or a card.
-- Characters finds emoji, symbols and letters by name and puts them in the program you were using: Super and the full stop key.
-- Weather shows the next hours and days for the cities you choose. It asks before it contacts Open-Meteo, the service it uses.
-- Camera takes pictures, four in a row and movies with your webcam, with effects.
+- New program: Photos keeps your pictures in one library, with albums, search and a slideshow, and imports them from a camera, a phone, a card or a folder.
+- New program: Characters finds emoji, symbols and letters by name and puts them in the program you were using: Super and the full stop key.
+- New program: Weather shows the next hours and days for the cities you choose. It asks before it contacts Open-Meteo, the service it uses.
+- New program: Camera takes pictures, four in a row and movies with your webcam, with effects.
 - TextEdit and Stickies underline misspelled words. Click one with the right button for suggestions.
 - With more than one display, the menu bar and the Dock can be on all of them, and each display can have its own size. System Preferences, Displays.
-- Default Programs has a button that makes Cheetah's own programs the ones that open your files.
+- Default Programs has a button that makes Cheetah's own programs the ones that open your files. Your web browser and mail program stay.
+- Fixed: Super-Space opens again after you closed it with Return, and the Dock's window gets smaller again after it has grown.
 
 ## Version 1.4.0
 
