@@ -31,7 +31,8 @@ jobs:
       - name: Install what Cheetah depends on, for the tests
         run: |
           deps=$(sed -n 's/^Depends: @SHLIBS@, //p' packaging/control.in | tr ',' '\n' | sed 's/|.*//; s/(.*//')
-          apt-get install -y --no-install-recommends $deps
+          # the camera test needs the last one, which the package only recommends
+          apt-get install -y --no-install-recommends $deps gstreamer1.0-plugins-good
       - name: Test
         run: |
           useradd -m builder

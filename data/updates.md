@@ -4,7 +4,7 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
-## Since version 1.4.0
+## Version 1.4.1
 
 - The power button asks before the computer shuts down. System Preferences, Energy Saver, can make it sleep, shut down at once or do nothing instead.
 - A bell in the menu bar lists the notifications you missed. Click one to open it. Do Not Disturb puts new ones there instead of throwing them away.
