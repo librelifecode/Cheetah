@@ -11,9 +11,9 @@ TMP = tempfile.TemporaryDirectory(prefix="cheetah-test-")
 os.environ.setdefault("CHEETAH_CONFIG", TMP.name + "/cheetah.conf")
 os.environ.setdefault("CHEETAH_DRY_RUN", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from cheetah import portal, sums                                         # noqa: E402
+from cheetah import carry, portal, sums                                         # noqa: E402
 from cheetah.config import conf                                          # noqa: E402
-from cheetah.shell import dialogs, notify                                # noqa: E402
+from cheetah.shell import clipboard, dialogs, notify                                # noqa: E402
 from cheetah.ui import Gdk, GLib                                         # noqa: E402
 
 
@@ -40,6 +40,43 @@ class Sums(unittest.TestCase):
 
     def test_not_sums(self):
         for s in ("", "42", "-5", "7-zip", "README", "e", "2 +", "10/0", "9**9**9", "2**99999", "3 4", "(1,2)", "a+1", "sqrt(-1)", "ln(0)", "1e999999999*2", "__import__('os').getcwd()", "2 .real", "(" * 5000, "1+" * 5000 + "1"): self.assertIsNone(sums.work_out(s), s[:40])
+
+
+class Reload(unittest.TestCase):
+    """What the shell hands to the one that replaces it."""
+
+    def setUp(self):
+        self.folder = carry.folder; carry.folder = lambda: TMP.name + "/reload"
+        self.own = notify.Gio.bus_own_name_on_connection; notify.Gio.bus_own_name_on_connection = lambda *a: 1
+        conf.set_many("notifications", dict(enabled=True, quiet=False, muted=""))
+
+    def tearDown(self): carry.clear(); carry.folder = self.folder; notify.Gio.bus_own_name_on_connection = self.own
+
+    def test_once_and_only_while_fresh(self):
+        self.assertIsNone(carry.take("x")); carry.put("x", [1, "é"]); self.assertEqual(os.stat(TMP.name + "/reload/x").st_mode & 0o77, 0)
+        self.assertEqual(carry.take("x"), [1, "é"]); self.assertIsNone(carry.take("x"))
+        carry.put("x", 1); t = time.time; time.time = lambda: t() + 100
+        try: self.assertIsNone(carry.take("x"))
+        finally: time.time = t
+        with open(TMP.name + "/reload/x", "w") as f: f.write("{")
+        self.assertIsNone(carry.take("x"))
+
+    def test_notifications(self):
+        r = Gdk.Rectangle(); r.width, r.height = 1280, 800
+        n = notify.Notifier(Bus(), lambda: r)
+        n.show("Mail", "Old", hints={"image-data": (1, 1, 3, False, 8, 3, b"abc"), "urgency": 1}, timeout=30); pump(lambda: n.missed)
+        n.show("Music", "Song", hints={"transient": True}); n.show("Mail", "Open", "body", actions=("default", "Show"), sender=":1.7"); n.show("Cheetah", "Ours", clicked=print); n.keep()
+        for b in list(n.bubbles): b.close(2)
+        m = notify.Notifier(Bus(), lambda: r); self.assertEqual([(x.title, x.sender, x.opens()) for x in m.missed], [("Open", ":1.7", True), ("Old", None, False)])
+        self.assertTrue(m.unseen); self.assertGreater(m.show("Mail", "Next"), 4); m.bubbles[0].close(2)
+
+    def test_clipboard(self):
+        text = clipboard.Entry("text", clipboard.clip.text_formats("one\ntwo"), "one\ntwo", "TextEdit", 5.0)
+        pic = clipboard.Entry("picture", {"image/png": b"\x89PNG\0\xff"}, "1 × 1, 6 bytes", "Preview", 4.0)
+        a = clipboard.History.__new__(clipboard.History); a.entries, a.current, a.saver, a.on = [text, pic], text, 0, True; a.keep()
+        b = clipboard.History.__new__(clipboard.History); b.entries = []; front = b.unkeep()
+        self.assertEqual([(e.key, e.formats, e.source, e.when) for e in b.entries], [(e.key, e.formats, e.source, e.when) for e in a.entries]); self.assertIs(front, b.entries[0]); self.assertIsNone(b.unkeep())
+        a.on = False; a.keep(); self.assertIsNone(b.unkeep())
 
 
 class Missed(unittest.TestCase):

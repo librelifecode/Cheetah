@@ -66,14 +66,16 @@ class ViewButton(Gtk.DrawingArea):
 
 
 class FinderWindow(Finding, Window):
-    def __init__(self, app, uri, view=None):
-        g = conf.get("finder", "window_size", "640x400").split("x")
+    def __init__(self, app, uri, view=None, kept=None):
+        """kept: how it was when the desktop was reloaded, from keep()."""
+        g = kept["size"] if kept else conf.get("finder", "window_size", "640x400").split("x")
         Window.__init__(self, app, "", int(g[0]), int(g[1]))
         self.param_actions()
         self.kind = view if view in VIEWS else conf.get("finder", "view")
         if self.kind not in VIEWS: self.kind = "icon"
         self.uri, self.folder, self.back, self.forward, self.later, self.view = uri, None, [], [], (), None
         self.by, self.rev = conf.get("finder", "sort"), conf.get("finder", "sort_reversed")
+        if kept: self.by, self.rev, self.back, self.forward = kept["sort"], kept["reversed"], list(kept["back"]), list(kept["forward"])
         self.size = conf.get("finder", "icon_size")
         for name, value in (("view", self.kind), ("sort", self.by)):
             a = Gio.SimpleAction.new_stateful(name, GLib.VariantType("s"), GLib.Variant("s", value))
@@ -106,8 +108,25 @@ class FinderWindow(Finding, Window):
         self.watch = conf.watch(self.conf_changed)
         self.make_view()
         self.go(uri, remember=False)
+        if kept: self.put_back(kept)
         self.show_all()
         self.view.focus_view()
+
+    # --- over a reload of the desktop
+    def keep(self):
+        x = self.xid()
+        return dict(place=self.place(), view=self.kind, sort=self.by, reversed=self.rev, back=self.back[-20:], forward=self.forward[-20:], selected=self.uris()[:200],
+                    size=[int(n) for n in self.last_size.split("x")] if self.last_size else self.get_size(), at=self.get_position(), maximized=self.is_maximized(),
+                    minimized=x11.atom("_NET_WM_STATE_HIDDEN") in (x11.get(x, "_NET_WM_STATE") or ()), desktop=(x11.get(x, "_NET_WM_DESKTOP") or [None])[0], front=(x11.get(x11.root, "_NET_ACTIVE_WINDOW") or [0])[0] == x)
+
+    def put_back(self, d):
+        """Before it is shown: where it was, and without coming to the front unless it was there."""
+        self.set_focus_on_map(d["front"]); self.move(*d["at"])
+        if d["maximized"]: self.maximize()
+        if d["minimized"]: self.iconify()
+        self.realize()
+        if d["desktop"] is not None: x11.set_longs(self.xid(), "_NET_WM_DESKTOP", [d["desktop"]])
+        self.select_later(d["selected"])
 
     # --- place
     def place(self): return self.view.place() if self.kind == "column" and self.view else self.uri

@@ -5,6 +5,7 @@ can take the login with it."""
 import collections
 import ctypes
 import ctypes.util
+import json
 import os
 import shutil
 import signal
@@ -13,6 +14,8 @@ import sys
 import time
 
 from gi.repository import Gio, GLib
+
+from . import VERSION, carry
 
 DRY = bool(os.environ.get("CHEETAH_DRY_RUN"))            # test sessions never sleep, restart or touch the login manager
 LOGIN = "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager"
@@ -107,7 +110,7 @@ class Part:
         if self.proc: self.proc.send_signal(signal.SIGTERM)
 
 
-SESSION = """<node><interface name='org.cheetah.Session'><method name='End'><arg type='s' direction='in'/></method><method name='Lock'/><property name='Locked' type='b' access='read'/></interface></node>"""
+SESSION = """<node><interface name='org.cheetah.Session'><method name='End'><arg type='s' direction='in'/></method><method name='Lock'/><method name='Reload'/><property name='Locked' type='b' access='read'/></interface></node>"""
 SAVER = """<node><interface name='org.freedesktop.ScreenSaver'><method name='Lock'/><method name='SimulateUserActivity'/><method name='GetActive'><arg type='b' direction='out'/></method><method name='GetActiveTime'><arg type='u' direction='out'/></method><method name='GetSessionIdleTime'><arg type='u' direction='out'/></method><method name='SetActive'><arg type='b' direction='in'/><arg type='b' direction='out'/></method>
 <method name='Inhibit'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='u' direction='out'/></method><method name='UnInhibit'><arg type='u' direction='in'/></method><signal name='ActiveChanged'><arg type='b'/></signal></interface></node>"""
 MANAGER = """<node><interface name='org.gnome.SessionManager'><method name='RegisterClient'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='o' direction='out'/></method><method name='UnregisterClient'><arg type='o' direction='in'/></method>
@@ -117,7 +120,8 @@ CLIENT = """<node><interface name='org.gnome.SessionManager.ClientPrivate'><meth
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, before=None):
+        """before: what the session knew that this one takes over from, if the desktop is being reloaded."""
         from .config import conf
         from . import x11
         self.conf, self.x11, self.loop = conf, x11, GLib.MainLoop()
@@ -126,18 +130,24 @@ class Session:
         self.guard, self.lid_guard, self.button_guard, self.lid_closed, self.path = None, None, None, False, None
         self.greeter = None
         self.children, self.ending, self.asleep, self.held, self.sys = [], False, False, None, None
+        self.before, self.again = before, False
 
     # --- starting
     def run(self):
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.bus.set_exit_on_close(False); self.bus.connect("closed", lambda *a: self.leave())     # take the desktop down too
-        r = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", V("(su)", ("org.cheetah.Session", 4)), None, 0, -1, None).unpack()[0]
-        if r != 1: sys.exit("cheetah-session: a session is already running here")
+        ask = lambda: self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", V("(su)", ("org.cheetah.Session", 4)), None, 0, -1, None).unpack()[0] == 1
+        end = time.monotonic() + (5 if self.before else 0)          # on a reload the bus may still be clearing up after us
+        while not ask():
+            if time.monotonic() > end: sys.exit("cheetah-session: a session is already running here")
+            time.sleep(.05)
         self.serve()
+        if self.before: self.take_over()
+        else: carry.clear()
         self.resources(); self.idle = Idle()
         try:
             from . import displays
-            displays.restore()
+            if not self.before: displays.restore()
         except Exception as e: log("displays:", e)
         try:
             from . import iconthemes
@@ -146,12 +156,13 @@ class Session:
         self.wm = Part(self, "cheetah-wm", ["cheetah-wm"], ["cheetah-wm", "--no-effects"])
         self.shell, self.finder = Part(self, "cheetah-shell", ["cheetah-shell"]), Part(self, "cheetah-finder", ["cheetah-finder", "--desktop"])
         self.parts = [self.wm, self.shell, self.finder]
-        self.wm.start(); self.when(self.wm_up, lambda: (self.shell.start(), self.finder.start(), self.when(self.shell_up, lambda: (self.welcome(), self.autostart()), 8)), 6)
+        self.wm.start(); self.when(self.wm_up, lambda: (self.shell.start(), self.finder.start(), self.when(self.shell_up, self.settled, 8)), 6)
         for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT): GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, s, self.leave)
         self.conf.watch(self.changed); self.power(); self.logind()
         GLib.timeout_add_seconds(5, self.tick)
         self.loop.run()
         self.finish()
+        if self.again: self.start_over()
 
     @staticmethod
     def when(test, then, limit):
@@ -163,11 +174,25 @@ class Session:
             return True
         GLib.timeout_add(40, look)
 
-    def wm_up(self): return bool(self.x11.get(self.x11.root, "_NET_SUPPORTING_WM_CHECK"))
+    def wm_up(self):
+        """The window named there must exist: a window manager that is gone can leave its note behind."""
+        w = self.x11.get(self.x11.root, "_NET_SUPPORTING_WM_CHECK")
+        return bool(w) and self.x11.get(w[0], "_NET_SUPPORTING_WM_CHECK") == w
+
     def shell_up(self): return self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", V("(s)", ("org.cheetah.Shell",)), None, 0, 1000, None).unpack()[0]
 
     def gave_up(self, part):
         if part is self.wm: log("without a window manager the session cannot go on"); self.loop.quit()
+
+    def settled(self):
+        """The desktop is there. After a reload the programs are still running, so nothing else is started."""
+        if not self.before: self.welcome(); self.autostart(); return
+        old = self.before.get("version")
+        if old == VERSION: self.notify("The desktop was reloaded", "Your programs were left running.", True)
+        else:
+            self.notify("Cheetah %s is running" % VERSION, "Programs that were open already keep the version they had until you open them again.")
+            self.welcome()
+        GLib.timeout_add_seconds(carry.FRESH, lambda: carry.clear() and False)
 
     def welcome(self):
         if not self.conf.get("welcome", "startup"): return
@@ -207,6 +232,7 @@ class Session:
 
     def on_session(self, c, sender, path, iface, m, args, inv):
         if m == "Lock": self.lock(); inv.return_value(None)
+        elif m == "Reload": self.reload(inv)
         else: self.end(args.unpack()[0], inv)
 
     def on_saver(self, c, sender, path, iface, m, args, inv):
@@ -229,16 +255,22 @@ class Session:
         elif m == "Uninhibit": self.uninhibit(a[0])
         elif m == "IsInhibited": r = V("(b)", (any(f & a[0] for *_, f in self.inhibitors.values()),))
         elif m == "RegisterClient":
-            self.clients += 1; p = "/org/gnome/SessionManager/Client%d" % self.clients
-            self.bus.register_object(p, Gio.DBusNodeInfo.new_for_xml(CLIENT).interfaces[0], lambda *x: x[-1].return_value(None), None, None); r = V("(o)", (p,))
+            self.clients += 1; r = V("(o)", (self.client(self.clients),))
         inv.return_value(r)
+
+    def client(self, n):
+        p = "/org/gnome/SessionManager/Client%d" % n
+        self.bus.register_object(p, Gio.DBusNodeInfo.new_for_xml(CLIENT).interfaces[0], lambda *x: x[-1].return_value(None), None, None)
+        return p
 
     def inhibit(self, sender, app, reason, flags):
         """flags as GNOME has them: 1 logging out, 4 sleeping, 8 idleness."""
-        self.cookie += 1; self.inhibitors[self.cookie] = sender, app, reason, flags
-        if sender not in self.watches: self.watches[sender] = Gio.bus_watch_name_on_connection(self.bus, sender, Gio.BusNameWatcherFlags.NONE, None, lambda c, n: self.gone(n))
+        self.cookie += 1; self.inhibitors[self.cookie] = sender, app, reason, flags; self.watch(sender)
         self.power()
         return self.cookie
+
+    def watch(self, sender):
+        if sender not in self.watches: self.watches[sender] = Gio.bus_watch_name_on_connection(self.bus, sender, Gio.BusNameWatcherFlags.NONE, None, lambda c, n: self.gone(n))
 
     def uninhibit(self, cookie): self.inhibitors.pop(cookie, None); self.idle.touched = time.monotonic(); self.power()
 
@@ -319,8 +351,8 @@ class Session:
     def tell(self, on):
         for p in ("/org/freedesktop/ScreenSaver", "/ScreenSaver"): self.bus.emit_signal(None, p, "org.freedesktop.ScreenSaver", "ActiveChanged", V("(b)", (on,)))
 
-    def notify(self, title, text):
-        self.bus.call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", V("(susssasa{sv}i)", ("Cheetah", 0, "cheetah", title, text, [], {}, 8000)), None, 0, 2000, None, None)
+    def notify(self, title, text, passing=False):
+        self.bus.call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", V("(susssasa{sv}i)", ("Cheetah", 0, "cheetah", title, text, [], {"transient": V("b", True)} if passing else {}, 8000)), None, 0, 2000, None, None)
 
     # --- logind
     def logind(self):
@@ -427,12 +459,73 @@ class Session:
             else: self.machine({"restart": "Reboot", "shutdown": "PowerOff"}[mode], inv, lambda: GLib.timeout_add(300, self.loop.quit))
         if ask(): GLib.timeout_add(150, ask)
 
-    def leave(self): self.loop.quit(); return False
+    def leave(self): self.again = False; self.loop.quit(); return False
+
+    # --- reloading: the same login and the same programs, with a new desktop around them
+    def reload(self, inv):
+        """Start every part of the desktop again, this one too, from the files as they are now."""
+        fail = lambda why: inv.return_dbus_error("org.cheetah.Session.Blocked", why)
+        if self.locker: fail("The screen is locked."); return
+        if self.ending or self.again: inv.return_value(None); return
+        self.again = True                                         # from here on a second request is ignored
+
+        def stay(why): self.again = False; log("not reloading:", why); fail(why)
+
+        def checked(why):
+            """What is installed now works. Do the parts have a moment?"""
+            if why: stay("What is installed now does not start, so the desktop was left as it is. " + why); return
+            ask("org.cheetah.Finder", "/org/cheetah/Finder", lambda: ask("org.cheetah.Shell", "/org/cheetah/Shell", go))
+
+        def ask(name, path, then):
+            def got(c, r):
+                try: busy = c.call_finish(r).unpack()[0]
+                except GLib.Error as e: log(name, "keeps nothing for the reload:", e.message); busy = ""
+                if busy: stay(busy)
+                else: then()
+            self.bus.call(name, path, "org.cheetah.Part", "Keep", None, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None, got)
+
+        def go():
+            if not self.again or self.ending: fail("You are logging out."); return
+            if self.locker: stay("The screen is locked."); return
+            inv.return_value(None); GLib.timeout_add(100, lambda: self.loop.quit() and False)
+        self.check([["cheetah-session", "--check"], ["cheetah-wm", "--version"]], checked)
+
+    def check(self, todo, then):
+        """Run the commands one after the other. then() gets "", or why one did not work."""
+        if not todo: then(""); return
+        try: p = Gio.Subprocess.new(todo[0], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+        except GLib.Error as e: then(e.message); return
+        timer = GLib.timeout_add_seconds(30, lambda: p.force_exit())
+
+        def done(p, r):
+            try: said = p.communicate_utf8_finish(r)[1]
+            except GLib.Error as e: said = e.message
+            if p.get_if_exited() and p.get_exit_status() == 0: GLib.source_remove(timer); self.check(todo[1:], then)
+            else:
+                if not p.get_if_signaled(): GLib.source_remove(timer)
+                then(((said or "").strip().split("\n") or [""])[-1] or todo[0][0] + " stopped")
+        p.communicate_utf8_async(None, None, done)
+
+    def start_over(self):
+        """Become the new session, in the same process, so that the login manager sees nothing of it."""
+        os.environ["CHEETAH_RELOAD"] = json.dumps(dict(version=VERSION, cookie=self.cookie, clients=self.clients, children=self.children, inhibitors=self.inhibitors))
+        try: self.bus.flush_sync(None)
+        except GLib.Error: pass
+        for argv in (["cheetah-session"], [sys.executable, "-P", "-m", "cheetah.session"]):
+            try: os.execvp(argv[0], argv + sys.argv[1:])
+            except OSError as e: log("reloading:", e)
+
+    def take_over(self):
+        b = self.before
+        self.cookie, self.children = b.get("cookie", self.cookie), list(b.get("children", ()))
+        for n in range(1, b.get("clients", 0) + 1): self.client(n)
+        self.clients = b.get("clients", 0)
+        for k, v in b.get("inhibitors", {}).items(): self.inhibitors[int(k)] = tuple(v); self.watch(v[0])
 
     def finish(self):
         self.ending = True
         if self.locker: l, self.locker = self.locker, None; l.send_signal(signal.SIGUSR1)
-        for pid in self.children:
+        for pid in () if self.again else self.children:
             try: os.kill(pid, signal.SIGTERM)
             except OSError: pass
         if self.greeter: self.greeter.send_signal(signal.SIGTERM)
@@ -443,14 +536,25 @@ class Session:
         for p in self.parts: p.proc and p.proc.force_exit()
 
 
+def check():
+    """Can the desktop that is installed start? Asked before the one that is running is given up."""
+    from .shell import dialogs, dock, launchpad, main, menubar, notify     # noqa: F401
+    from .finder import desktop, main as finder, window                    # noqa: F401
+    from . import data_path
+    for n in ("cheetah-shell", "cheetah-finder", "cheetah-wm", "cheetah-lock"):
+        if not shutil.which(n): sys.exit(n + " is missing.")
+    if not os.path.isdir(data_path("themes", "Cheetah")): sys.exit("The Cheetah theme is missing.")
+
+
 def main():
-    if "--version" in sys.argv:
-        from . import VERSION
-        print("Cheetah", VERSION); return
+    if "--version" in sys.argv: print("Cheetah", VERSION); return
+    if "--check" in sys.argv: check(); return
+    try: before = json.loads(os.environ.pop("CHEETAH_RELOAD", "null"))
+    except ValueError: before = {}
     if not os.environ.get("DISPLAY"): sys.exit("cheetah-session: no display. Choose Cheetah on the login screen, or run it with startx.")
     os.chdir(os.path.expanduser("~"))
     environment()
-    Session().run()
+    Session(before).run()
 
 
 if __name__ == "__main__": main()

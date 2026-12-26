@@ -7,7 +7,7 @@ import re
 import time
 
 import cairo
-from .. import config
+from .. import carry, config
 from ..config import conf
 from .. import appdb
 from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, label, hbox, vbox, rounded, see_through, themed_icon
@@ -146,6 +146,7 @@ class Notifier:
     def __init__(self, bus, monitor):
         self.bus, self.monitor, self.bubbles, self.next, self.clicks = bus, monitor, [], 1, {}       # clicks: what the shell itself does
         self.missed, self.unseen, self.listeners = [], False, []      # missed: newest first
+        self.unkeep()
         bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.call, None, None)
         Gio.bus_own_name_on_connection(bus, IFACE, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE, None, None)
 
@@ -160,6 +161,22 @@ class Notifier:
         else:
             app, rid, icon, title, body, actions, hints, timeout = args.unpack()
             inv.return_value(GLib.Variant("(u)", (self.show(app, title, body, icon, actions, hints, timeout, rid, sender=sender),)))
+
+    # --- when the desktop is reloaded: bubbles that are on the screen go to the list
+    def keep(self):
+        plain = lambda h: {k: v for k, v in h.items() if isinstance(v, (str, int, float, bool))}
+        rows = [n for n in [b.note for b in reversed(self.bubbles) if not b.note.hints.get("transient")] + self.missed if n.ident not in self.clicks][:MOST]
+        carry.put("notifications", dict(next=self.next, unseen=self.unseen or bool(self.bubbles and rows), missed=[
+            dict(ident=n.ident, app=n.app, icon=n.icon, title=n.title, body=n.body, actions=n.actions, hints=plain(n.hints), sender=n.sender, when=n.when) for n in rows]))
+
+    def unkeep(self):
+        d = carry.take("notifications")
+        if not d: return
+        try:
+            self.next, self.unseen = d["next"], d["unseen"]
+            for r in d["missed"]:
+                when = r.pop("when"); n = Note(**r); n.when = when; self.missed.append(n)
+        except (KeyError, TypeError) as e: print("notifications:", e)
 
     def senders_file(self): return os.path.join(os.path.dirname(config.path()), "notifiers")
 

@@ -6,8 +6,9 @@ cheetah-finder --empty-trash"""
 import os
 import sys
 
+from .. import carry
 from ..config import conf
-from ..ui import EDIT, HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, build_menu, fill_menu, hbox, label, run, spawn, vbox
+from ..ui import EDIT, HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, build_menu, fill_menu, hbox, label, run, spawn, vbox, x11
 from . import ops
 from .actions import open_with_menu
 from .model import file_for, icon_of, parent_of, scheme, title_of
@@ -68,6 +69,7 @@ class Finder(App):
         bus = self.get_dbus_connection()
         if not bus: return
         bus.register_object("/org/freedesktop/FileManager1", Gio.DBusNodeInfo.new_for_xml(FM).interfaces[0], call, None, None)
+        carry.listen(bus, "/org/cheetah/Finder", self.keep)
         Gio.bus_own_name_on_connection(bus, "org.freedesktop.FileManager1", Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE, None, None)
 
     def do_command_line(self, cl):
@@ -97,6 +99,20 @@ class Finder(App):
         from .desktop import Desktop
         self.hold()
         self.desktop = Desktop(self)
+        from .window import FinderWindow
+        for d in carry.take("finder") or ():
+            try: FinderWindow(self, d["place"], d["view"], d)
+            except (KeyError, TypeError, ValueError) as e: print("Finder window:", e)
+
+    def keep(self):
+        """The desktop is reloaded: note the open windows, unless something is being copied."""
+        if ops.running: return "The Finder is still copying, moving or deleting something. Wait until it is done, or stop it, and try again."
+        carry.put("finder", [w.keep() for w in sorted(self.browsers(), key=lambda w: self.depth(w))])
+
+    @staticmethod
+    def depth(w):
+        order = x11.get(x11.root, "_NET_CLIENT_LIST_STACKING") or []
+        return order.index(w.xid()) if w.xid() in order else -1
 
     def first_place(self):
         w = conf.get("finder", "new_window")

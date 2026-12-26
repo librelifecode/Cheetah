@@ -133,7 +133,7 @@ class MenuBar(Gtk.Window):
         fill_menu(self.paw_model, [
             ("About This Computer", "shell.about"), ("Welcome to Cheetah", "shell.welcome"), None, ("System Preferences…", "shell.preferences"), ("Dock", dock), None, ("Applications", apps),
             ("Recent Items", self.recent_model), None, ("Force Quit…", "shell.force-quit"), None, ("Sleep", "shell.sleep"), ("Restart…", "shell.restart"),
-            ("Shut Down…", "shell.shutdown"), None, ("Lock Screen", "shell.lock"), ("Log Out…", "shell.logout")])
+            ("Shut Down…", "shell.shutdown"), None, ("Lock Screen", "shell.lock"), ("Reload Desktop", "shell.reload"), ("Log Out…", "shell.logout")])
         self.build_recent()
 
     def build_recent(self):
