@@ -202,6 +202,31 @@ class ForceQuit(Gtk.Window):
 _power = [None]
 
 
+def reload_trouble(said):
+    """What to tell when the installed version failed its test: said is all that the test printed."""
+    last = ([l.strip() for l in said.split("\n") if l.strip()] or ["It gave no reason."])[-1]
+    if last.startswith("Missing: "): why = "These parts of Cheetah are not where they should be: %s." % last[9:].rstrip(".")
+    elif last.startswith("No answer: "): why = last[11:]
+    elif "Traceback" in said: why = "One of Cheetah's files has an error in it: %s" % (last if len(last) < 200 else last[:200] + "…")
+    else: why = last if len(last) < 200 else last[:200] + "…"
+    return ("Before it reloads, Cheetah tests the version that is installed now, because one that does not work would log you out. The test failed, so nothing was changed. "
+            "Your programs are still open, and you can go on working.\n\n"
+            "What is wrong:\n%s\n\n"
+            "What you can do:\n"
+            "1. If an update is still being installed, wait until it is done and reload again.\n"
+            "2. If not, install Cheetah once more with this command in Terminal, then reload:\n"
+            "     sudo apt install --reinstall cheetah-desktop\n"
+            "3. Do not log out before a reload has worked: the desktop may not start again.") % why
+
+
+def reload_failed(shell, said):
+    def done(b):
+        if b != "Copy Details": return
+        from .. import VERSION
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("Cheetah %s could not reload.\n%s" % (VERSION, said), -1)
+    alert(None, "The desktop was not reloaded, because the installed version of Cheetah does not work.", reload_trouble(said), ("Copy Details", "OK"), done).set_position(Gtk.WindowPosition.CENTER)
+
+
 def power(shell, mode, countdown=True):
     """mode: shutdown | restart | sleep | logout"""
     if _power[0]: _power[0].present(); return

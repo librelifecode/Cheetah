@@ -61,6 +61,12 @@ class Reload(unittest.TestCase):
         with open(TMP.name + "/reload/x", "w") as f: f.write("{")
         self.assertIsNone(carry.take("x"))
 
+    def test_why_it_failed(self):
+        f = dialogs.reload_trouble
+        self.assertIn("where they should be: the Finder (cheetah-finder).", f("a warning\nMissing: the Finder (cheetah-finder)\n"))
+        self.assertIn("an error in it: ImportError: no", f("Traceback (most recent call last):\n  File x\nImportError: no\n")); self.assertIn("cheetah-wm did not finish", f("\nNo answer: cheetah-wm did not finish within 30 seconds."))
+        self.assertIn("It gave no reason.", f("")); self.assertIn("--reinstall cheetah-desktop", f("x"))
+
     def test_notifications(self):
         r = Gdk.Rectangle(); r.width, r.height = 1280, 800
         n = notify.Notifier(Bus(), lambda: r)
