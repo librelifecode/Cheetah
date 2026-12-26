@@ -9,6 +9,7 @@ import os
 
 import cairo
 
+from .. import webvideo
 from ..config import conf
 from ..docapp import DocApp, takes_files
 from ..media import AUDIO, LISTS, SECOND, SUBTITLES, VIDEO, Engine, Order, Teller, clock, expand, subtitles_for
@@ -218,6 +219,7 @@ class Screen(Gtk.DrawingArea):
             t = e.line()
             if t: self.write(cr, t, x, y, iw, ih)
             return True
+        if self.win.film and self.win.asking: cr.set_source_rgb(0, 0, 0); cr.paint(); self.write(cr, "Finding the video…", 0, 0, W, H); return True
         g = cairo.LinearGradient(0, 0, 0, H); g.add_color_stop_rgb(0, .04, .05, .09); g.add_color_stop_rgb(1, .13, .17, .27); cr.set_source(g); cr.paint()
         x0 = 0
         if self.cover:
@@ -245,6 +247,7 @@ class PlayerWindow(Window):
         self.teller = Teller(self.learned)
         self.film, self.full, self.quiet, self.failed, self.inhibit, self.resting, self.timer, self.cover_uri = False, False, 0, 0, 0, 0, 0, None
         self.music_size, self.film_list, self.scanning, self.info, self.grown = None, False, 0, None, 0; self.shown_at = 0
+        self.asking, self.web = None, {}                              # a page being looked up, and what its film is called
         self.screen, self.lcd, self.line = Screen(self), Lcd(self), Timeline(self)
         self.vol = Gtk.Adjustment(value=float(conf.get("player", "volume", 0.8)), lower=0, upper=1, step_increment=.05, page_increment=.1)
         self.engine.set_volume(self.vol.get_value()); self.vol.connect("value-changed", self.volumed)
@@ -268,7 +271,7 @@ class PlayerWindow(Window):
             r = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END, xalign=1 if c == TIME else 0); col = Gtk.TreeViewColumn(name, r, text=c)
             col.set_sizing(Gtk.TreeViewColumnSizing.FIXED); col.set_fixed_width(w); col.set_resizable(True); col.set_expand(c != TIME); col.set_clickable(True); col.connect("clicked", self.sort_by, c); t.append_column(col)
         t.connect("row-activated", lambda t, p, c: self.play_row(p)); t.connect("button-press-event", self.listmenu)
-        self.note = label("Drop music or movies here,\nor choose Open… in the File menu.", "dim-label", x=.5, justify=Gtk.Justification.CENTER, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.note = label("Drop music or movies here,\nor choose Open… or Open Location… in the File menu.", "dim-label", x=.5, justify=Gtk.Justification.CENTER, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         o = Gtk.Overlay(); o.add(scrolled(t)); o.add_overlay(self.note); o.set_overlay_pass_through(self.note, True); o.set_size_request(-1, 110)
         self.count = label("", "aqua-small", x=.5)
         foot = hbox(self.b_shuffle, self.b_repeat, (self.count,), self.b_bars, spacing=4); foot.set_border_width(5); foot.set_margin_end(14)
@@ -278,7 +281,7 @@ class PlayerWindow(Window):
         self.plate = Gtk.EventBox(); self.plate.get_style_context().add_class("osd"); self.plate.set_size_request(560, -1); self.hud.add(self.plate); self.overlay.add_overlay(self.hud)
         self.plate.add_events(Gdk.EventMask.POINTER_MOTION_MASK); self.plate.connect("motion-notify-event", lambda *a: self.wake() and False)
 
-        takes_files(self.box, lambda p: self.append(p, play=self.engine.want == "stopped"))
+        takes_files(self.box, lambda p: self.append(p, play=self.engine.want == "stopped" and not self.asking))
         self.connect("key-press-event", self.key); self.connect("destroy", self.gone); self.connect("window-state-event", self.stated)
         s = self.screen; s.connect("button-press-event", self.clicked); s.connect("motion-notify-event", lambda *a: self.wake() and False); s.connect("scroll-event", self.wheel)
         self.overlay.show_all(); self.hud.hide(); self.arrange(); self.update(); self.show_repeat(); self.b_shuffle.show_on(self.order.shuffle)
@@ -384,7 +387,7 @@ class PlayerWindow(Window):
         self.fresh_track()
 
     def on_tags(self):
-        it = self.row_iter(); t = self.engine.tags
+        it = self.row_iter(); t = self.engine.tags; t.update(self.web)
         if it:
             for k, c in (("title", TITLE), ("artist", ARTIST), ("album", ALBUM)):
                 if t.get(k) and self.store.get_value(it, c) != t[k]: self.store.set_value(it, c, t[k])
@@ -413,14 +416,16 @@ class PlayerWindow(Window):
         name = self.title_text(); self.failed += 1; self.update()
         if self.failed < min(5, len(self.store)): self.step(1); return                # skip a bad track, but not for ever
         self.failed = 0
-        alert(self, "“%s” cannot be played." % name, "The package gstreamer1.0-libav or gstreamer1.0-plugins-ugly may be needed for this kind of file." if missing else text)
+        alert(self, "“%s” cannot be played." % name, "The package gstreamer1.0-libav or gstreamer1.0-plugins-ugly may be needed for this kind of file." if missing else
+              text + ("\n\nIf this is a page with a video on it, choose Open Video Page… in the File menu." if (self.uri or "").startswith(("http:", "https:")) else ""))
 
     # --- the list
     def append(self, paths, play=False):
         first, new = len(self.store), []
         for p in expand(paths):
             uri = p if "://" in p else GLib.filename_to_uri(p)
-            self.store.append(["", os.path.splitext(os.path.basename(p))[0] or p, "", "", "", uri, 0.0])
+            if webvideo.known(uri): uri = webvideo.page(uri) or uri
+            self.store.append(["", webvideo.name_of(uri) if "://" in p else os.path.splitext(os.path.basename(p))[0] or p, "", "", "", uri, 0.0])
             if uri.startswith("file:"): new.append(uri)
         if play and len(self.store) > first: self.play_row(Gtk.TreePath(first))
         elif play and paths: alert(self, "There is nothing to play here.", "None of the files are music or movies.")
@@ -453,14 +458,39 @@ class PlayerWindow(Window):
     def now(self): it = self.row_iter(); return self.store.get_path(it).get_indices()[0] if it else -1
 
     def play_row(self, path):
+        self.stop_asking(); self.web = {}
         it = self.row_iter()
         if it: self.store.set_value(it, ICON, "")
         it = self.store.get_iter(path); self.store.set_value(it, ICON, PLAYING); uri = self.store.get_value(it, URI)
         path = Gio.File.new_for_uri(uri).get_path(); sub = subtitles_for(path) if path and path.lower().endswith(VIDEO) else None
         self.screen.levels = [0.0] * BANDS
+        if webvideo.is_page(uri): self.ask_page(uri); return
         self.engine.load(uri, sub)
         if path and os.path.exists(path): self.app.remember(path)
         self.fresh_track()
+
+    def ask_page(self, uri):
+        """A page with a film or a list of them: yt-dlp says where to get it, which takes a few seconds."""
+        self.engine.expect(uri); self.asking = webvideo.Lookup(uri, lambda found, why: self.answered(uri, found, why)); self.fresh_track()
+
+    def stop_asking(self):
+        if self.asking: self.asking.stop(); self.asking = None
+
+    def answered(self, uri, found, why):
+        self.asking = None; it = self.row_iter()
+        if it and self.store.get_value(it, URI) != uri: it = None
+        if why: self.on_error(why, False); return
+        if found.entries:                                            # the films take the place of their list
+            if not it: self.act_stop(); return
+            at = self.store.get_path(it).get_indices()[0]
+            for n, (page, title, s) in enumerate(found.entries): self.store.insert(at + 1 + n, ["", title, "", "", clock(s * SECOND) if s else "", page, float(s * SECOND)])
+            self.store.remove(it); self.count_up(); self.play_row(Gtk.TreePath(at)); return
+        self.web = {k: v for k, v in (("title", found.title), ("artist", found.artist)) if v}
+        if it:
+            for k, c in (("title", TITLE), ("artist", ARTIST)):
+                if k in self.web: self.store.set_value(it, c, self.web[k])
+            if found.seconds: self.store.set(it, [TIME, NS], [clock(found.seconds * SECOND), float(found.seconds * SECOND)])
+        self.engine.load(uri, None, found.parts); self.engine.tags.update(self.web); self.count_up(); self.fresh_track()
 
     def fresh_track(self):
         self.set_cover(None); self.cover_uri = None
@@ -480,7 +510,7 @@ class PlayerWindow(Window):
     def plan(self):
         """Tell the engine what follows, so that songs run on without a gap."""
         k = self.order.peek(self.now(), len(self.store)) if self.engine.want != "stopped" else None
-        self.engine.coming = self.store[k][URI] if k is not None else None
+        self.engine.coming = self.store[k][URI] if k is not None and not webvideo.is_page(self.store[k][URI]) else None
 
     def step(self, by):
         k = self.order.step(self.now(), len(self.store), by)
@@ -493,10 +523,11 @@ class PlayerWindow(Window):
     def title_text(self):
         if not self.uri: return "Player"
         it = self.row_iter()
-        return self.tags.get("title") or (self.store.get_value(it, TITLE) if it else os.path.basename(self.uri))
+        return self.tags.get("title") or (self.store.get_value(it, TITLE) if it else webvideo.name_of(self.uri))
 
     def sub_text(self):
         if not self.uri: return "Open or drop some music or a movie"
+        if self.asking: return "Finding the video…"
         return " — ".join(self.tags[k] for k in ("artist", "album") if self.tags.get(k))
 
     # --- for MPRIS and the drawing
@@ -510,13 +541,14 @@ class PlayerWindow(Window):
         e = self.engine
         if e.want == "playing": e.pause()
         elif e.uri and e.want == "paused": e.play()
+        elif self.asking: return
         elif len(self.store):
             _, rows = self.tree.get_selection().get_selected_rows()
             self.play_row(rows[0] if rows else Gtk.TreePath(max(0, self.now())))
         else: self.app.act_open()
         self.update()
 
-    def act_stop(self): self.engine.stop(); self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
+    def act_stop(self): self.stop_asking(); self.engine.stop(); self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
     def act_next(self): self.step(1)
     def act_previous(self): self.seek(0) if self.position() > 3 * SECOND else self.step(-1)
     def act_skip(self, s): self.seek(self.position() + s * SECOND)
@@ -597,7 +629,7 @@ class PlayerWindow(Window):
         if path and e.length:
             try: rate = os.path.getsize(path) * 8 * SECOND / e.length
             except OSError: pass
-        return {"Title": self.title_text() if e.uri else "Nothing is playing", "Artist": t.get("artist", ""), "Album": t.get("album", ""), "Source": path or e.uri or "", "Format": ", ".join(t[k] for k in ("video-codec", "audio-codec") if t.get(k) and (k != "video-codec" or e.video)),
+        return {"Title": self.title_text() if e.uri else "Nothing is playing", "Artist": t.get("artist", ""), "Album": t.get("album", ""), "Source": path or webvideo.plain(e.uri or ""), "Format": ", ".join(t[k] for k in ("video-codec", "audio-codec") if t.get(k) and (k != "video-codec" or e.video)),
                 "Size": size, "Frames": "%.4g per second" % e.fps if e.video and e.fps else "", "Data Rate": "%d kbit per second" % round(rate / 1000) if rate else "", "Time": clock(e.position()) if e.uri else "", "Length": clock(e.length) if e.length else ""}
 
     def volumed(self, a):
@@ -712,7 +744,7 @@ class PlayerWindow(Window):
         for t in (self.timer, self.resting, self.quiet, self.screen.timer, getattr(self, "counting", 0)):
             if t: GLib.source_remove(t)
         if self.quiet: conf.set("player", "volume", round(self.vol.get_value(), 2))
-        self.teller.close(); self.engine.close()
+        self.stop_asking(); self.teller.close(); self.engine.close()
         if self.inhibit: self.app.uninhibit(self.inhibit)
         self.app.mpris.changed()
 
@@ -733,7 +765,7 @@ class Player(DocApp):
         DocApp.do_shutdown(self)
 
     def menus(self):
-        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Recent", self.recents), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
+        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Video Page…", "app.video-page", "<Primary><Shift>u"), ("Open Recent", self.recents), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
                 ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Select All", "win.select-all", "<Primary>a"), None, ("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear")]),
                 ("Controls", [("Play or Pause", "win.play", "<Primary>p"), ("Stop", "win.stop", "<Primary>period"), ("Next", "win.next", "<Primary>Right"), ("Previous", "win.previous", "<Primary>Left"), None, ("Ahead 10 Seconds", "win.ahead"), ("Back 10 Seconds", "win.back"), ("Next Frame", "win.frame-ahead"), ("Previous Frame", "win.frame-back"),
                               ("Speed", [("Half", "win.speed::0.5"), ("Three Quarters", "win.speed::0.75"), ("Normal", "win.speed::1.0"), ("One and a Quarter", "win.speed::1.25"), ("One and a Half", "win.speed::1.5"), ("Double", "win.speed::2.0")]), None,
@@ -769,7 +801,25 @@ class Player(DocApp):
         w = self.player() or PlayerWindow(self); w.present()
         w.append(paths, play="--enqueue" not in options or not w.uri)
 
-    def act_location(self): ask_text(self.player(), "Open Location", "https://", "Open", lambda t: t.strip() and self.open_files([t.strip()]), detail="The address of a stream, a file on the web or a playlist.")
+    def act_location(self):
+        def go(t): self.open_files([t if "://" in t else "https://" + t])
+        self.ask_address("Open Location", "The address of a music or video file on the web, such as https://example.com/video.mp4, or of a stream.", go)
+
+    def act_video_page(self):
+        def go(t):
+            p = webvideo.page(t)
+            if p: self.open_files([p])
+            else: alert(self.player(), "“%s” is not the address of a web page." % t)
+        self.ask_address("Open Video Page", "The address of a page with a video or a list of them, on YouTube, Vimeo and many other sites. Player finds the video with yt-dlp.", go)
+
+    def ask_address(self, title, detail, go):
+        """Ask for an address. One that was copied just before is filled in already."""
+        e = ask_text(self.player(), title, "https://", "Open", lambda t: t.strip() not in ("", "https://") and go(t.strip()), detail=detail); e.set_width_chars(46)
+
+        def got(c, t):
+            t = (t or "").strip()
+            if t.startswith(("http://", "https://")) and len(t.split()) == 1 and e.get_realized() and e.get_text() == "https://": e.set_text(t); e.select_region(0, -1)
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).request_text(got)
 
 
 def main(): run(Player())

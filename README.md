@@ -3,7 +3,7 @@
 A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 26,000 lines of C and Python you can read.
 
-**Version 1.4.3, beta.** Expect rough edges. It is installed beside your present desktop, so you can
+**Version 1.4.4, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
 
 [Install](#install) · [What is in it](#what-is-in-it) · [Keys](#keys) · [Settings](#settings) ·
@@ -54,10 +54,10 @@ The [web page](https://librelifecode.github.io/Cheetah/) has the same steps.
 
 ### From the release package (64-bit Intel and AMD)
 
-Download `cheetah-desktop_1.4.3_amd64.deb` from the
+Download `cheetah-desktop_1.4.4_amd64.deb` from the
 [releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
 
-    sudo apt install ./cheetah-desktop_1.4.3_amd64.deb
+    sudo apt install ./cheetah-desktop_1.4.4_amd64.deb
 
 Log out and choose **Cheetah** on the login screen. Your present desktop stays installed and
 untouched; choose it again there whenever you like.
@@ -70,7 +70,7 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
       libcairo2-dev libpango1.0-dev libglib2.0-dev
     make deb
-    sudo apt install ./dist/cheetah-desktop_1.4.3_*.deb
+    sudo apt install ./dist/cheetah-desktop_1.4.4_*.deb
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
@@ -92,7 +92,7 @@ It has its own settings there, and sleep, restart and network changes are only p
 | xfce4-session, light-locker | `cheetah-session` and `cheetah-lock`: login, autostart, idle, sleep, screen savers, lock screen |
 | xfce4-notifyd, polkit agent | notifications and administrator password dialogs, built in |
 | appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders, search and several moved at once; Sherlock and the launcher (Super+Space) |
-| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, languages, subtitles, frame by frame); Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
+| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, languages, subtitles, frame by frame), from your disks, from an address on the web, or from pages such as YouTube's through yt-dlp; Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
 | taskmanager, screenshooter, xarchiver | Process Viewer, Grab (pictures and movies of the screen), Expander (expand, or browse an archive and take out only what you need) |
 | orage, gnome-calendar | Calendar: day, week and month, repeating events, reminders, CalDAV accounts (Nextcloud, Fastmail, iCloud, Posteo, your own), subscriptions and `.ics` files |
 | xfce4-dict | Dictionary: installed dictionaries and thesaurus, or a server such as dict.org if you allow it |

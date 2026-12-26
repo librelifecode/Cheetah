@@ -1,6 +1,8 @@
 """MPRIS: lets media keys, the menu bar and phones control Player."""
 from gi.repository import Gio, GLib
 
+from .webvideo import plain
+
 XML = """<node><interface name='org.mpris.MediaPlayer2'><method name='Raise'/><method name='Quit'/><property name='CanQuit' type='b' access='read'/><property name='CanRaise' type='b' access='read'/><property name='HasTrackList' type='b' access='read'/><property name='Identity' type='s' access='read'/><property name='DesktopEntry' type='s' access='read'/><property name='SupportedUriSchemes' type='as' access='read'/><property name='SupportedMimeTypes' type='as' access='read'/></interface>
 <interface name='org.mpris.MediaPlayer2.Player'><method name='Next'/><method name='Previous'/><method name='Pause'/><method name='PlayPause'/><method name='Stop'/><method name='Play'/><method name='Seek'><arg type='x' direction='in'/></method><method name='SetPosition'><arg type='o' direction='in'/><arg type='x' direction='in'/></method><method name='OpenUri'><arg type='s' direction='in'/></method><signal name='Seeked'><arg type='x'/></signal>
 <property name='PlaybackStatus' type='s' access='read'/><property name='Rate' type='d' access='read'/><property name='Metadata' type='a{sv}' access='read'/><property name='Volume' type='d' access='readwrite'/><property name='Position' type='x' access='read'/><property name='MinimumRate' type='d' access='read'/><property name='MaximumRate' type='d' access='read'/><property name='CanGoNext' type='b' access='read'/><property name='CanGoPrevious' type='b' access='read'/><property name='CanPlay' type='b' access='read'/><property name='CanPause' type='b' access='read'/><property name='CanSeek' type='b' access='read'/><property name='CanControl' type='b' access='read'/></interface></node>"""
@@ -22,7 +24,7 @@ class Mpris:
     def values(self):
         w = self.win(); on = bool(w and w.uri); m = {}
         if on:
-            m = {"mpris:trackid": GLib.Variant("o", "/org/cheetah/Player/track"), "xesam:title": GLib.Variant("s", w.title_text()), "xesam:url": GLib.Variant("s", w.uri)}
+            m = {"mpris:trackid": GLib.Variant("o", "/org/cheetah/Player/track"), "xesam:title": GLib.Variant("s", w.title_text()), "xesam:url": GLib.Variant("s", plain(w.uri))}
             if w.length: m["mpris:length"] = GLib.Variant("x", w.length // 1000)
             if w.tags.get("artist"): m["xesam:artist"] = GLib.Variant("as", [w.tags["artist"]])
             if w.tags.get("album"): m["xesam:album"] = GLib.Variant("s", w.tags["album"])
