@@ -50,9 +50,9 @@ class Windows(Pane):
 
 NAMES = {"switch-window": "Next window", "switch-window-back": "Previous window", "switch-same-app": "Next window of this program", "close": "Close window", "quit": "Quit program", "minimize": "Minimize", "hide": "Hide program", "zoom": "Zoom", "restore-size": "Back to normal size", "tile-left": "Left half of the screen", "tile-right": "Right half of the screen",
          "fullscreen": "Full screen", "shade": "Roll up or down", "above": "Keep in front", "move": "Move with the arrow keys", "resize": "Resize with the arrow keys", "expose": "Exposé: all windows", "expose-app": "Exposé: this program’s windows", "show-desktop": "Show the desktop", "workspace-next": "Next workspace", "workspace-prev": "Previous workspace", "carry-next": "Take window to the next workspace", "carry-prev": "Take window to the previous workspace",
-         "launchpad": "Show Launchpad", "launcher": "Open, find or work out anything", "clipboard": "Clipboard history", "dictionary": "Look up the selected text", "characters": "Characters and emoji", "terminal": "New Terminal window", "finder": "New Finder window", "force-quit": "Force Quit…", "logout": "Log out, restart or shut down", "power-button": "Power button", "lock": "Lock the screen", "grab-screen": "Picture of the screen", "grab-selection": "Picture of a part", "grab-window": "Picture of the front window", "record": "Record the screen, or stop",
+         "launchpad": "Show Launchpad", "launcher": "Open, find or work out anything", "clipboard": "Clipboard history", "dictionary": "Look up the selected text", "characters": "Characters and emoji", "terminal": "New Terminal window", "finder": "New Finder window", "force-quit": "Force Quit…", "logout": "Log out, restart or shut down", "power-button": "Power button", "sleep": "Sleep", "lock": "Lock the screen", "grab-screen": "Picture of the screen", "grab-selection": "Picture of a part", "grab-window": "Picture of the front window", "record": "Record the screen, or stop",
          "volume-up": "Louder", "volume-down": "Quieter", "volume-mute": "Mute", "mic-mute": "Mute the microphone", "media-play": "Play or pause", "media-stop": "Stop", "media-next": "Next track", "media-prev": "Previous track", "brightness-up": "Brighter", "brightness-down": "Dimmer"}
-KEYS = {"Super": "Super", "Ctrl": "Control", "Alt": "Alt", "Shift": "Shift", "space": "Space", "period": ".", "grave": "`", "Escape": "Esc", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "XF86AudioRaiseVolume": "🔊 key", "XF86AudioLowerVolume": "🔉 key", "XF86AudioMute": "🔇 key"}
+KEYS = {"Super": "Super", "Ctrl": "Control", "Alt": "Alt", "Shift": "Shift", "space": "Space", "period": ".", "grave": "`", "Escape": "Esc", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "XF86AudioRaiseVolume": "🔊 key", "XF86AudioLowerVolume": "🔉 key", "XF86AudioMute": "🔇 key", "Print": "Print Screen"}
 
 
 def pretty(combo): return "   or   ".join("-".join(KEYS.get(k, k.replace("XF86", "").upper() if len(k) == 1 else k.replace("XF86", "")) for k in c.split("+")) for c in combo.split(";") if c)
@@ -73,6 +73,16 @@ class Shortcuts(Pane):
         self.rm = button("Remove Command", self.remove)
         self.pack_start(hbox(button("Add Command…", self.add_command), self.rm, None, button("Use Defaults", self.reset), button("Change…", self.record)), False, False, 0)
         self.fill(); self.syncs.append(self.fill); self.pick()
+        self.shots = label("", ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=34)
+        self.pack_start(hbox(label("Save pictures of the screen in:"), self.shots, None, button("Choose…", self.ask_shots), self.restore("grab", "folder")), False, False, 0)
+        self.syncs.append(self.show_shots); self.show_shots()
+
+    def show_shots(self):
+        from ..apps.grab import folder_for
+        p = folder_for(); home = GLib.get_home_dir()
+        self.shots.set_text("~" + p[len(home):] if p.startswith(home + "/") else p); self.shots.set_tooltip_text(p)
+
+    def ask_shots(self): file_dialog(self.win, folders=True, title="Choose a Folder for Pictures of the Screen", done=lambda p: (conf.set("grab", "folder", p), self.sync()))
 
     def value(self, a): return conf.get("shortcuts", a, None) if conf.get("shortcuts", a, None) is not None else self.defaults.get(a, "")
 

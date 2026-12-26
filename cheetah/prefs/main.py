@@ -23,7 +23,7 @@ KEYWORDS = {"general": "appearance accent colour blue purple pink red orange gre
             "energy": "power button sleep battery lid suspend shut down display", "keyboard": "layout repeat caps lock language input num lock",
             "mouse": "trackpad touchpad pointer speed double click scroll natural tap", "sound": "volume speaker microphone output input alert",
             "network": "wifi wireless ethernet vpn ip address proxy", "defaults": "default programs browser mail open with cheetah programs",
-            "accounts": "user password picture login account", "datetime": "date time zone clock ntp", "shortcuts": "keyboard shortcuts keys commands hotkeys",
+            "accounts": "user password picture login account", "datetime": "date time zone clock ntp", "shortcuts": "keyboard shortcuts keys commands hotkeys screenshot print screen picture grab capture folder",
             "software": "updates install upgrade packages", "windows": "focus title bar workspaces effects shadows compositing tiling snap"}
 COLS = 8
 CSS = """

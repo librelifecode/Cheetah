@@ -268,14 +268,14 @@ def view_options(win):
         c = Gtk.CheckButton(label=text, active=conf.get(g, key)); c.connect("toggled", lambda b: conf.set(g, key, b.get_active())); v.pack_start(c, False, False, 0)
     v.pack_start(Gtk.Separator(), False, False, 6)
     if desk:
-        check("Show icons on the desktop", "desktop", "icons"); check("Show disks", "desktop", "show_disks"); check("Show home folder", "desktop", "show_home"); check("Hide .desktop files", "desktop", "hide_desktop_files")
+        check("Snap to grid", "desktop", "grid"); check("Show icons on the desktop", "desktop", "icons"); check("Show disks", "desktop", "show_disks"); check("Show home folder", "desktop", "show_home"); check("Hide .desktop files", "desktop", "hide_desktop_files")
     else:
         v.pack_start(label("Arrange by:", "aqua-strong"), False, False, 0)
         first = None
         for key, text in (("name", "Name"), ("date", "Date Modified"), ("size", "Size"), ("kind", "Kind")):
             r = Gtk.RadioButton.new_with_label_from_widget(first, text); first = first or r
             if win.by == key: r.set_active(True)
-            r.connect("toggled", lambda b, k=key: b.get_active() and win.view and (win.sort_by(k, False), conf.set("finder", "sort", k)))
+            r.connect("toggled", lambda b, k=key: b.get_active() and win.view and win.sort_by(k, False))
             v.pack_start(r, False, False, 0)
         v.pack_start(Gtk.Separator(), False, False, 6)
     check("Folders before documents", "finder", "folders_first"); check("Show hidden items", "finder", "show_hidden"); check("Open with a single click", "desktop", "single_click")

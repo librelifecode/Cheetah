@@ -3,7 +3,7 @@
 A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 26,000 lines of C and Python you can read.
 
-**Version 1.4.1, beta.** Expect rough edges. It is installed beside your present desktop, so you can
+**Version 1.4.2, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
 
 [Install](#install) · [What is in it](#what-is-in-it) · [Keys](#keys) · [Settings](#settings) ·
@@ -48,15 +48,16 @@ Add the repository once:
     sudo wget -O /etc/apt/keyrings/cheetah.gpg https://librelifecode.github.io/Cheetah/apt/cheetah.gpg
     printf 'Types: deb\nURIs: https://librelifecode.github.io/Cheetah/apt\nSuites: beta\nComponents: main\nArchitectures: amd64\nSigned-By: /etc/apt/keyrings/cheetah.gpg\n' | sudo tee /etc/apt/sources.list.d/cheetah.sources
 
-Then `sudo apt update && sudo apt install cheetah-desktop`. Updates arrive with your usual `apt upgrade`.
+Then `sudo apt update && sudo apt install cheetah-desktop`. Updates arrive with your usual `apt upgrade`;
+choose Reload Desktop in the paw menu afterwards, and there is no need to log out.
 The [web page](https://librelifecode.github.io/Cheetah/) has the same steps.
 
 ### From the release package (64-bit Intel and AMD)
 
-Download `cheetah-desktop_1.4.1_amd64.deb` from the
+Download `cheetah-desktop_1.4.2_amd64.deb` from the
 [releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
 
-    sudo apt install ./cheetah-desktop_1.4.1_amd64.deb
+    sudo apt install ./cheetah-desktop_1.4.2_amd64.deb
 
 Log out and choose **Cheetah** on the login screen. Your present desktop stays installed and
 untouched; choose it again there whenever you like.
@@ -69,7 +70,7 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
       libcairo2-dev libpango1.0-dev libglib2.0-dev
     make deb
-    sudo apt install ./dist/cheetah-desktop_1.4.1_*.deb
+    sudo apt install ./dist/cheetah-desktop_1.4.2_*.deb
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
@@ -90,8 +91,8 @@ It has its own settings there, and sleep, restart and network changes are only p
 | xfce4-settings | System Preferences, 24 panes, light or dark, from displays and sound to printers, Bluetooth, sharing and universal access, with search and a toolbar you arrange |
 | xfce4-session, light-locker | `cheetah-session` and `cheetah-lock`: login, autostart, idle, sleep, screen savers, lock screen |
 | xfce4-notifyd, polkit agent | notifications and administrator password dialogs, built in |
-| appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders and search; Sherlock and the launcher (Super+Space) |
-| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, subtitles, frame by frame); Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
+| appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders, search and several moved at once; Sherlock and the launcher (Super+Space) |
+| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, languages, subtitles, frame by frame); Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
 | taskmanager, screenshooter, xarchiver | Process Viewer, Grab (pictures and movies of the screen), Expander (expand, or browse an archive and take out only what you need) |
 | orage, gnome-calendar | Calendar: day, week and month, repeating events, reminders, CalDAV accounts (Nextcloud, Fastmail, iCloud, Posteo, your own), subscriptions and `.ics` files |
 | xfce4-dict | Dictionary: installed dictionaries and thesaurus, or a server such as dict.org if you allow it |
@@ -128,6 +129,7 @@ package) or Qt's own support is there. Programs that offer no menus keep them in
 | Super+W, Super+Q, Super+M, Super+H | close, quit, minimize, hide |
 | Super+arrows | zoom, restore, tile left and right |
 | Super+Shift+3, 4, 5 | picture of the screen, a selection, a window |
+| Print Screen | picture of a part you drag over; with Ctrl, of the window in front; with Shift, of the screen |
 | Super+Shift+6 | record the screen, or stop |
 | Super+V | clipboard history |
 | Super+Shift+D | look up the selected word in Dictionary |

@@ -91,6 +91,26 @@ class Playing(unittest.TestCase):
         self.assertTrue(spin(lambda: "moved" in self.said)); self.assertNotIn("ended", self.said); self.assertEqual(e.uri, self.uri("500.ogg")); self.assertFalse(e.video)
         e.coming = None; self.assertTrue(spin(lambda: "ended" in self.said))
 
+    def test_languages(self):
+        voice = "audiotestsrc num-buffers=130 freq=%d ! audioconvert ! vorbisenc ! taginject tags=language-code=%s ! m. "
+        if not make("matroskamux name=m ! filesink location=%s/two.mkv videotestsrc num-buffers=90 ! video/x-raw,width=320,height=180,framerate=30/1 ! theoraenc ! m. " % self.d + voice % (300, "en") + voice % (500, "fr")): self.skipTest("no Matroska here")
+        p = touch(self.d + "/two.srt", "1\n00:00:00,000 --> 00:00:09,000\n<i>Hello</i>\n"); e = self.e; e.load(self.uri("two.mkv"), p)
+        self.assertTrue(spin(lambda: e.length and len(e.tracks("audio")) == 2)); self.assertEqual((e.track("audio"), e.tracks("text"), e.track("text")), (0, ["two.srt"], 0)); self.assertEqual(e.line(), "<i>Hello</i>")
+        e.pause(); e.pick_track("audio", 1); self.assertTrue(spin(lambda: e._changing is None)); self.assertEqual(e.track("audio"), 1)
+        e.pick_track("text", -1); self.assertEqual((e.line(), e.track("text"), e.reading), ("", -1, False)); e.pick_track("text", 0); self.assertTrue(e.line())
+        e.play(); self.assertTrue(spin(lambda: "ended" in self.said)); self.assertNotIn("error", self.said)
+
+    def test_subtitle_files(self):
+        def read(name, text, code="utf-8", fps=25):
+            with open(self.d + "/" + name, "wb") as f: f.write(text.encode(code))
+            return [(round(a / S, 2), round(b / S, 2), t) for a, b, t in media.read_subtitles(self.d + "/" + name, fps)]
+        two = "2\r\n01:00:03,000 --> 01:00:04,000\r\n<b>x <i>y</b>\r\n\r\n1\r\n00:00:01,500 --> 00:00:02,000 X1:3\r\n<font color=red>caf\u00e9</font> & 1 < 2\r\n- two\r\n"
+        for code in ("utf-8", "cp1252", "utf-16"): self.assertEqual(read("a.srt", two, code), [(1.5, 2, "caf\u00e9 &amp; 1 &lt; 2\n- two"), (3603, 3604, "<b>x <i>y</i></b>")])
+        self.assertEqual(read("a.vtt", "WEBVTT\n\nNOTE hi\n\n00:01.000 --> 00:02.000 align:start\n<v Bob>Hi</v> &amp; bye\n"), [(1, 2, "Hi &amp; bye")])
+        self.assertEqual(read("a.ass", "[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.00,0:00:02.50,Default,{\\an8}One, two\\Nthree\n"), [(1, 2.5, "One, two\nthree")])
+        self.assertEqual(read("a.sub", "{25}{50}Hello|there\n"), [(1, 2, "Hello\nthere")])
+        for bad in ("", "\0\0binary"): self.assertRaises(ValueError, read, "b.sub", bad)
+
     def test_damage(self):
         touch(self.d + "/bad.mp3", "this is not music"); self.e.load(self.uri("bad.mp3"))
         self.assertTrue(spin(lambda: "error" in self.said)); self.assertEqual(self.e.want, "stopped")

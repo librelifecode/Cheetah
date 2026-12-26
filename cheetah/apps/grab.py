@@ -1,7 +1,7 @@
 """Grab: pictures and movies of the screen.
 
 cheetah-grab                    the window with every choice
-cheetah-grab --screen           save the whole screen on the Desktop
+cheetah-grab --screen           save the whole screen in Pictures/screenshots
 cheetah-grab --window           save the front window
 cheetah-grab --selection        drag over a part of the screen
 cheetah-grab --copy …           put it on the clipboard instead
@@ -72,9 +72,21 @@ def round_top(pb, r=6):
     return Gdk.pixbuf_get_from_surface(d, 0, 0, w, h)
 
 
+def folder_for(what="Picture"):
+    """Where the pictures go: the folder that was chosen, or screenshots in Pictures. Movies go on the Desktop unless one was chosen."""
+    home, D = GLib.get_home_dir(), GLib.UserDirectory
+    chosen = os.path.expanduser(conf.get("grab", "folder"))
+    if chosen: return chosen
+    if what != "Picture": return GLib.get_user_special_dir(D.DIRECTORY_DESKTOP) or home
+    pics = GLib.get_user_special_dir(D.DIRECTORY_PICTURES)
+    if not pics or os.path.realpath(pics) == os.path.realpath(home): pics = os.path.join(home, "Pictures")
+    return os.path.join(pics, "screenshots")
+
+
 def next_name(what="Picture", end=".png"):
-    folder = os.path.expanduser(conf.get("grab", "folder")) or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or GLib.get_home_dir()
-    if not os.path.isdir(folder): folder = GLib.get_home_dir()
+    folder = folder_for(what)
+    try: os.makedirs(folder, exist_ok=True)
+    except OSError: folder = GLib.get_home_dir()
     n = 1
     while os.path.exists(os.path.join(folder, "%s %d%s" % (what, n, end))): n += 1
     return os.path.join(folder, "%s %d%s" % (what, n, end))

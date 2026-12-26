@@ -570,13 +570,13 @@ class Dock(Gtk.Window):
         if e.type != Gdk.EventType.BUTTON_PRESS: return True
         i = self.at(self.along(e.x, e.y))
         if not i: return True
-        if e.button == 3 or (e.button == 1 and e.state & Gdk.ModifierType.CONTROL_MASK): self.popup(i, e); return True
+        if e.button == 3 or (e.button == 1 and i.kind != "app" and e.state & Gdk.ModifierType.CONTROL_MASK): self.popup(i, e); return True
         if e.button == 1:
             self.pressed = (i, e.x, e.y)
             if i.kind == "app":                                          # click and hold also opens the menu
                 self._hold = GLib.timeout_add(700, self._held, i, e.copy())
             self.queue_draw()
-        elif e.button == 2 and i.kind == "app" and i.app: self.launch(i)
+        elif e.button == 2 and i.kind == "app" and i.app: self.another(i)
         return True
 
     def _held(self, i, e):
@@ -599,7 +599,13 @@ class Dock(Gtk.Window):
         elif i.kind == "window": i.windows[0].activate(t)
         elif i.kind == "app":
             if e.state & Gdk.ModifierType.MOD1_MASK and i.windows: self.shell.hide_app(i.windows[0]); return
+            if e.state & Gdk.ModifierType.CONTROL_MASK and i.app: self.another(i); return
             self.activate(i, t)
+
+    def another(self, i):
+        """A new window, whether the program has one or not."""
+        if i.windows and i.key != LAUNCHPAD: appdb.new_window(i.app)
+        else: self.launch(i)
 
     def activate(self, i, t):
         ws = i.windows

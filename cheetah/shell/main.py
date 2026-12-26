@@ -14,7 +14,7 @@ import gi
 gi.require_version("Wnck", "3.0")
 from ..ui import Gdk, Gio, GLib, Gtk, alert, prepare, spawn, x11  # noqa: E402
 from gi.repository import Wnck  # noqa: E402
-from .. import appdb, displays  # noqa: E402
+from .. import appdb, carry, displays  # noqa: E402
 from ..audio import Audio  # noqa: E402
 from ..config import conf  # noqa: E402
 
@@ -63,6 +63,7 @@ class Shell:
         self.corners = Corners(self)
         from .clipboard import History
         self.clipboard = History(self)
+        carry.listen(self.bus, "/org/cheetah/Shell", lambda: (self.clipboard.keep(), self.notifier.keep()) and "")
 
     # --- what is where
     def monitor(self):
@@ -139,7 +140,7 @@ class Shell:
             "launch": self.launch, "open": self.open_uri, "clear-recent": self.clear_recent,
             "dock-position": lambda p: conf.set("dock", "position", p), "force-quit": self.force_quit,
             "sleep": lambda: self.dialogs.power(self, "sleep"), "restart": lambda: self.dialogs.power(self, "restart"),
-            "shutdown": lambda: self.dialogs.power(self, "shutdown"), "power-button": self.power_button, "logout": lambda: self.dialogs.power(self, "logout"), "lock": self.lock,
+            "shutdown": lambda: self.dialogs.power(self, "shutdown"), "power-button": self.power_button, "logout": lambda: self.dialogs.power(self, "logout"), "lock": self.lock, "reload": self.reload,
             "hide": act(self.hide_app), "hide-others": act(lambda w: x11.message(w.get_xid(), "_CHEETAH_HIDE_APP", 2)), "show-all": self.show_all,
             "quit": self.quit_active, "close": act(lambda w: w.close(t())), "minimize": act(lambda w: w.minimize()),
             "zoom": act(lambda w: w.unmaximize() if w.is_maximized() else w.maximize()), "fullscreen": act(lambda w: w.set_fullscreen(not w.is_fullscreen())),
@@ -162,7 +163,7 @@ class Shell:
         elif name in ("expose", "expose-app"): x11.message(x11.root, "_CHEETAH_EXPOSE", name == "expose-app")
         elif name == "terminal": self.launch("org.cheetah.Terminal.desktop")
         elif name == "finder": self.open_folder(os.path.expanduser("~"))
-        elif name in ("force-quit", "logout", "shutdown", "power-button", "restart", "sleep", "lock", "quit", "about", "welcome"): self.menu_actions()[name]()
+        elif name in ("force-quit", "logout", "shutdown", "power-button", "restart", "sleep", "lock", "reload", "quit", "about", "welcome"): self.menu_actions()[name]()
         elif name == "preferences": self.preferences(arg or None)
         elif name == "displays-changed": self.displays_changed()
         elif name == "window-menu": self.window_menu(int(arg))
@@ -257,7 +258,7 @@ class Shell:
 
     def new_window(self, w):
         a = appdb.db().get(self.key_of(w))
-        if a: appdb.launch(a)
+        if a: appdb.new_window(a)
 
     def window_menu(self, xid):
         w = Wnck.Window.get(xid)
@@ -310,13 +311,16 @@ class Shell:
 
     def confirm_logout(self): return conf.get("session", "confirm_logout")
 
-    def end(self, mode):
+    def end(self, mode): self.ask_session("End", GLib.Variant("(s)", (mode,)), "The computer could not %s." % {"sleep": "sleep", "logout": "log out", "restart": "restart"}.get(mode, "shut down"))
+    def reload(self): self.ask_session("Reload", None, "The desktop could not be reloaded.")
+
+    def ask_session(self, method, args, failed):
         def done(c, r):
             try: c.call_finish(r)
             except GLib.Error as e:
                 why = e.message.split(": ", 1)[1].strip() if e.message.startswith("GDBus.Error:") and ": " in e.message else "" if e.message.startswith("GDBus.Error:") else e.message
-                if why: alert(None, "The computer could not %s." % {"sleep": "sleep", "logout": "log out", "restart": "restart"}.get(mode, "shut down"), why)
-        self.bus.call("org.cheetah.Session", "/org/cheetah/Session", "org.cheetah.Session", "End", GLib.Variant("(s)", (mode,)), None, 0, 2 ** 31 - 1, None, done)
+                if why: alert(None, failed, why)
+        self.bus.call("org.cheetah.Session", "/org/cheetah/Session", "org.cheetah.Session", method, args, None, 0, 2 ** 31 - 1, None, done)
 
 
 def main():

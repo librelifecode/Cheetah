@@ -13,11 +13,12 @@ from ..config import conf
 from ..docapp import DocApp, takes_files
 from ..media import AUDIO, LISTS, SECOND, SUBTITLES, VIDEO, Engine, Order, Teller, clock, expand, subtitles_for
 from ..mpris import Mpris
-from ..ui import HELP, WINDOW, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, accent_rgb, alert, ask_text, css, file_dialog, hbox, label, popup, rounded, run, scrolled, themed_icon, vbox
+from ..ui import HELP, WINDOW, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, accent_rgb, alert, ask_text, css, file_dialog, fill_menu, hbox, label, popup, rounded, run, scrolled, themed_icon, vbox
 
 BANDS = 24
 COLS = ICON, TITLE, ARTIST, ALBUM, TIME, URI, NS = range(7)
 PLAYING, PAUSED = "audio-volume-high-symbolic", "audio-volume-muted-symbolic"
+NONE = "app.none"                                                    # an action nobody has: a line in a menu that only says something
 COVERS = ("cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png", "front.png")
 
 
@@ -135,7 +136,7 @@ class Timeline(Track):
 
 
 class Glyph(Gtk.ToggleButton):
-    """A small square button with a drawn sign: shuffle, repeat, list, bars or full screen."""
+    """A small square button with a drawn sign: shuffle, repeat, list, bars, talk or full screen."""
 
     def __init__(self, sign, tip, fn):
         super().__init__(can_focus=False, tooltip_text=tip, valign=Gtk.Align.CENTER)
@@ -161,6 +162,10 @@ class Glyph(Gtk.ToggleButton):
         elif self.sign == "bars":
             for x, h in ((1, 5), (4.6, 11), (8.2, 8), (11.8, 4)): cr.rectangle(x, 12 - h, 2.6, h)
             cr.fill()
+        elif self.sign == "talk":
+            rounded(cr, 1.2, .7, 13.6, 8.4, 2.4); cr.stroke(); cr.move_to(4, 9); cr.line_to(4, 12); cr.line_to(7.6, 9); cr.close_path(); cr.fill()
+            for x, y, n in ((4, 3.4, 5), (10, 3.4, 2), (4, 6, 2), (7, 6, 5)): cr.rectangle(x, y - .6, n, 1.2)
+            cr.fill()
         else:
             cr.rectangle(1.5, 1.5, 13, 9); cr.stroke(); cr.rectangle(4, 4, 5, 4); cr.fill()
 
@@ -185,6 +190,16 @@ class Screen(Gtk.DrawingArea):
             return False
         self.timer = GLib.timeout_add(120, rest)
 
+    def write(self, cr, text, x, y, w, h):
+        """Subtitles, at the bottom of a picture of that place and size: white with a dark rim, to be read on anything."""
+        from gi.repository import PangoCairo
+        lay = self.create_pango_layout(""); lay.set_markup(text); size = max(11, h * .052)
+        f = self.get_pango_context().get_font_description().copy(); f.set_absolute_size(size * Pango.SCALE); f.set_weight(Pango.Weight.SEMIBOLD); lay.set_font_description(f)
+        lay.set_width(int(w * .9 * Pango.SCALE)); lay.set_alignment(Pango.Alignment.CENTER); lay.set_wrap(Pango.WrapMode.WORD_CHAR)
+        cr.save(); cr.move_to(x + w * .05, y + h - lay.get_pixel_size()[1] - h * .05)
+        PangoCairo.layout_path(cr, lay); cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_source_rgba(0, 0, 0, .85); cr.set_line_width(max(2, size * .16)); cr.stroke_preserve(); cr.set_source_rgb(1, 1, 1); cr.fill(); cr.restore()
+
     def draw(self, w, cr):
         W, H = w.get_allocated_width(), w.get_allocated_height(); e = self.win.engine
         if e.video:
@@ -196,10 +211,12 @@ class Screen(Gtk.DrawingArea):
             x, y = round((W - iw) / 2), round((H - ih) / 2)
             if iw < W or ih < H: cr.set_source_rgb(0, 0, 0); cr.paint()
             sx, sy = iw / p.get_width(), ih / p.get_height()
-            cr.translate(x, y); cr.rectangle(0, 0, iw, ih); cr.clip(); cr.scale(sx, sy); cr.set_source_surface(p, 0, 0)
+            cr.save(); cr.translate(x, y); cr.rectangle(0, 0, iw, ih); cr.clip(); cr.scale(sx, sy); cr.set_source_surface(p, 0, 0)
             f = self.get_scale_factor(); same = abs(sx * f - 1) < .004 and abs(sy * f - 1) < .004
             s = cr.get_source(); s.set_filter(cairo.FILTER_NEAREST if same else cairo.FILTER_BILINEAR); s.set_extend(cairo.EXTEND_PAD)
-            cr.set_operator(cairo.OPERATOR_SOURCE); cr.paint()
+            cr.set_operator(cairo.OPERATOR_SOURCE); cr.paint(); cr.restore()
+            t = e.line()
+            if t: self.write(cr, t, x, y, iw, ih)
             return True
         g = cairo.LinearGradient(0, 0, 0, H); g.add_color_stop_rgb(0, .04, .05, .09); g.add_color_stop_rgb(1, .13, .17, .27); cr.set_source(g); cr.paint()
         x0 = 0
@@ -223,7 +240,7 @@ class PlayerWindow(Window):
     def __init__(self, app):
         super().__init__(app, "Player", 560, 420)
         self.set_size_request(340, 150)
-        self.engine = Engine(self.told)
+        self.engine = Engine(self.told); self.engine.reading = conf.get("player", "subtitles", True)
         self.order = Order(conf.get("player", "shuffle", False), conf.get("player", "repeat", "none"))
         self.teller = Teller(self.learned)
         self.film, self.full, self.quiet, self.failed, self.inhibit, self.resting, self.timer, self.cover_uri = False, False, 0, 0, 0, 0, 0, None
@@ -236,8 +253,9 @@ class PlayerWindow(Window):
         self.b_shuffle, self.b_repeat = Glyph("shuffle", "Shuffle", lambda: self.activate_action("shuffle", None)), Glyph("repeat", "Repeat", self.next_repeat)
         self.b_bars = Glyph("bars", "Visualizer", lambda: self.activate_action("visualizer", None))
         self.b_list, self.b_full = Glyph("list", "Playlist", lambda: self.activate_action("playlist", None)), Glyph("full", "Full Screen", self.act_full_screen)
+        self.b_talk = Glyph("talk", "Language and Subtitles", self.talk_menu)
         self.music = hbox(*self.transport(44, 32), self.volume(), (self.lcd,), spacing=6, margin=10)
-        self.movie = vbox(self.line, hbox(self.volume(), None, *self.transport(40, 28), None, self.b_list, self.b_full, spacing=6), spacing=2)
+        self.movie = vbox(self.line, hbox(self.volume(), None, *self.transport(40, 28), None, self.b_talk, self.b_list, self.b_full, spacing=6), spacing=2)
         css("window.film { background: #000; } .controller { padding: 8px; }")                      # stripes under every frame would be painted for nothing
         self.movie.get_style_context().add_class("controller")
 
@@ -353,6 +371,8 @@ class PlayerWindow(Window):
         if new: self.fit(1)
         self.failed = 0; self.count_up(); self.update()
 
+    def on_tracks(self): self.app.fill_streams()
+
     def on_moved(self):
         """The next song began by itself."""
         for r in self.store:
@@ -438,7 +458,7 @@ class PlayerWindow(Window):
         it = self.store.get_iter(path); self.store.set_value(it, ICON, PLAYING); uri = self.store.get_value(it, URI)
         path = Gio.File.new_for_uri(uri).get_path(); sub = subtitles_for(path) if path and path.lower().endswith(VIDEO) else None
         self.screen.levels = [0.0] * BANDS
-        self.engine.load(uri, GLib.filename_to_uri(sub) if sub else None)
+        self.engine.load(uri, sub)
         if path and os.path.exists(path): self.app.remember(path)
         self.fresh_track()
 
@@ -538,8 +558,21 @@ class PlayerWindow(Window):
         elif self.uri: c.set_text(" — ".join(x for x in (self.title_text(), self.sub_text()) if x), -1)
 
     def act_subtitles(self):
-        def go(p): e = self.engine; at = e.position(); e.load(e.uri, GLib.filename_to_uri(p)); e.pick_track("text", 0); GLib.timeout_add(400, lambda: self.seek(at) and False)
+        def go(p):
+            try: self.engine.open_subtitles(p); conf.set("player", "subtitles", True)
+            except (OSError, ValueError): alert(self, "“%s” has no subtitles that Player can read." % os.path.basename(p), "It reads SubRip, SubStation Alpha, WebVTT and MicroDVD files.")
         if self.film: file_dialog(self, title="Open Subtitles", filters=[("Subtitles", tuple("*" + e for e in SUBTITLES)), ("All Files", ("*",))], done=go)
+
+
+    def toggle_subtitles(self):
+        """The S key: off, and back to the ones that were on."""
+        n = self.engine.track("text")
+        if n >= 0: self.last_read = n; self.app.act_subtitle("-1")
+        elif self.film and self.engine.tracks("text"): self.app.act_subtitle(str(getattr(self, "last_read", 0)))
+
+    def talk_menu(self):
+        self.b_talk.show_on(False); m = Gtk.Menu.new_from_model(self.app.both_menu()); m.attach_to_widget(self.b_talk, None)
+        m.popup_at_widget(self.b_talk, Gdk.Gravity.NORTH_EAST, Gdk.Gravity.SOUTH_EAST, None)
 
     def act_info(self):
         """Movie Info: what is playing, kept up to date while it shows."""
@@ -604,7 +637,7 @@ class PlayerWindow(Window):
     def clicked(self, w, e):
         if e.button == 1 and e.type == Gdk.EventType._2BUTTON_PRESS: self.act_full_screen()
         elif e.button == 3 and e.type == Gdk.EventType.BUTTON_PRESS:
-            popup(self, [("Pause" if self.want == "playing" else "Play", "win.play"), ("Next", "win.next"), ("Previous", "win.previous"), None, ("Leave Full Screen" if self.full else "Full Screen", "win.full-screen"), *([("Playlist", "win.playlist")] if self.film and not self.full else []), None, *self.app.streams(self), None, ("Show Info", "win.info")], e)
+            popup(self, [("Pause" if self.want == "playing" else "Play", "win.play"), ("Next", "win.next"), ("Previous", "win.previous"), None, ("Leave Full Screen" if self.full else "Full Screen", "win.full-screen"), *([("Playlist", "win.playlist")] if self.film and not self.full else []), None, ("Language", self.app.languages), ("Subtitles", self.app.subtitles), None, ("Show Info", "win.info")], e)
         return True
 
     def wheel(self, w, e):
@@ -617,7 +650,7 @@ class PlayerWindow(Window):
         if e.state & (M.CONTROL_MASK | M.MOD1_MASK | M.MOD4_MASK): return False
         far, K = bool(e.state & M.SHIFT_MASK), Gdk.keyval_name(Gdk.keyval_to_lower(e.keyval))
         still = self.film and self.want == "paused"
-        f = {"space": self.act_play, "f": self.act_full_screen, "m": lambda: self.activate_action("mute", None), "Delete": self.act_remove,
+        f = {"space": self.act_play, "f": self.act_full_screen, "m": lambda: self.activate_action("mute", None), "s": self.toggle_subtitles, "Delete": self.act_remove,
              "Right": self.act_frame_ahead if still and not far else lambda: self.act_skip(60 if far else 10), "Left": self.act_frame_back if still and not far else lambda: self.act_skip(-60 if far else -10)}.get(K)
         if self.film and not self.film_list: f = f or {"Up": self.act_louder, "Down": self.act_quieter, "Return": self.act_play, "Home": lambda: self.seek(0)}.get(K)
         if K == "Escape" and self.full: f = self.act_full_screen
@@ -671,6 +704,7 @@ class PlayerWindow(Window):
         elif not on and self.timer: GLib.source_remove(self.timer); self.timer = 0
         if on and e.video and not self.inhibit: self.inhibit = self.app.inhibit(self, Gtk.ApplicationInhibitFlags.IDLE, "Playing a movie")
         elif self.inhibit and not (on and e.video): self.app.uninhibit(self.inhibit); self.inhibit = 0
+        self.app.fill_streams()
         self.plan(); self.lcd.queue_draw(); self.line.queue_draw(); self.app.mpris.changed()
 
     def gone(self, *a):
@@ -687,9 +721,11 @@ class Player(DocApp):
     ident, name, icon, blurb = "org.cheetah.Player", "Player", "cheetah-player", "Plays music and movies."
     help_topic = "apps"
     filters = (("Music and Movies", tuple("*" + e for e in AUDIO + VIDEO + LISTS)),)
-    states = {"stream": ""}
+    states = {"language": "", "subtitle": "-1"}
 
-    def do_startup(self): self.mpris = Mpris(self); DocApp.do_startup(self)
+    def __init__(self): super().__init__(); self.languages, self.subtitles, self.shown = Gio.Menu(), Gio.Menu(), None
+
+    def do_startup(self): self.mpris = Mpris(self); DocApp.do_startup(self); self.fill_streams()
 
     def do_shutdown(self):
         """However the program ends, playing stops first: the sound and picture run in threads of their own."""
@@ -697,28 +733,34 @@ class Player(DocApp):
         DocApp.do_shutdown(self)
 
     def menus(self):
-        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Recent", self.recents), ("Open Subtitles…", "win.subtitles"), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
+        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Recent", self.recents), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
                 ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Select All", "win.select-all", "<Primary>a"), None, ("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear")]),
                 ("Controls", [("Play or Pause", "win.play", "<Primary>p"), ("Stop", "win.stop", "<Primary>period"), ("Next", "win.next", "<Primary>Right"), ("Previous", "win.previous", "<Primary>Left"), None, ("Ahead 10 Seconds", "win.ahead"), ("Back 10 Seconds", "win.back"), ("Next Frame", "win.frame-ahead"), ("Previous Frame", "win.frame-back"),
                               ("Speed", [("Half", "win.speed::0.5"), ("Three Quarters", "win.speed::0.75"), ("Normal", "win.speed::1.0"), ("One and a Quarter", "win.speed::1.25"), ("One and a Half", "win.speed::1.5"), ("Double", "win.speed::2.0")]), None,
                               ("Shuffle", "win.shuffle"), ("Repeat", [("Off", "win.repeat::none"), ("All", "win.repeat::all"), ("One", "win.repeat::one")]), None, ("Louder", "win.louder", "<Primary>Up"), ("Quieter", "win.quieter", "<Primary>Down"), ("Mute", "win.mute", "<Primary><Alt>Down")]),
+                ("Language", self.languages), ("Subtitles", self.subtitles),
                 ("View", [("Half Size", "win.half", "<Primary>0"), ("Normal Size", "win.normal", "<Primary>1"), ("Double Size", "win.double", "<Primary>2"), ("Fill Screen", "win.fill", "<Primary>3"), ("Full Screen", "win.full-screen", "<Primary>f"), None, ("Playlist", "win.playlist", "<Primary>l"), ("Visualizer", "win.visualizer", "<Primary>t")]), WINDOW, HELP]
 
-    def streams(self, w):
-        """Menus for the soundtracks and subtitles of the current movie."""
-        out = []
-        for kind, title in (("audio", "Sound Track"), ("text", "Subtitles")):
-            names, at = w.engine.tracks(kind), w.engine.track(kind)
-            if len(names) < (2 if kind == "audio" else 1): continue
-            rows = [(n, "app.stream::%s:%d" % (kind, i)) for i, n in enumerate(names)]
-            if kind == "text": rows += [None, ("Off", "app.stream::text:-1")]
-            self.lookup_action("stream").set_state(GLib.Variant("s", "%s:%d" % (kind, at)))
-            out.append((title, rows))
-        return out
+    def fill_streams(self):
+        """The menus Language and Subtitles, for the movie that is playing."""
+        w = self.player(); e = w.engine if w else None; film = bool(e and (e.video or w.film))
+        voices, texts = (e.tracks("audio"), e.tracks("text")) if film else ([], [])
+        if self.shown != (film, voices, texts):
+            self.shown = film, voices, texts
+            fill_menu(self.languages, [(n, "app.language::%d" % i) for i, n in enumerate(voices)] or [("No Languages to Choose", NONE)])
+            fill_menu(self.subtitles, ([("Off", "app.subtitle::-1")] + [(n, "app.subtitle::%d" % i) for i, n in enumerate(texts)] if texts else [("No Subtitles in This Movie" if film else "No Subtitles", NONE)]) + [None, ("Open Subtitles…", "win.subtitles")])
+        for name, kind in (("language", "audio"), ("subtitle", "text")): self.lookup_action(name).set_state(GLib.Variant("s", str(e.track(kind) if film else -1)))
 
-    def act_stream(self, v):
-        kind, n = v.split(":"); w = self.player()
-        if w: w.engine.pick_track(kind, int(n))
+    def both_menu(self):
+        """Languages and subtitles in one menu, for the button under the movie."""
+        m = Gio.Menu(); m.append_section("Language", self.languages); m.append_section("Subtitles", self.subtitles); return m
+
+    def act_language(self, v): self.pick("audio", v)
+    def act_subtitle(self, v): conf.set("player", "subtitles", v != "-1"); self.pick("text", v)
+
+    def pick(self, kind, v):
+        w = self.player()
+        if w: w.engine.pick_track(kind, int(v)); self.fill_streams()
 
     def player(self): return next((w for w in self.get_windows() if isinstance(w, PlayerWindow)), None)
     def new_window(self): (self.player() or PlayerWindow(self)).present()

@@ -3,16 +3,18 @@
 It lives in the shell, and only in memory unless told otherwise. What a password manager
 marks as secret is never kept. When the program that copied something quits, the history
 goes on offering it, so that it can still be pasted."""
+import base64
 import hashlib
 import json
 import os
 import time
 
-from .. import clip, x11
+from .. import carry, clip, x11
 from ..config import conf
 from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, button, hbox, human_size, label, scrolled, vbox
 
 MAX_TEXT, MAX_PICTURE = 2 << 20, 32 << 20
+MAX_KEPT = 48 << 20                                                 # of all of it, when the desktop is reloaded
 SECRET = ("x-kde-passwordManagerHint", "application/x-nspasteboard-concealed-type")
 TERMINALS = ("terminal", "konsole", "xterm", "urxvt", "kitty", "alacritty", "wezterm", "tilix", "terminator", "foot", "ghostty")
 
@@ -69,8 +71,11 @@ class History:
         self.board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         self.board.connect("owner-change", self.changed)
         conf.watch(self.settings)
-        self.load(); self.settings()
-        if self.on: self.read()
+        self.load(); front = self.unkeep(); self.settings()
+        if front and self.on:                                            # it was on the clipboard: see whether it still is
+            turn = self.turn
+            self.board.request_contents(Gdk.Atom.intern("TARGETS", False), lambda b, s: self.read() if s and s.get_length() > 0 else self.turn == turn and self.offer(front))
+        elif self.on: self.read()
 
     def settings(self):
         self.on = conf.get("clipboard", "history")
@@ -182,6 +187,25 @@ class History:
         try:
             with open(self.file) as f: self.entries = [Entry("text", clip.text_formats(d["text"]), d["text"], d.get("source", ""), d.get("when")) for d in json.load(f)][:self.size()]
         except (OSError, ValueError, KeyError, TypeError): pass
+
+    def keep(self):
+        """For the shell that replaces this one."""
+        if self.saver: GLib.source_remove(self.saver); self.save()
+        if not self.on: return
+        rows, room = [], MAX_KEPT
+        for e in self.entries:
+            room -= sum(map(len, e.formats.values()))
+            if room < 0: break
+            rows.append(dict(kind=e.kind, formats={k: base64.b64encode(v).decode() for k, v in e.formats.items()}, text=e.text, source=e.source, when=e.when))
+        carry.put("clipboard", dict(entries=rows, front=bool(self.current and self.entries and self.current is self.entries[0])))
+
+    def unkeep(self):
+        """What the shell before this one knew. Gives the entry that was on the clipboard."""
+        d = carry.take("clipboard")
+        if not d: return None
+        try: self.entries = [Entry(r["kind"], {k: base64.b64decode(v) for k, v in r["formats"].items()}, r["text"], r["source"], r["when"]) for r in d["entries"]]
+        except (KeyError, TypeError, ValueError): return None
+        return self.entries[0] if self.entries and d.get("front") else None
 
     def save_soon(self):
         if conf.get("clipboard", "keep") and not self.saver: self.saver = GLib.timeout_add_seconds(2, self.save)

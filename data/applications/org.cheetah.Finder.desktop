@@ -10,3 +10,8 @@ Keywords=files;folder;browse;
 StartupWMClass=org.cheetah.Finder
 StartupNotify=true
 MimeType=inode/directory;x-scheme-handler/trash;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=cheetah-finder --new-window

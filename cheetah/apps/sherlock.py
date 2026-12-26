@@ -217,7 +217,7 @@ class Sherlock(App):
 
     def do_command_line(self, cl):
         a = [os.path.join(cl.get_cwd() or "/", x) for x in cl.get_arguments()[1:] if not x.startswith("-")]
-        if a or not self.get_windows(): Sherlock_(self, [x for x in a if os.path.isdir(x)]).present()
+        if a or "--new-window" in cl.get_arguments() or not self.get_windows(): Sherlock_(self, [x for x in a if os.path.isdir(x)]).present()
         else: self.get_windows()[0].present()
         return 0
 

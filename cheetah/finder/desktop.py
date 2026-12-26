@@ -89,7 +89,9 @@ class Desktop(Finding, Window):
         self.later, self.busy, self.paper, self.paper_key = (), 0, None, None
         self.view = IconView(self, free=True)
         self.box.pack_start(self.view, True, True, 0)
-        self.view.canvas.fixed = self.load_positions()
+        self.view.canvas.fixed, self.view.canvas.grid = self.load_positions(), conf.get("desktop", "grid")
+        a = Gio.SimpleAction.new_stateful("grid", None, GLib.Variant("b", self.view.canvas.grid))
+        a.connect("activate", lambda *x: conf.set("desktop", "grid", not conf.get("desktop", "grid"))); self.add_action(a)
         self.screen_ = self.get_screen()
         self.settling = 0
         for n in ("size-changed", "monitors-changed"): self.screen_.connect(n, lambda *a: self.settle())
@@ -194,11 +196,14 @@ class Desktop(Finding, Window):
         self._select_later()
         return False
 
+    dropped = set()                                                 # what was just let go here
+
     def adopt_positions(self):
         """Once placed, an icon keeps its spot when others come and go."""
         c = self.view.canvas
         for u, (x, y) in list(c.pos.items()):
             if u not in c.fixed: c.put(u, x, y)
+        c.settle(self.dropped); self.dropped = set()
         self.save_soon()
 
     def selection_changed(self):
@@ -225,6 +230,7 @@ class Desktop(Finding, Window):
             for n, u in enumerate(uris):
                 f = Gio.File.new_for_uri(u)
                 new = Gio.File.new_for_path(self.dir).get_child(f.get_basename() or "x").get_uri()
+                self.dropped = self.dropped | {new}
                 c.fixed[new] = (round(c.area[0] + c.area[2] - (at[0] - c.cw / 2) + (n // 6) * c.cw), round(at[1] - c.area[1] - c.size / 2 + (n % 6) * c.ch))
         Finding.drop(self, uris, item, action, at, where)
 
@@ -238,7 +244,10 @@ class Desktop(Finding, Window):
     def redraw(self): self.view.queue_draw()
 
     def conf_changed(self):
-        self.refresh(); self.view.canvas.queue_draw()
+        c = self.view.canvas; was, c.grid = c.grid, conf.get("desktop", "grid"); self.lookup_action("grid").set_state(GLib.Variant("b", c.grid))
+        self.refresh()
+        if c.grid and not was: c.settle(); self.save_soon()
+        self.view.canvas.queue_draw()
         dock = conf.get("dock", "position"), conf.get("dock", "size"), conf.get("dock", "autohide")
         if dock != self.dock: self.dock = dock; GLib.timeout_add(1200, self.fit)
 
@@ -290,7 +299,7 @@ class Desktop(Finding, Window):
         from .info import go_to
         go_to(self)
 
-    def view_entries(self): return [("Clean Up", "win.clean-up"), ("Show View Options", "win.view-options"), ("Change Desktop Picture…", "win.change-picture")]
+    def view_entries(self): return [("Clean Up", "win.clean-up"), ("Snap to Grid", "win.grid"), ("Show View Options", "win.view-options"), ("Change Desktop Picture…", "win.change-picture")]
 
     def _keys(self, w, e):
         if isinstance(self.get_focus(), Gtk.Entry): return False

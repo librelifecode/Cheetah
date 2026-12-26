@@ -112,6 +112,24 @@ def launch(app, files=(), uris=None):
     return True
 
 
+def window_action(app):
+    """The entry of the program's own menu that makes another window, or None. Private windows are not what is meant."""
+    if not hasattr(app, "list_actions"): return None
+    have = {a.lower().replace("-", "").replace("_", ""): a for a in app.list_actions()}
+    return next((have[k] for k in ("newwindow", "newemptywindow", "openwindow", "new") if k in have), None)
+
+
+def new_window(app):
+    """Another window of a program: by its own menu, or else by starting it once more."""
+    act = window_action(app)
+    if not act: return launch(app)
+    ctx = Gdk.Display.get_default().get_app_launch_context()
+    ctx.set_timestamp(Gtk.get_current_event_time() or 0)
+    for v in ("CHEETAH_SESSION_PID", "DESKTOP_AUTOSTART_ID"): ctx.unsetenv(v)
+    app.launch_action(act, ctx); remember(app.get_id())
+    return True
+
+
 def recent():
     return [a for a in (db().get(i) for i in conf.get("session", "recent_apps", "").split(";") if i) if a]
 
