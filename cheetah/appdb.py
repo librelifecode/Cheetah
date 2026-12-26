@@ -3,6 +3,7 @@ import os
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from . import iconthemes
 from .config import conf
 
 CATEGORIES = [("Accessories", "applications-accessories", {"Utility"}), ("Development", "applications-development", {"Development"}), ("Education", "applications-science", {"Education", "Science"}),
@@ -41,6 +42,7 @@ class AppDB:
 
     def reload(self):
         self.load()
+        iconthemes.browser(); Gtk.IconTheme.get_default().rescan_if_needed()      # there may be another default web browser
         for fn in list(self.listeners): fn()
 
     def load(self):

@@ -359,6 +359,22 @@ def _():
     return i.ellipse(64, 34, 38, 20, i.grad((0, "#fff", .7), (1, "#fff", 0)))
 
 
+@icon("apps/cheetah-compass")
+def _():
+    """The default web browser beside a set of Mac icons, see browser() in iconthemes.py."""
+    i = Icon().shadow(64, 119, 46, 6)
+    i.circle(64, 62, 55, i.grad((0, "#fdfdfe"), (.5, "#aeb6c2"), (1, "#f1f3f6")), "#5c6573", 2)
+    i.circle(64, 62, 46, i.rgrad((0, "#8fd0ff"), (.6, "#3d8fe0"), (1, "#1b559f"), cy=.7, r=.7), "#1d4a85", 1.6)
+    for k in range(24):
+        a = k * math.pi / 12
+        r = 35 if k % 6 == 0 else 39
+        i.path("M%.1f %.1f L%.1f %.1f" % (64 + r * math.sin(a), 62 - r * math.cos(a), 64 + 42.5 * math.sin(a), 62 - 42.5 * math.cos(a)), stroke="#fff", sw=3.2 if k % 6 == 0 else 1.6, op=.95)
+    i.path("M92 30 L70.5 67.5 L57.5 56.5z", i.grad((0, "#ffb13d"), (1, "#e2660c")), "#8f3d05", 1.2)
+    i.path("M36 94 L57.5 56.5 L70.5 67.5z", i.grad((0, "#ffffff"), (1, "#c9d3e0")), "#66728a", 1.2)
+    i.circle(64, 62, 3.6, i.grad((0, "#fff"), (1, "#9aa5b5")), "#4c5666", 1)
+    return i.sheen("M22 54 a43 43 0 0 1 84 0 q-42-16-84 0z", .6)
+
+
 @icon("apps/internet-mail", "apps/emblem-mail", "apps/thunderbird-generic")
 def _():
     i = Icon().shadow(64, 108, 54, 7)

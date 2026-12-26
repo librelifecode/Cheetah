@@ -26,7 +26,7 @@ import urllib.request
 import zlib
 from urllib.parse import quote, unquote, urlsplit
 
-from gi.repository import GdkPixbuf, GLib
+from gi.repository import GdkPixbuf, Gio, GLib
 
 PREFIX = "github."
 HOSTS = ("github.com", "codeload.github.com")
@@ -63,6 +63,7 @@ ALIASES = {
     "cheetah-weather": "weather org.gnome.Weather weather-few-clouds",
     "cheetah-characters": "org.gnome.Characters accessories-character-map gucharmap",
     "cheetah-force-quit": "gnome-panel-force-quit",
+    "cheetah-compass": "safari com.apple.Safari apple-safari",
     "cheetah-launchpad": "launchpad launcher-program view-app-grid",
     "pref-general": "preferences-system preferences-desktop",
     "pref-access": "preferences-desktop-accessibility",
@@ -437,10 +438,14 @@ def drop_undeclared(themes):
             if not os.listdir(d): os.rmdir(d)
 
 
+def own_folder():
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+    return next((os.path.realpath(p) for p in (os.path.join(d, "icons", "Cheetah") for d in [here] + GLib.get_system_data_dirs()) if os.path.isdir(p)), None)
+
+
 def own_names():
     """What Cheetah draws itself: {name: the other names of the same drawing}."""
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
-    top = next((p for p in (os.path.join(d, "icons", "Cheetah") for d in [here] + GLib.get_system_data_dirs()) if os.path.isdir(p)), None)
+    top = own_folder()
     drawn = {}
     for d, _, names in os.walk(top or os.devnull):
         for f in names:
@@ -483,6 +488,42 @@ def add_names(top, big, own, lost):
 
 
 NAMED = ("cheetah-names", {"Size": 128, "MinSize": 8, "MaxSize": 512, "Type": "Scalable", "Context": "Applications"})
+# This one comes last: the theme may have a drawing of the browser's own, such as Firefox's, and of
+# folders that suit a size equally well GTK 3 takes the last.
+BROWSER = ("cheetah-browser", dict(NAMED[1]))
+MAC = re.compile(r"mac[ ._-]?os|os[ ._-]?x(?![a-z])|white-?sur", re.I)
+
+
+def layout(ident, title, dirs, named):
+    """The folders for index.theme, with those Cheetah adds."""
+    return dirs + ([NAMED] if named else []) + ([BROWSER] if MAC.search(ident + " " + title) else [])
+
+
+def browser():
+    """On a Mac the web is behind a compass, so in sets of Mac icons the default web browser gets the
+    theme's Safari icon, or else Cheetah's compass. It is done with links under the names of the
+    browser's icon, which every program finds."""
+    app = Gio.AppInfo.get_default_for_type("x-scheme-handler/https", False)
+    icon = app.get_icon() if app else None
+    names = {n for n in icon.get_names() if safe(n) and not n.endswith("-symbolic")} if isinstance(icon, Gio.ThemedIcon) else set()
+    icons, own = homes()[1], own_folder()
+    for ident in sorted(os.listdir(icons)) if os.path.isdir(icons) else ():
+        if not store_of(ident): continue
+        top = os.path.realpath(os.path.join(icons, ident)); folder = os.path.join(top, BROWSER[0])
+        found = read_index(os.path.join(top, "index.theme"))
+        if not found or not MAC.search(ident + " " + found[0]): continue
+        art = drawings(top, [x for x in found[1] if x[0] != BROWSER[0]]).get("cheetah-compass", (None,))[0]
+        art = os.path.realpath(art) if art else own and os.path.join(own, "scalable", "apps", "cheetah-compass.svg")
+        want = {n + os.path.splitext(art)[1]: art for n in names} if art and os.path.isfile(art) else {}
+        try:
+            if want == {f: os.readlink(os.path.join(folder, f)) for f in (os.listdir(folder) if os.path.isdir(folder) else ())}: continue
+            # made aside and put in place at once: every program of Cheetah may be doing this at the same time
+            new = tempfile.mkdtemp(prefix=".browser-", dir=top); os.chmod(new, 0o755)
+            try:
+                for f, to in want.items(): os.symlink(to, os.path.join(new, f))
+                shutil.rmtree(folder, ignore_errors=True); os.rename(new, folder)
+            finally: shutil.rmtree(new, ignore_errors=True)
+        except OSError: continue                                       # another one was faster, or it stays as it was
 
 
 def stamp(own):
@@ -512,15 +553,16 @@ def refresh():
             found = read_index(index)
             if not found: continue
             title, dirs, inherits = found
-            dirs = [x for x in dirs if x[0] != NAMED[0]]
+            dirs = [x for x in dirs if x[0] not in (NAMED[0], BROWSER[0])]
             big, folder = drawings(top, dirs), os.path.join(top, NAMED[0])
             # names of the theme's own that led to a drawing which was dropped; only these links still know where to
             lost = {}
             for f in os.listdir(folder) if os.path.isdir(folder) else ():
                 stem, to = os.path.splitext(f)[0], os.path.splitext(os.path.basename(os.path.realpath(os.path.join(folder, f))))[0]
                 if stem not in ALIASES and stem not in own and to in big: lost[stem] = to
-            write_index(top, title, dirs + [NAMED] if add_names(top, big, own, lost) else dirs, inherits, now)
+            write_index(top, title, layout(ident, title, dirs, add_names(top, big, own, lost)), inherits, now)
         except OSError: continue                                       # it goes on as it was
+    browser()
 
 
 def find_themes(root):
@@ -565,7 +607,7 @@ def build(root, store, name):
         for f in names:
             if not os.path.exists(os.path.join(d, f)): os.unlink(os.path.join(d, f))
     for folder, top, title, dirs, inherits, lost in ready:                   # once nothing more goes away
-        if add_names(top, drawings(top, dirs), own, lost): dirs = dirs + [NAMED]
+        dirs = layout(ids[folder], title or name, dirs, add_names(top, drawings(top, dirs), own, lost))
         write_index(top, title or name, dirs, [beside[x] for x in inherits if x in beside and beside[x] != ids[folder]] + ["Cheetah", "Adwaita", "gnome", "hicolor"], stamp(own))
     return [(folder, ids[folder]) for folder, *_ in ready]
 
@@ -594,6 +636,7 @@ def install(address, progress=lambda n: None, stopped=lambda: False):
             os.rename(root, final)
             for f, i in made: os.symlink(os.path.normpath(os.path.join(final, f)), os.path.join(icons, i))
     except OSError as e: raise Trouble("The theme could not be saved: %s" % (e.strerror or e)) from e
+    browser()
     return use
 
 
