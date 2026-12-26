@@ -360,8 +360,9 @@ class Session:
         elif not mine and self.lid_guard is not None: os.close(self.lid_guard); self.lid_guard = None
 
     def button(self):
-        """logind would shut down at once. The window manager passes the key on to the shell, which asks first."""
-        if not DRY and self.sys and self.button_guard is None: self.button_guard = self.inhibitor("handle-power-key", "Cheetah asks what to do", "block")
+        """logind would shut down at once. The window manager passes the key on to the shell, which asks first.
+        The sleep key goes the same way, or the computer would be sent to sleep twice."""
+        if not DRY and self.sys and self.button_guard is None: self.button_guard = self.inhibitor("handle-power-key:handle-suspend-key", "Cheetah asks what to do", "block")
 
     def lid_moved(self, closed):
         if closed and not self.lid_closed and self.conf.get("power", "lid") == "lock": self.lock()

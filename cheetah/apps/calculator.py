@@ -3,7 +3,7 @@ import math
 from decimal import Decimal, DivisionByZero, InvalidOperation, Overflow, getcontext
 
 from ..config import conf
-from ..ui import HELP, WINDOW, App, Gdk, GLib, Gtk, Pango, Window, label, run, scrolled, vbox
+from ..ui import HELP, WINDOW, App, Gdk, Gio, GLib, Gtk, Pango, Window, label, run, scrolled, vbox
 
 getcontext().prec = 24
 OPS = {"+": lambda a, b: a + b, "−": lambda a, b: a - b, "×": lambda a, b: a * b, "÷": lambda a, b: a / b, "xʸ": lambda a, b: Decimal(math.pow(a, b))}
@@ -194,11 +194,18 @@ class Calculator(App):
     ident, name, icon, blurb = "org.cheetah.Calculator", "Calculator", "cheetah-calculator", "Adds things up."
     help_topic = "apps"
 
+    def __init__(self): super().__init__(Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+
     def menus(self):
-        return [("File", [("Close", "win.close", "<Primary>w")]), ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Paste", "win.paste", "<Primary>v")]),
+        return [("File", [("New", "app.new", "<Primary>n"), ("Close", "win.close", "<Primary>w")]), ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Paste", "win.paste", "<Primary>v")]),
                 ("View", [("Scientific", "win.scientific", "<Primary>2"), ("Paper Tape", "win.tape", "<Primary>t"), None, ("Angles in Degrees", "win.degrees")]), WINDOW, HELP]
 
-    def do_activate(self): (self.get_windows() or [Calc(self)])[0].present()
+    def act_new(self): Calc(self).present()
+
+    def do_command_line(self, cl):
+        if "--new-window" in cl.get_arguments() or not self.get_windows(): self.act_new()
+        else: self.get_windows()[0].present()
+        return 0
 
 
 def main(): run(Calculator())

@@ -52,6 +52,22 @@ def drag_picture(widget, spots, scale):
     return s
 
 
+def on_grid(wanted, cols, rows, cw, ch, top=8):
+    """The desktop's grid. wanted is {name: (from the right, from the top)}; the answer has the free cell nearest to each,
+    in the same terms. What is in a cell already stays in it, whatever else would like to be there."""
+    cells = {((c + 1) * cw, top + r * ch) for c in range(cols) for r in range(rows)}
+    out = {}
+
+    def far(want, cell): return (want[0] - cell[0]) ** 2 + (want[1] - cell[1]) ** 2
+    for k, want in wanted.items():
+        if want in cells: out[k] = want; cells.discard(want)
+    for k, want in wanted.items():
+        if k not in out:
+            out[k] = min(cells, key=lambda c: (far(want, c), c)) if cells else want
+            cells.discard(out[k])
+    return out
+
+
 class Canvas(Gtk.DrawingArea, Gtk.Scrollable):
     __gtype_name__ = "CheetahFinderCanvas"
     hadjustment = GObject.Property(type=Gtk.Adjustment)
@@ -70,6 +86,7 @@ class Canvas(Gtk.DrawingArea, Gtk.Scrollable):
         self.typed, self.typed_at, self.slow, self.edge = "", 0, 0, 0
         self.fixed = {}                                             # desktop: uri -> (from the right, from the top)
         self.area = (0, 0, 800, 600)                                # desktop: where icons go
+        self.grid = False                                           # desktop: only in rows and columns
         self.content_h = 0
         M = Gdk.EventMask
         self.add_events(M.BUTTON_PRESS_MASK | M.BUTTON_RELEASE_MASK | M.POINTER_MOTION_MASK | M.KEY_PRESS_MASK | M.FOCUS_CHANGE_MASK | M.SCROLL_MASK | M.SMOOTH_SCROLL_MASK)
@@ -126,12 +143,14 @@ class Canvas(Gtk.DrawingArea, Gtk.Scrollable):
     def _place_free(self):
         ax, ay, aw, ah = self.area
         taken = []
+        rows, cols = max(1, int((ah - 8) // self.ch)), max(1, int(aw // self.cw))
+        at = {it.uri: self.fixed[it.uri] for it in self.items if it.uri in self.fixed}
+        if self.grid: at = on_grid(at, cols, rows, self.cw, self.ch)
         for it in self.items:
-            if it.uri in self.fixed:
-                r, t = self.fixed[it.uri]
+            if it.uri in at:
+                r, t = at[it.uri]
                 x = min(max(ax, ax + aw - r), ax + aw - self.cw * .6); y = min(max(ay, ay + t), ay + ah - self.ch * .6)
                 self.pos[it.uri] = (x, y); taken.append((x, y))
-        rows, cols = max(1, int((ah - 8) // self.ch)), max(1, int(aw // self.cw))
         slots = ((ax + aw - (c + 1) * self.cw, ay + 8 + r * self.ch) for c in range(cols) for r in range(rows))
         for it in self.items:
             if it.uri in self.pos: continue
@@ -414,13 +433,20 @@ class Canvas(Gtk.DrawingArea, Gtk.Scrollable):
         Gtk.drag_finish(ctx, bool(uris) or moving_here, False, t)
         if moving_here:
             for u, (dx, dy) in offsets.items(): self.put(u, x + dx, y + dy)
-            self.host.positions_changed(); self.relayout()
+            self.relayout(); self.settle(); self.host.positions_changed()
             return
         if not uris: return
         if it and it.app: self.host.open_with(it.app, uris)
         else: self.host.drop(uris, it, a, (x, y))
 
     # --- desktop positions
+    def settle(self, uris=None):
+        """With the grid on, where things were put is from now on the cell they went to."""
+        if not self.grid: return
+        ax, ay, aw, ah = self.area
+        for u in self.pos if uris is None else uris & set(self.pos):
+            x, y = self.pos[u]; self.fixed[u] = (round(ax + aw - x), round(y - ay))
+
     def put(self, uri, x, y):
         ax, ay, aw, ah = self.area
         x, y = min(max(x, ax - self.cw * .3), ax + aw - self.cw * .7), min(max(y, ay), ay + ah - self.ch * .7)

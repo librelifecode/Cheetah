@@ -73,7 +73,7 @@ class FinderWindow(Finding, Window):
         self.kind = view if view in VIEWS else conf.get("finder", "view")
         if self.kind not in VIEWS: self.kind = "icon"
         self.uri, self.folder, self.back, self.forward, self.later, self.view = uri, None, [], [], (), None
-        self.by, self.rev = conf.get("finder", "sort"), False
+        self.by, self.rev = conf.get("finder", "sort"), conf.get("finder", "sort_reversed")
         self.size = conf.get("finder", "icon_size")
         for name, value in (("view", self.kind), ("sort", self.by)):
             a = Gio.SimpleAction.new_stateful(name, GLib.VariantType("s"), GLib.Variant("s", value))
@@ -227,6 +227,7 @@ class FinderWindow(Finding, Window):
         self.rev = not self.rev if flip and by == self.by else False
         self.by = by
         self.lookup_action("sort").set_state(GLib.Variant("s", by))
+        conf.set("finder", "sort", by); conf.set("finder", "sort_reversed", self.rev)
         self.refresh()
 
     def refresh(self):

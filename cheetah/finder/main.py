@@ -77,6 +77,7 @@ class Finder(App):
         elif a[:1] == ["--empty-trash"]: self.empty_trash(None)
         elif a[:1] == ["--trash"]: self.trash([full(x) for x in a[1:]])
         elif a[:1] == ["--reveal"]: self.reveal([full(x) for x in a[1:]])
+        elif a[:1] == ["--new-window"]: self.act_new_window()
         elif a[:1] in (["--help"], ["-h"]): cl.print_literal(__doc__ + "\n")
         elif a:
             for x in a:

@@ -257,7 +257,7 @@ class Shell:
 
     def new_window(self, w):
         a = appdb.db().get(self.key_of(w))
-        if a: appdb.launch(a)
+        if a: appdb.new_window(a)
 
     def window_menu(self, xid):
         w = Wnck.Window.get(xid)

@@ -15,6 +15,7 @@
 #include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/keysym.h>
+#include <X11/XF86keysym.h>
 #include <cairo-xlib.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -717,6 +718,12 @@ int main(int argc, char **argv)
                 KeySym sym = NoSymbol;
                 int n = ic ? Xutf8LookupString(ic, &e.xkey, text, sizeof text - 1, &sym, NULL) : XLookupString(&e.xkey, text, sizeof text - 1, &sym, NULL);
                 look_at_keyboard();
+                if (sym == XF86XK_Sleep || sym == XF86XK_Suspend) {      /* nobody else sees the keys now */
+                    char *av[] = { "cheetah-ctl", "sleep", NULL };
+                    g_spawn_async(NULL, av, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+                    if (!lock) stop = 1;
+                    break;
+                }
                 if (!lock) { stop = 1; break; }
                 if (IsModifierKey(sym) && !dialog) { show_dialog(true); break; }
                 if (sym == XK_Escape) { if (dialog && !busy) show_dialog(false); break; }

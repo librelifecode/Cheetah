@@ -21,7 +21,7 @@ NOTE = {
     "weather": "allowed: Weather may ask open-meteo.com about your cities; units: metric or imperial, empty for the usual ones; refresh: minutes",
     "camera": "device: empty for the first one; folder: empty for one in your Pictures folder",
     "spelling": "textedit, stickies: check while typing; language: such as en_GB, empty for the one you use",
-    "grab": "folder: empty for the Desktop; sound: none, computer, microphone or both",
+    "grab": "folder: empty for screenshots in your Pictures folder, and the Desktop for movies; sound: none, computer, microphone or both",
     "welcome": "startup: open the welcome window when Cheetah starts; seen: the last update notes shown",
     "international": "locale names as 'locale -a' lists them, e.g. de_DE.UTF-8; empty keeps the system's",
 }

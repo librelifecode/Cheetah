@@ -14,20 +14,20 @@ OFFICE = (("libreoffice-writer.desktop", "application/vnd.oasis.opendocument.tex
           ("libreoffice-impress.desktop", "application/vnd.oasis.opendocument.presentation;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.ms-powerpoint;"))
 
 APPS = [  # id, name, generic, command, icon, categories, keywords, mime, extra
-    ("Finder", "Finder", "File Manager", "cheetah-finder %U", "cheetah-finder", "System;FileManager;Core;", "files;folder;browse;", "inode/directory;x-scheme-handler/trash;", ""),
+    ("Finder", "Finder", "File Manager", "cheetah-finder %U", "cheetah-finder", "System;FileManager;Core;", "files;folder;browse;", "inode/directory;x-scheme-handler/trash;", "NEWWIN"),
     ("Preferences", "System Preferences", "Settings", "cheetah-preferences", "cheetah-preferences", "Settings;DesktopSettings;", "settings;control;configure;", "", ""),
     ("Terminal", "Terminal", "Terminal Emulator", "cheetah-terminal", "cheetah-terminal", "System;TerminalEmulator;", "shell;command;prompt;", "", "NEWWIN"),
     ("TextEdit", "TextEdit", "Text Editor", "cheetah-textedit %F", "cheetah-textedit", "Utility;TextEditor;", "write;note;edit;", TEXT, "NEWWIN"),
     ("Preview", "Preview", "Image and PDF Viewer", "cheetah-preview %F", "cheetah-preview", "Graphics;Viewer;", "picture;photo;pdf;view;", IMAGE, ""),
     ("Player", "Player", "Media Player", "cheetah-player %U", "cheetah-player", "AudioVideo;Audio;Video;Player;", "music;movie;video;", MEDIA, ""),
-    ("Calculator", "Calculator", "Calculator", "cheetah-calculator", "cheetah-calculator", "Utility;Calculator;", "math;sum;", "", ""),
+    ("Calculator", "Calculator", "Calculator", "cheetah-calculator", "cheetah-calculator", "Utility;Calculator;", "math;sum;", "", "NEWWIN"),
     ("Clock", "Clock", "Clock", "cheetah-clock", "cheetah-clock", "Utility;Clock;", "time;", "", ""),
     ("Grab", "Grab", "Screenshot", "cheetah-grab", "cheetah-grab", "Utility;Graphics;", "screenshot;capture;screen;record;movie;video;", "", "GRAB"),
     ("Calendar", "Calendar", "Calendar", "cheetah-calendar %U", "cheetah-calendar", "Office;Calendar;", "event;appointment;date;reminder;caldav;agenda;", "text/calendar;x-scheme-handler/webcal;x-scheme-handler/webcals;", ""),
     ("Dictionary", "Dictionary", "Dictionary", "cheetah-dictionary %u", "cheetah-dictionary", "Office;Dictionary;", "word;meaning;define;thesaurus;synonym;spelling;", "x-scheme-handler/dict;", ""),
     ("ProcessViewer", "Process Viewer", "Task Manager", "cheetah-process-viewer", "cheetah-process-viewer", "System;Monitor;", "task;cpu;memory;kill;", "", ""),
     ("Stickies", "Stickies", "Sticky Notes", "cheetah-stickies", "cheetah-stickies", "Utility;", "note;reminder;", "", ""),
-    ("Sherlock", "Sherlock", "Find Files", "cheetah-sherlock", "cheetah-sherlock", "Utility;", "find;search;", "", ""),
+    ("Sherlock", "Sherlock", "Find Files", "cheetah-sherlock", "cheetah-sherlock", "Utility;", "find;search;", "", "NEWWIN"),
     ("KeyCaps", "Key Caps", "Character Map", "cheetah-keycaps", "cheetah-keycaps", "Utility;", "unicode;symbol;accent;character;", "", ""),
     ("Characters", "Characters", "Character and Emoji Picker", "cheetah-characters", "cheetah-characters", "Utility;", "emoji;smiley;symbol;unicode;arrow;special;", "", ""),
     ("Photos", "Photos", "Photo Library", "cheetah-photos %U", "cheetah-photos", "Graphics;Photography;", "picture;album;import;camera;phone;library;", "x-content/image-dcf;", ""),

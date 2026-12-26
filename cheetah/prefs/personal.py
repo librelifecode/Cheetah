@@ -148,7 +148,7 @@ class DesktopPane(Pane):
         self.view.connect("selection-changed", lambda v: [self.choose(self.store[p][1]) for p in v.get_selected_items()])
         s = scrolled(self.view, Gtk.PolicyType.NEVER, Gtk.PolicyType.ALWAYS, frame=True); s.set_size_request(520, 190); self.pack_start(s, True, True, 0)
         self.form()
-        self.row("Icons:", vbox(self.check("desktop", "icons", "Show icons on the desktop"), self.check("desktop", "show_disks", "Show disks"), self.check("desktop", "show_home", "Show my home folder"), self.check("desktop", "hide_desktop_files", "Hide .desktop files"), self.check("desktop", "single_click", "Open things with a single click"), spacing=4))
+        self.row("Icons:", vbox(self.check("desktop", "icons", "Show icons on the desktop"), self.check("desktop", "grid", "Snap icons to a grid"), self.check("desktop", "show_disks", "Show disks"), self.check("desktop", "show_home", "Show my home folder"), self.check("desktop", "hide_desktop_files", "Hide .desktop files"), self.check("desktop", "single_click", "Open things with a single click"), spacing=4))
         self.row("Icon size:", self.slide("desktop", "icon_size", 32, 128, 16, "Small", "Large", marks=(32, 48, 64, 96, 128)))
         self.folder = label("", ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=28)
         self.row("Wallpaper folder:", self.folder, button("Choose…", self.ask_folder), self.restore("desktop", "folder", "Don't Use"))
