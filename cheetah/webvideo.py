@@ -13,8 +13,10 @@ from .ui import GLib, run_async
 
 MARK = "ytdl://"
 SITES = ("youtube.com", "youtu.be", "youtube-nocookie.com", "vimeo.com", "dailymotion.com", "dai.ly", "twitch.tv", "soundcloud.com", "bilibili.com", "tiktok.com")
-# Picture and sound as two plain files, which can be wound through; or both in one; or whatever there is.
-FORMAT = "bv*[protocol~='^https?$']+ba[protocol~='^https?$']/b[protocol~='^(https?|m3u8)']/b/ba"
+# First what comes in short pieces (HLS), picture and sound apart or together, then whole files. YouTube also has files
+# in the "dash" container, and GStreamer cannot jump in those: they get stuck. So they are taken only if there is nothing else.
+WHOLE = "[protocol~='^https?$'][container!$=?_dash]"
+FORMAT = "bv*[protocol^=m3u8]+ba[protocol^=m3u8]/b[protocol^=m3u8]/bv*%s+ba%s/b%s/bv*+ba/b/ba" % (WHOLE, WHOLE, WHOLE)
 ORDER = "res:1080,vcodec:h264,acodec:aac"                            # sharp enough for most screens, and light to show
 RUNTIMES = "--js-runtimes", "node", "--js-runtimes", "quickjs"       # YouTube needs one; without these yt-dlp looks for deno only
 MOST = 200                                                           # of a list
