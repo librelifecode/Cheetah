@@ -4,8 +4,17 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
-## Since version 1.4.1
+## Version 1.4.2
 
+- Reload Desktop in the paw menu starts the desktop again, for instance after an update, without logging out. Your programs, windows, clipboard and missed notifications stay.
+- Launchpad: Ctrl-click several programs and drag them onto another to group them, or choose Move to Folder with the right button. Dropping one icon on another is easier too.
+- Snap to Grid keeps the icons on the desktop in rows. It is in the desktop's own menu, in View and in the Desktop pane.
+- The Finder remembers how you sort, and in which direction, after its windows are closed.
+- Player has Language and Subtitles menus. They switch while the movie plays, and subtitles can be turned off, also with the S key.
+- Ctrl-click a program in the Dock to open a new window of it.
+- Print Screen takes a picture of the part you drag over, Ctrl-Print Screen of the window in front. Pictures are saved in the screenshots folder inside Pictures; System Preferences, Shortcuts, can choose another.
+- The sleep button puts the computer to sleep, also while the screen is locked.
+- Fixed: a faint square around the yellow help tags that appear when the pointer rests on something.
 - Icon themes from GitHub cover Cheetah's new programs as well. Themes you added before catch up by themselves the next time you log in, so there is no need to add them again.
 - Photos takes its icon from the theme too, where the theme has one that fits.
 - Fixed: the arrows on scroll bars are sharp, and no longer too big for their buttons.

@@ -1,4 +1,4 @@
-.TH CHEETAH 7 "2026" "Cheetah 1.4.1" "Cheetah desktop"
+.TH CHEETAH 7 "2026" "Cheetah 1.4.2" "Cheetah desktop"
 .SH NAME
 cheetah \- a light desktop for X11 with the look and feel of Aqua
 .SH DESCRIPTION
@@ -34,6 +34,8 @@ Locks the screen, or shows the screen saver. SIGUSR1 opens it again.
 .TP
 .BR cheetah\-ctl " COMMAND"
 Sends a command to the desktop, for scripts and other key daemons. Run it without a command for the list.
+.B cheetah\-ctl reload
+starts the desktop again after an update, without logging out.
 .TP
 .BR cheetah\-grab " [" \-\-record "] [" \-\-screen | \-\-window | \-\-selection "]"
 Takes a picture of the screen, or records a movie.

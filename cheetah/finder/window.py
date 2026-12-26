@@ -259,6 +259,7 @@ class FinderWindow(Finding, Window):
         self.lookup_action("hidden").set_state(GLib.Variant("b", conf.get("finder", "show_hidden")))
         s = conf.get("finder", "icon_size")
         if s != self.size: self.size = s
+        self.vb.queue_draw()                                       # its colours are not the theme's
         self.refresh()
 
     # --- status line
