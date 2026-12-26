@@ -15,7 +15,7 @@ from gi.repository import PangoCairo
 from .. import appdb, config
 from ..appdb import UTILITIES, category
 from ..config import conf
-from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, pinstripes, rounded
+from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, accent_rgb, pinstripes, rounded
 from .dock import paint_icon
 
 ME = "org.cheetah.Launchpad.desktop"
@@ -65,6 +65,32 @@ def reconcile(layout, apps):
     return out
 
 
+def take_away(layout, ids, but=None):
+    """Remove programs from wherever they are except one folder, and folders that are empty after that."""
+    for e in layout:
+        if isinstance(e, dict) and e is not but: e["apps"][:] = [k for k in e["apps"] if k not in ids]
+    layout[:] = [e for e in layout if (e["apps"] if isinstance(e, dict) else e not in ids)]
+
+
+def gather(layout, ids, into=None, name="Untitled"):
+    """Put programs together in a folder: into, or a new one where the first of them was. Gives the folder."""
+    if into is None:
+        i = next((n for n, e in enumerate(layout) if (ids[0] in e["apps"] if isinstance(e, dict) else e == ids[0])), len(layout))
+        into = {"folder": name, "apps": []}; layout.insert(i, into)
+    into["apps"] += [k for k in ids if k not in into["apps"]]
+    take_away(layout, ids, into)
+    return into
+
+
+def bring_out(layout, ids):
+    """Programs leave their folder and stand after it."""
+    i = next((n for n, e in enumerate(layout) if isinstance(e, dict) and ids[0] in e["apps"]), len(layout) - 1)
+    f = layout[i] if 0 <= i < len(layout) else None
+    take_away(layout, ids)
+    i = next((n + 1 for n, e in enumerate(layout) if e is f), min(i, len(layout)))
+    layout[i:i] = ids
+
+
 def blurred(path, color, mode, w, h):
     """The desktop picture, out of focus, the size of the screen."""
     from ..finder.desktop import paint_picture
@@ -105,6 +131,8 @@ class Launchpad(Gtk.Window):
         self.page, self.page_x, self.sel, self.fpage, self.fper = 0, 0.0, -1, 0, 1
         self.t, self.t_to, self.t_start, self.ticking = 0.0, 0.0, 0, 0
         self.pressed = self.drag = self.menu = None
+        self.fresh = False                                        # the name being edited was made up: typing replaces it
+        self.marked = []                                          # programs chosen with Control, to be moved together
         self.edge_since, self.scroll_acc, self.hover = 0, 0.0, None
         self.geo = Gdk.Rectangle()
         appdb.db().listeners.append(self.apps_changed)
@@ -176,7 +204,7 @@ class Launchpad(Gtk.Window):
         if not (0 <= c < self.cols and 0 <= r < self.rows): return None, None
         n = self.page * self.per + r * self.cols + c
         cx, cy = self.cell(n, self.page)
-        return n, "icon" if abs(x - cx) < self.isz * .32 and abs(y - cy) < self.isz * .36 else "cell"
+        return n, "icon" if abs(x - cx) < self.isz * .5 and -self.isz * .5 < y - cy < self.isz * .5 + 22 else "cell"
 
     # folder panel: a band across the screen under the folder's row
     def panel(self):
@@ -223,6 +251,7 @@ class Launchpad(Gtk.Window):
         self.geo = (d.get_monitor_at_point(px, py) or d.get_primary_monitor() or d.get_monitor(0)).get_geometry()
         self.measure()
         self.query, self.open_folder, self.editing, self.sel, self.drag = "", None, None, -1, None
+        self.marked = []
         self.page = min(self.page, self.pages() - 1); self.page_x = self.page
         self.layout = reconcile(self.layout, self.apps())
         from ..finder.desktop import picture_path
@@ -317,12 +346,17 @@ class Launchpad(Gtk.Window):
             self.draw_entry(cr, e, cx, cy, a * (dim if e is not self.open_folder else 1.0), n == self.sel, target, pressed=self.pressed and self.pressed.get("index") == n and not self.drag)
         cr.restore()
         if not self.query and self.pages() > 1: self.draw_dots(cr, a)
+        if self.marked and not self.drag:
+            n = len(self.marked)
+            self.text(cr, "%d program%s selected. Drag %s onto another, or right-click for folders." % (n, "" if n == 1 else "s", "it" if n == 1 else "them"), W / 2, H - self.bottom / 2 - 32, 12, (1, 1, 1, .9 * a), shadow=True)
         if not items and self.query:
             self.text(cr, "No Results", W / 2, H / 2 - 20, 20, (1, 1, 1, .8 * a), bold=True)
         if self.open_folder: self.draw_panel(cr, a)
         if self.drag and self.drag.get("moved"):
             x, y = self.drag["at"]
+            for k, e in reversed(list(enumerate(self.drag["more"][:3], 1))): self.draw_entry(cr, e, x + 9 * k, y - 9 * k, .7 * a, False, False, label=False)
             self.draw_entry(cr, self.drag["entry"], x, y, .9 * a, False, False, scale=1.1, label=False)
+            if self.drag["more"]: self.badge(cr, x + self.isz * .42, y - self.isz * .42, a, str(len(self.drag["more"]) + 1))
 
     def draw_entry(self, cr, e, cx, cy, alpha, selected, target, pressed=False, scale=1.0, label=True):
         s = self.isz * scale
@@ -330,9 +364,17 @@ class Launchpad(Gtk.Window):
             cr.set_source_rgba(1, 1, 1, .22 * alpha); rounded(cr, cx - s * .62, cy - s * .58, s * 1.24, s * 1.24 + 22, 14); cr.fill()
         if isinstance(e, dict): self.draw_folder_icon(cr, e, cx, cy, s, alpha)
         else: paint_icon(cr, self.icon(e), cx, cy, s, alpha * (.55 if pressed else 1))
+        if e in self.marked and label: self.badge(cr, cx + s * .4, cy - s * .4, alpha)
         if label:
             name = self.name(e) if not (self.editing is not None and e is self.open_folder) else self.name(e)
             self.text(cr, name, cx, cy + s * .5 + 6, 11, (1, 1, 1, alpha), width=self.cw - 8, shadow=True)
+
+    def badge(self, cr, x, y, a, text=None):
+        """A blue disc with a tick, or with a number."""
+        r, c = 10, accent_rgb()
+        cr.new_path(); cr.arc(x, y, r, 0, 7); cr.set_source_rgba(*c, a); cr.fill_preserve(); cr.set_source_rgba(1, 1, 1, a); cr.set_line_width(2); cr.stroke()
+        if text: self.text(cr, text, x, y - 8, 10, (1, 1, 1, a), bold=True)
+        else: cr.move_to(x - 4.5, y); cr.line_to(x - 1.2, y + 3.6); cr.line_to(x + 4.6, y - 3.6); cr.stroke()
 
     def draw_folder_icon(self, cr, e, cx, cy, s, alpha):
         x, y = cx - s * .42, cy - s * .42
@@ -364,6 +406,7 @@ class Launchpad(Gtk.Window):
             if self.drag and self.drag["entry"] == app and self.drag["from"] is self.open_folder: continue
             cx, cy = self.panel_cell(k)
             paint_icon(cr, self.icon(app), cx, cy, self.isz, a * (.55 if self.pressed and self.pressed.get("panel") == k and not self.drag else 1))
+            if app in self.marked: self.badge(cr, cx + self.isz * .4, cy - self.isz * .4, a)
             self.text(cr, self.name(app), cx, cy + self.isz * .5 + 6, 11, (.1, .1, .12, a), width=self.cw - 8)
         n = self.fpages()
         if n > 1:
@@ -425,21 +468,31 @@ class Launchpad(Gtk.Window):
             n, how = self.at(e.x, e.y)
             items = self.shown()
             if n is not None and n < len(items) and how == "icon": hit["index"] = n
+        k = self.under(hit)
+        if isinstance(k, str) and e.button == 1 and e.state & Gdk.ModifierType.CONTROL_MASK: self.mark(k); self.pressed = None; return True
         self.pressed = hit
         if e.button == 3: self.context(hit, e)
         self.queue_draw()
         return True
+
+    def under(self, hit):
+        if hit.get("panel") is not None: return self.open_folder["apps"][hit["panel"]]
+        return self.shown()[hit["index"]] if hit.get("index") is not None else None
+
+    def mark(self, k): (self.marked.remove if k in self.marked else self.marked.append)(k); self.queue_draw()
 
     def motion(self, w, e):
         p = self.pressed
         if p and p["button"] == 1 and not self.query and not self.drag and math.hypot(e.x - p["x"], e.y - p["y"]) > 8:
             if p.get("index") is not None:
                 ent = self.shown()[p["index"]]
-                self.drag = {"entry": ent, "from": None, "gap": p["index"], "at": (e.x, e.y), "moved": True}
-                self.layout.remove(ent)
+                more = [k for k in self.marked if k != ent] if ent in self.marked else []
+                here = [n for n, x in enumerate(self.layout) if x == ent or x in more]
+                self.drag = {"entry": ent, "more": more, "from": None, "gap": p["index"] - sum(n < p["index"] for n in here), "at": (e.x, e.y), "moved": True}
+                self.layout[:] = [x for x in self.layout if x is not ent and x not in more]; self.marked = []
             elif p.get("panel") is not None:
                 f = self.open_folder
-                self.drag = {"entry": f["apps"][p["panel"]], "from": f, "at": (e.x, e.y), "moved": True}
+                self.drag = {"entry": f["apps"][p["panel"]], "more": [], "from": f, "at": (e.x, e.y), "moved": True}; self.marked = []
             elif p.get("index") is None and "panel" not in p: p["swipe"] = True
         if self.drag:
             self.drag["at"] = (e.x, e.y)
@@ -480,7 +533,7 @@ class Launchpad(Gtk.Window):
         def move():
             if self.drag is d and d.get("want") == gap: d["gap"] = gap; d["want"] = None; self.queue_draw()
             return False
-        GLib.timeout_add(260, move)
+        GLib.timeout_add(420, move)
 
     def edge_flip(self):
         d = self.drag
@@ -496,6 +549,7 @@ class Launchpad(Gtk.Window):
             dx = e.x - p["x"]
             if abs(dx) > 60: self.flip(-1 if dx > 0 else 1)
             return True
+        if self.marked and self.under(p) is None and not p.get("title"): self.marked = []; self.queue_draw(); return True
         if self.open_folder:
             if p.get("outside"): self.open_folder = None
             elif p.get("title"): self.editing = self.open_folder["folder"]; self.animate_cursor()
@@ -515,20 +569,24 @@ class Launchpad(Gtk.Window):
         if d["from"] is not None:                       # let go inside the folder: put it where it was
             self.queue_draw(); return
         over = d.get("over")
-        ent = d["entry"]
+        ent = d["entry"]; all_ = [ent] + d["more"]
         if over is not None:
             disp = list(self.layout); disp.insert(min(d["gap"], len(disp)), None)
             target = disp[over] if over < len(disp) else None
             if target is not None and target is not ent:
-                if isinstance(target, dict): target["apps"].append(ent)
-                else:
-                    a, b = self.app(target), self.app(ent)
-                    name = (category(a) if a else None) or (category(b) if b else None) or self.common(a, b)
-                    i = self.layout.index(target)
-                    self.layout[i] = {"folder": name, "apps": [target, ent]}
+                if isinstance(target, dict): gather(self.layout, all_, target)
+                else: gather(self.layout, [target] + all_, name=self.name_for([target] + all_))
                 self.save(); self.queue_draw(); return
-        self.layout.insert(min(d["gap"], len(self.layout)), ent)
+        i = min(d["gap"], len(self.layout)); f = self.layout[i] if i < len(self.layout) else None
+        take_away(self.layout, d["more"])                         # some may have come from folders
+        i = next((n for n, x in enumerate(self.layout) if x is f), min(i, len(self.layout)))
+        self.layout[i:i] = all_
         self.save(); self.queue_draw()
+
+    def name_for(self, ids):
+        """What a folder of these would be called."""
+        a, b = [self.app(k) for k in (ids + ids[:1])[:2]]
+        return (category(a) if a else None) or (category(b) if b else None) or self.common(a, b)
 
     @staticmethod
     def common(a, b):
@@ -560,7 +618,8 @@ class Launchpad(Gtk.Window):
         k = e.keyval
         if self.editing is not None: return self.rename_key(e)
         if k == Gdk.KEY_Escape:
-            if self.query: self.query, self.sel = "", -1
+            if self.marked: self.marked = []
+            elif self.query: self.query, self.sel = "", -1
             elif self.open_folder: self.open_folder = None
             else: self.close()
         elif k in (Gdk.KEY_F4,): self.close()
@@ -592,19 +651,19 @@ class Launchpad(Gtk.Window):
         GLib.timeout_add(500, blink)
 
     def rename_key(self, e):
-        k = e.keyval
+        k, fresh, self.fresh = e.keyval, self.fresh, False
         if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter): self.finish_rename()
         elif k == Gdk.KEY_Escape: self.editing = None
-        elif k == Gdk.KEY_BackSpace: self.editing = self.editing[:-1]
+        elif k == Gdk.KEY_BackSpace: self.editing = "" if fresh else self.editing[:-1]
         else:
             ch = Gdk.keyval_to_unicode(k)
-            if ch and ch >= 32 and len(self.editing) < 40: self.editing += chr(ch)
+            if ch and ch >= 32 and len(self.editing) < 40: self.editing = ("" if fresh else self.editing) + chr(ch)
         self.queue_draw(); return True
 
     def finish_rename(self):
         if self.editing is not None and self.open_folder is not None and self.editing.strip():
             self.open_folder["folder"] = self.editing.strip(); self.save()
-        self.editing = None; self.queue_draw()
+        self.editing = None; self.fresh = False; self.queue_draw()
 
     # --- doing things
     def activate(self, e):
@@ -615,13 +674,11 @@ class Launchpad(Gtk.Window):
         self.close(then=lambda: self.shell.launch(k))
 
     def context(self, hit, e):
-        k = None
-        if hit.get("panel") is not None: k = self.open_folder["apps"][hit["panel"]]
-        elif hit.get("index") is not None: k = self.shown()[hit["index"]]
+        k = self.under(hit)
         if k is None: return
         m = Gtk.Menu()
 
-        def item(text, fn):
+        def item(text, fn, m=m):
             i = Gtk.MenuItem(label=text); i.connect("activate", lambda *a: fn()); m.append(i)
         if isinstance(k, dict):
             item("Open", lambda: self.activate(k))
@@ -632,6 +689,16 @@ class Launchpad(Gtk.Window):
             pins = self.shell.dock.pinned()
             if k in pins: item("Remove from Dock", lambda: self.shell.dock.save_pins([p for p in pins if p != k]))
             else: item("Keep in Dock", lambda: self.shell.dock.save_pins(pins + [k]))
+            m.append(Gtk.SeparatorMenuItem())
+            item("Deselect" if k in self.marked else "Select", lambda: self.mark(k))
+            ids = list(self.marked) if k in self.marked else [k]
+            holds = next((e for e in self.layout if isinstance(e, dict) and all(i in e["apps"] for i in ids)), None)
+            sub = Gtk.Menu(); item("New Folder", lambda: self.to_folder(ids), sub)
+            folders = [e for e in self.layout if isinstance(e, dict) and e is not holds]
+            if folders: sub.append(Gtk.SeparatorMenuItem())
+            for e_ in sorted(folders, key=lambda x: x["folder"].casefold()): item(e_["folder"], lambda e_=e_: self.to_folder(ids, e_), sub)
+            i = Gtk.MenuItem(label="Move to Folder" if len(ids) == 1 else "Move %d Programs to Folder" % len(ids)); i.set_submenu(sub); m.append(i)
+            if holds: item("Take Out of Folder", lambda: self.out_of_folder(ids))
         m.show_all()
         self.menu = m
         self.pressed = None
@@ -642,6 +709,21 @@ class Launchpad(Gtk.Window):
         m.connect("deactivate", done)
         m.attach_to_widget(self, None)
         m.popup_at_pointer(e)
+
+    def to_folder(self, ids, into=None):
+        """Into a folder that is there, or a new one, which then waits for its name."""
+        f = gather(self.layout, ids, into, self.name_for(ids)); self.marked = []; self.save()
+        if into is None:
+            self.query, self.sel = "", -1
+            self.page = self.layout.index(f) // self.per; self.open_folder, self.fpage, self.editing = f, 0, f["folder"]; self.fresh = True
+            self.animate(); self.animate_cursor()
+        elif self.open_folder and self.open_folder not in self.layout: self.open_folder = None
+        self.queue_draw()
+
+    def out_of_folder(self, ids):
+        bring_out(self.layout, ids); self.marked = []; self.save()
+        if self.open_folder and not any(e is self.open_folder for e in self.layout): self.open_folder = None
+        self.queue_draw()
 
     def dissolve(self, f):
         if f not in self.layout: return

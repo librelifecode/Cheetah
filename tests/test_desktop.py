@@ -12,6 +12,7 @@ os.environ["XDG_RUNTIME_DIR"] = TMP.name + "/run"
 os.makedirs(TMP.name + "/run", mode=0o700, exist_ok=True)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from cheetah import names                                                # noqa: E402
+from cheetah import appdb                                                # noqa: E402
 from cheetah.shell import corners, launchpad                             # noqa: E402
 
 
@@ -49,6 +50,32 @@ class Launchpad(unittest.TestCase):
         util = [e for e in L if isinstance(e, dict) and e["folder"] == "Utilities"]
         self.assertEqual(util, [])                                              # no Utilities folder was kept, so Terminal lands at the top level
         self.assertIn("org.cheetah.Terminal.desktop", L)
+
+
+    def test_folders(self):
+        L = ["a", "b", {"folder": "F", "apps": ["c", "d"]}, "e", {"folder": "G", "apps": ["g"]}]
+        new = launchpad.gather(L, ["b", "e", "c"], name="New")
+        self.assertEqual(L, ["a", {"folder": "New", "apps": ["b", "e", "c"]}, {"folder": "F", "apps": ["d"]}, {"folder": "G", "apps": ["g"]}]); self.assertIs(new, L[1])
+        self.assertIs(launchpad.gather(L, ["g", "a", "b"], L[1]), new); self.assertEqual(L, [{"folder": "New", "apps": ["b", "e", "c", "g", "a"]}, {"folder": "F", "apps": ["d"]}])
+        launchpad.bring_out(L, ["c", "b"]); self.assertEqual(L, [{"folder": "New", "apps": ["e", "g", "a"]}, "c", "b", {"folder": "F", "apps": ["d"]}])
+        launchpad.bring_out(L, ["d"]); self.assertEqual(L[1:], ["c", "b", "d"])
+
+
+class Grid(unittest.TestCase):
+    def test_on_grid(self):
+        from cheetah.finder.canvas import on_grid
+        want = {"new": (100, 110), "old": (100, 102), "far": (900, 900), "x": (190, 10)}
+        self.assertEqual(on_grid(want, 3, 3, 100, 94), {"old": (100, 102), "new": (100, 196), "far": (300, 196), "x": (200, 8)})       # what is in its cell stays there
+        self.assertEqual(on_grid({"a": (1, 1), "b": (5, 5)}, 1, 1, 100, 94), {"a": (100, 8), "b": (5, 5)})                         # no room: left alone
+
+
+class Windows(unittest.TestCase):
+    def test_window_action(self):
+        class A:
+            def __init__(self, *a): self.a = a
+            def list_actions(self): return self.a
+        f = appdb.window_action
+        self.assertEqual([f(A("new-private-window", "new-window")), f(A("NewEmptyWindow")), f(A("new-private-window")), f(A())], ["new-window", "NewEmptyWindow", None, None])
 
 
 class Names(unittest.TestCase):
