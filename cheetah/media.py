@@ -5,8 +5,10 @@ window of its own, on its own time (and, inside Xephyr, straight onto the screen
 the desktop outside), so the picture trails behind when its window is moved. Here
 every frame arrives as a plain image instead, already converted and scaled down by
 GStreamer's own threads, and the program paints it like anything else it draws."""
+import bisect
 import os
 import random
+import re
 import threading
 
 import cairo
@@ -19,7 +21,7 @@ AUDIO = (".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".m4a", ".aac", ".wma
 VIDEO = (".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".mpg", ".mpeg", ".ogv", ".wmv", ".flv", ".3gp", ".ts", ".m2ts", ".vob")
 LISTS = (".m3u", ".m3u8", ".pls")
 SUBTITLES = (".srt", ".ass", ".ssa", ".vtt", ".sub")
-F_TEXT, F_COLOR = 0x4, 0x400                                   # GstPlayFlags has no binding
+F_COLOR = 0x400                                              # GstPlayFlags has no binding
 SECOND = Gst.SECOND
 
 
@@ -68,6 +70,62 @@ def subtitles_for(path):
     return next((os.path.join(folder, n) for n in names if n.startswith(stem + ".") and n.lower().endswith(SUBTITLES)), None)
 
 
+def _moment(t):
+    """Nanoseconds in "1:02:03,450", "02:03.450" or the like."""
+    n = 0
+    for part in t.strip().replace(",", ".").split(":"): n = n * 60 + float(part)
+    return int(n * SECOND)
+
+
+def _styled(t):
+    """The text of a subtitle as Pango markup. Slanted and bold words stay so; other marks go."""
+    t = re.sub(r"\{[^}]*\}", "", t).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
+    for a, b in (("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")): t = t.replace(a, b)
+    out, now = [], []
+    for bit in re.split(r"(</?[A-Za-z][^<>]*>)", t):
+        m = re.fullmatch(r"<(/?)([ibu])>", bit, re.I)
+        if m:
+            k = m.group(2).lower()
+            if not m.group(1) and k not in now: now.append(k); out.append("<%s>" % k)
+            elif m.group(1) and k in now:                          # marks may cross in the file, but not here
+                while now: j = now.pop(); out.append("</%s>" % j); j == k and now.clear()
+        elif not re.fullmatch(r"</?[A-Za-z][^<>]*>", bit): out.append(GLib.markup_escape_text(bit))
+    return "".join(out).rstrip() + "".join("</%s>" % k for k in reversed(now))
+
+
+def read_subtitles(path, fps=0):
+    """The lines in a file of subtitles, as [(start, end, markup)] in order of time. Raises OSError, or ValueError if there are none."""
+    with open(path, "rb") as f: raw = f.read(20 << 20)
+    text = None
+    for code in ("utf-16",) if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252", "latin-1"):
+        try: text = raw.decode(code); break
+        except UnicodeDecodeError: continue
+    out, text = [], (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if "[Events]" in text:                                         # SubStation Alpha
+        order = []
+        for l in text.partition("[Events]")[2].split("\n"):
+            kind, _, rest = l.partition(":")
+            if kind == "Format": order = [x.strip() for x in rest.split(",")]
+            elif kind == "Dialogue" and {"Start", "End", "Text"} <= set(order):
+                v = dict(zip(order, rest.split(",", len(order) - 1)))
+                try: out.append((_moment(v["Start"]), _moment(v["End"]), _styled(v.get("Text", ""))))
+                except (KeyError, ValueError): continue
+    elif re.match(r"\s*\{\d+\}\{\d+\}", text):                     # MicroDVD, which counts pictures
+        for a, b, t in re.findall(r"^\{(\d+)\}\{(\d+)\}(.*)$", text, re.M):
+            if a == b == "1" and re.fullmatch(r"[\d.]+", t.strip()): fps = float(t); continue
+            k = SECOND / (fps or 23.976); out.append((int(int(a) * k), int(int(b) * k), _styled(t.replace("|", "\n"))))
+    else:                                                          # SubRip and WebVTT
+        when = re.compile(r"\s*((?:\d+:)?\d+:\d+[.,]\d+)\s*-->\s*((?:\d+:)?\d+:\d+[.,]\d+)")
+        for block in re.split(r"\n[ \t]*\n", text):
+            rows = block.split("\n")
+            for i, l in enumerate(rows):
+                m = when.match(l)
+                if m: out.append((_moment(m.group(1)), _moment(m.group(2)), _styled("\n".join(rows[i + 1:]).strip()))); break
+    out = sorted(x for x in out if x[2] and x[1] > x[0])
+    if not out: raise ValueError(path)
+    return out
+
+
 def fit_in(size, box):
     """The largest (w, h) with the shape of size inside box."""
     k = min(box[0] / size[0], box[1] / size[1])
@@ -109,18 +167,26 @@ class Order:
 
 class Engine:
     """Plays one address at a time. tell(what, …) is always called on the main loop, with
-    "frame", "shape", "measured", "tags", "cover", "levels", "state", "moved", "ended" or "error"."""
+    "frame", "shape", "measured", "tags", "cover", "levels", "state", "moved", "tracks", "ended" or "error"."""
 
     def __init__(self, tell):
         Gst.init(None)
         self.tell, self.uri, self.want, self.speed = tell, None, "stopped", 1.0
+        self.lines, self.file, self.reading = [], None, True          # subtitles from a file, and its name; whether any are wanted
+        self._streams, self._picked, self._changing = [], {"audio": 0, "text": 0}, None      # what the movie has, which of each kind is on, and the place where that is being changed
         self.length, self.can_seek, self.live = 0, True, False
         self.video, self.shape, self.fps = False, None, 0.0           # shape: the size a movie wants to be shown at
         self.picture, self.box, self.asked = None, None, None         # picture: a cairo image of the present frame
         self.coming, self._handed = None, None                        # the address to go on with, without a gap
         self._fresh, self._lock, self._info, self._caps = None, threading.Lock(), None, None
         self._seeking, self._next_seek, self._scrubbing = False, None, False
-        self.pipe = Gst.ElementFactory.make("playbin", None)
+        self.pipe, self._loud, self._mute, self._levels = None, 1.0, False, False
+        self._build()
+
+    def _build(self):
+        """A pipeline for each address: one that is used again keeps streams of the last movie, and trips over them."""
+        if self.pipe: self.pipe.set_state(Gst.State.NULL); self.bus.remove_signal_watch()
+        self.pipe = Gst.ElementFactory.make("playbin3", None)         # the older playbin locks up when subtitles change while a movie rests
         if not self.pipe: raise RuntimeError("The package gstreamer1.0-plugins-base is missing.")
         self.pipe.set_property("video-sink", self._screen())
         self.pipe.set_property("audio-filter", self._filter())
@@ -129,6 +195,7 @@ class Engine:
         if name: a = Gst.ElementFactory.make(name, None); a.set_property("sync", True); self.pipe.set_property("audio-sink", a)
         self.pipe.connect("about-to-finish", self._soon_over)
         self.bus = self.pipe.get_bus(); self.bus.add_signal_watch(); self.bus.connect("message", self._message)
+        self.set_volume(self._loud); self.set_mute(self._mute); self.watch_levels(self._levels)
 
     # --- the parts
     def _screen(self):
@@ -164,6 +231,7 @@ class Engine:
     def _flags(self, keep, add): Gst.util_set_object_arg(self.pipe, "flags", "0x%x" % (int(self.pipe.get_property("flags")) & keep | add))
 
     def watch_levels(self, on):
+        self._levels = on
         if self.spectrum: self.spectrum.set_property("post-messages", on)
 
     # --- frames
@@ -181,6 +249,9 @@ class Engine:
     def _new_shape(self, uri, shape, fps):
         if uri == self.uri:
             self.fps, self.video = fps, True
+            if self.lines and self._path.lower().endswith(".sub"):    # these count pictures, and only now is it known how long one lasts
+                try: self.lines = read_subtitles(self._path, fps)
+                except (OSError, ValueError): pass
             if shape != self.shape: self.shape = shape; self.asked = None; self._ask(); self.tell("shape")
         return False
 
@@ -230,12 +301,18 @@ class Engine:
             miss = e.matches(Gst.CoreError.quark(), Gst.CoreError.MISSING_PLUGIN) or e.matches(Gst.StreamError.quark(), Gst.StreamError.CODEC_NOT_FOUND)
             self.tell("error", e.message, miss)
         elif t == T.TAG: self._tags(m.parse_tag())
+        elif t == T.STREAM_COLLECTION: self._found(m.parse_stream_collection())
+        elif t == T.STREAMS_SELECTED:
+            if self._changing is not None and not self._later: self._later = GLib.timeout_add(300, self._changed)
+            self.tell("tracks")
         elif t == T.STREAM_START and self._handed:
             self.uri, self._handed = self._handed, None; self._forget(); self._measured = True; self.tell("moved"); self._measure()
         elif t == T.ASYNC_DONE:
             self._seeking = False
-            if self._next_seek is not None: ns, self._next_seek = self._next_seek, None; self._seek(ns, not self._scrubbing)
-            elif not self._measured or not self.length: self._measure(); self._measured = True
+            first = not self._measured
+            if first or not self.length: self._measure(); self._measured = True
+            if first and (self._picked["audio"] > 0 or self._of("text") and (self.lines or self._picked["text"])): self._change()      # not before: a choice that comes early can stop everything
+            if self._next_seek is not None: ns, self._next_seek = self._next_seek, None; self.can_seek and self._seek(ns, not self._scrubbing)
             if self.speed != self._rate: self.seek(self.position())
         elif t == T.DURATION_CHANGED and self._measured: self._measure()
         elif t == T.STATE_CHANGED and m.src == self.pipe: self.tell("state")
@@ -271,12 +348,12 @@ class Engine:
     def _measure(self):
         ok, n = self.pipe.query_duration(Gst.Format.TIME); self.length = n if ok and n > 0 else 0
         q = Gst.Query.new_seeking(Gst.Format.TIME); self.can_seek = bool(self.pipe.query(q) and q.parse_seeking()[1])
-        self.video = self.pipe.get_property("n-video") > 0 and not self._still()
-        self.tell("measured")
+        self.video = bool(self._of("video")) and not self._still()
+        self.tell("measured"); self.tell("tracks")
 
     def _still(self):
         """Some music files carry their cover as a film of one frame."""
-        t = self.pipe.emit("get-video-tags", 0)
+        t = self._of("video")[0].get_tags()
         return bool(self.uri and self.uri.lower().endswith(AUDIO) and (not self.fps or t and t.get_sample("image")[0]))
 
     def _soon_over(self, pipe):
@@ -287,18 +364,24 @@ class Engine:
     # --- commands
     def _forget(self):
         self.tags, self.has_cover, self.length, self.video, self.shape, self.fps, self.can_seek, self._measured, self._rate = {}, False, 0, False, None, 0.0, True, False, 1.0
-    tags, has_cover, _measured, _rate = {}, False, False, 1.0
+    tags, has_cover, _measured, _rate, _later, _ids = {}, False, False, 1.0, 0, None
 
     def _halt(self):
+        if self._later: GLib.source_remove(self._later); self._later = 0
         self.pipe.set_state(Gst.State.NULL); self.want = "stopped"
         with self._lock: self._fresh = None
-        self._seeking, self._next_seek, self._scrubbing, self._handed = False, None, False, None
+        self._seeking, self._next_seek, self._scrubbing, self._handed, self._changing = False, None, False, None, None
 
-    def load(self, uri, suburi=None):
-        self._halt(); self._forget(); self.picture = self.asked = None
-        self.uri, self.want = uri, "playing"
+    def load(self, uri, subtitles=None):
+        """subtitles: the path of a file of them."""
+        self._halt(); self._build(); self._forget(); self.picture = self.asked = None
+        self.uri, self.want = uri, "playing"; self.lines, self.file = [], None
+        if subtitles:
+            try: self.open_subtitles(subtitles)
+            except (OSError, ValueError): pass                       # a file that only looks like some
+        self._streams, self._ids, self._picked = [], None, {"audio": 0, "text": 0 if self.reading else -1}
         self.caps.set_property("caps", self._format())
-        self.pipe.set_property("uri", uri); self.pipe.set_property("suburi", suburi)
+        self.pipe.set_property("uri", uri)
         self.live = self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.NO_PREROLL
 
     def play(self): self.want = "playing"; self._scrubbing or self.pipe.set_state(Gst.State.PLAYING)
@@ -319,8 +402,9 @@ class Engine:
     def seek(self, ns, exact=True):
         """While one jump is under way only the latest of the next ones is kept, so that dragging never piles up work."""
         ns = int(max(0, min(ns, self.length or ns)))
+        if self._changing is not None: self._changing = ns
         if self.want == "stopped" or not self.can_seek: return ns
-        if self._seeking: self._next_seek = ns
+        if self._seeking or not self._measured: self._next_seek = ns      # nor is one begun before there is a first picture
         else: self._seek(ns, exact)
         return ns
 
@@ -346,26 +430,64 @@ class Engine:
         self.speed = v
         if self.want != "stopped": self.seek(self.position())
 
-    def set_volume(self, v): self.pipe.set_property("volume", v ** 3)
-    def set_mute(self, on): self.pipe.set_property("mute", on)
+    def set_volume(self, v): self._loud = v; self.pipe.set_property("volume", v ** 3)
+    def set_mute(self, on): self._mute = on; self.pipe.set_property("mute", on)
 
     # --- soundtracks and subtitles
+    def _of(self, kind):
+        """The "video", "audio" or "text" streams of the movie."""
+        T = Gst.StreamType; f = {"video": T.VIDEO, "audio": T.AUDIO, "text": T.TEXT}[kind]
+        return [s for s in self._streams if s.get_stream_type() & f]
+
+    def _found(self, c): self._streams = [c.get_stream(i) for i in range(c.get_size())]; self.tell("tracks")
+
+    def _change(self):
+        """Go over to the streams that are picked."""
+        ids = [s.get_stream_id() for s in self._of("video")[:1]]
+        for k, n in self._picked.items():
+            l = self._of(k)
+            if k == "text" and self.lines: n -= 1
+            if l and n >= 0: ids.append(l[min(n, len(l) - 1)].get_stream_id())
+        if ids == self._ids: return                                 # GStreamer would not answer
+        self._ids = ids
+        if self._changing is None: self._changing = self.position()
+        self.pipe.send_event(Gst.Event.new_select_streams(ids)); self.seek(self._changing)
+
+    def _changed(self):
+        """Once more from the same place, so that the new ones are heard and read at once and not from the next line of the movie."""
+        ns, self._changing, self._later = self._changing, None, 0
+        if ns is not None: self.seek(ns)
+        return False
+
     def tracks(self, kind):
-        """The names of the "audio" or "text" streams."""
-        out = []
-        for i in range(self.pipe.get_property("n-" + kind)):
-            t = self.pipe.emit("get-%s-tags" % kind, i)
+        """The names of the "audio" or "text" streams. A file of subtitles comes first."""
+        out = [self.file] if kind == "text" and self.lines else []
+        for i, s in enumerate(self._of(kind)):
+            t = s.get_tags()
             names = [t.get_string(k)[1] for k in ("title", "language-name", "language-code") if t.get_string(k)[0]] if t else []
             code = next((n for n in names), None)
             if code and len(code) in (2, 3): code = _language(code)
             out.append(code or "Track %d" % (i + 1))
         return out
 
-    def track(self, kind): return self.pipe.get_property("current-" + kind) if kind == "audio" or int(self.pipe.get_property("flags")) & F_TEXT else -1
+    def track(self, kind):
+        """The number of the one that is on, or -1."""
+        return min(self._picked[kind], len(self.tracks(kind)) - 1)
 
     def pick_track(self, kind, n):
-        if kind == "text": self._flags(~F_TEXT, F_TEXT if n >= 0 else 0)
-        if n >= 0: self.pipe.set_property("current-" + kind, n)
+        if kind == "text": self.reading = n >= 0
+        self._picked[kind] = n; self.tell("frame")
+        if self.want != "stopped" and self._measured and self._of(kind): self._change()
+
+    def open_subtitles(self, path):
+        """Show the subtitles in a file. Raises OSError or ValueError."""
+        self.lines, self.file, self._path = read_subtitles(path, self.fps), os.path.basename(path), path; self.pick_track("text", 0); self.tell("tracks")
+
+    def line(self):
+        """What the file of subtitles says at this moment, as markup, or ""."""
+        if not self.lines or self._picked["text"] != 0: return ""
+        at = self.position(); k = bisect.bisect_right(self.lines, at, key=lambda l: l[0])
+        return "\n".join(l[2] for l in self.lines[max(0, k - 12):k] if l[1] > at)
 
 
 def _language(code):
