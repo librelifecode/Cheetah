@@ -1,7 +1,7 @@
 # Cheetah desktop environment
 PREFIX  ?= /usr
 DESTDIR ?=
-VERSION := 1.4.2
+VERSION := 1.4.3
 CC      ?= gcc
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
@@ -91,6 +91,8 @@ check: all
 	mkdir -p build && sed '/^OnlyShowIn=/d' data/applications/org.cheetah.Launchpad.desktop > build/launchpad-check.desktop && desktop-file-validate --no-hints build/launchpad-check.desktop
 	sh -n bin/cheetah-run && sh -n bin/cheetah-ctl && sh -n packaging/postinst && sh -n packaging/prerm
 	python3 tools/run_tests.py
+	rm -rf build/installed && $(MAKE) --no-print-directory install DESTDIR=$(CURDIR)/build/installed PREFIX=/usr >/dev/null
+	cd / && PATH="$(CURDIR)/build/installed/usr/bin:$$PATH" cheetah-session --check        # what Reload Desktop asks before it goes ahead
 
 assets:
 	python3 tools/gen_icons.py && python3 tools/gen_wallpapers.py && python3 tools/gen_theme.py && python3 tools/gen_desktop.py && python3 tools/gen_conf.py > data/etc/cheetah.conf

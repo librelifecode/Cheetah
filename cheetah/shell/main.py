@@ -312,12 +312,14 @@ class Shell:
     def confirm_logout(self): return conf.get("session", "confirm_logout")
 
     def end(self, mode): self.ask_session("End", GLib.Variant("(s)", (mode,)), "The computer could not %s." % {"sleep": "sleep", "logout": "log out", "restart": "restart"}.get(mode, "shut down"))
-    def reload(self): self.ask_session("Reload", None, "The desktop could not be reloaded.")
+    def reload(self): self.ask_session("Reload", None, "The desktop was not reloaded.")
 
     def ask_session(self, method, args, failed):
         def done(c, r):
             try: c.call_finish(r)
             except GLib.Error as e:
+                kind = Gio.DBusError.get_remote_error(e) or ""
+                if kind == "org.cheetah.Session.Broken": self.dialogs.reload_failed(self, e.message.split(": ", 1)[-1]); return
                 why = e.message.split(": ", 1)[1].strip() if e.message.startswith("GDBus.Error:") and ": " in e.message else "" if e.message.startswith("GDBus.Error:") else e.message
                 if why: alert(None, failed, why)
         self.bus.call("org.cheetah.Session", "/org/cheetah/Session", "org.cheetah.Session", method, args, None, 0, 2 ** 31 - 1, None, done)

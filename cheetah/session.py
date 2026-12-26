@@ -25,6 +25,12 @@ V = GLib.Variant
 def log(*a): print("cheetah-session:", *a, file=sys.stderr, flush=True)
 
 
+def data_dirs():
+    """Where Cheetah's themes and icons can be: beside the source, or in the share folder it was installed to."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.normpath(os.path.join(here, "..", "data")), "/".join(here.split("/")[:-3]) + "/share"
+
+
 def environment():
     """Before anything connects to the display or the bus."""
     e = os.environ
@@ -40,10 +46,9 @@ def environment():
     e.setdefault("QT_QPA_PLATFORMTHEME", "gtk3")
     e.setdefault("XDG_MENU_PREFIX", "gnome-" if os.path.exists("/etc/xdg/menus/gnome-applications.menu") else "")
     if not e["XDG_MENU_PREFIX"]: del e["XDG_MENU_PREFIX"]
-    here = os.path.dirname(os.path.abspath(__file__)); share = "/".join(here.split("/")[:-3]) + "/share"
-    src = os.path.join(here, "..", "data")
+    here = os.path.dirname(os.path.abspath(__file__))
     dirs = e.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
-    for d in (os.path.normpath(src), share):                 # run from the source tree, or installed somewhere unusual
+    for d in data_dirs():                 # run from the source tree, or installed somewhere unusual
         if os.path.isdir(os.path.join(d, "themes", "Cheetah")) and d not in dirs.split(":"): dirs = d + ":" + dirs
     from . import names                                       # Debian's tools under their Mac names, in this session only
     names.refresh(dirs.split(":"))
@@ -464,16 +469,17 @@ class Session:
     # --- reloading: the same login and the same programs, with a new desktop around them
     def reload(self, inv):
         """Start every part of the desktop again, this one too, from the files as they are now."""
-        fail = lambda why: inv.return_dbus_error("org.cheetah.Session.Blocked", why)
-        if self.locker: fail("The screen is locked."); return
+        fail = lambda why, kind="Blocked": inv.return_dbus_error("org.cheetah.Session." + kind, why)
+        locked = "The screen is locked. Unlock it and try again."
+        if self.locker: fail(locked); return
         if self.ending or self.again: inv.return_value(None); return
         self.again = True                                         # from here on a second request is ignored
 
-        def stay(why): self.again = False; log("not reloading:", why); fail(why)
+        def stay(why, kind="Blocked"): self.again = False; log("not reloading:", why); fail(why, kind)
 
-        def checked(why):
-            """What is installed now works. Do the parts have a moment?"""
-            if why: stay("What is installed now does not start, so the desktop was left as it is. " + why); return
+        def checked(said):
+            """If what is installed now works: do the parts have a moment? If not, the shell explains it."""
+            if said: stay(said, "Broken"); return
             ask("org.cheetah.Finder", "/org/cheetah/Finder", lambda: ask("org.cheetah.Shell", "/org/cheetah/Shell", go))
 
         def ask(name, path, then):
@@ -485,25 +491,26 @@ class Session:
             self.bus.call(name, path, "org.cheetah.Part", "Keep", None, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None, got)
 
         def go():
-            if not self.again or self.ending: fail("You are logging out."); return
-            if self.locker: stay("The screen is locked."); return
+            if not self.again or self.ending: fail("You are logging out already."); return
+            if self.locker: stay(locked); return
             inv.return_value(None); GLib.timeout_add(100, lambda: self.loop.quit() and False)
         self.check([["cheetah-session", "--check"], ["cheetah-wm", "--version"]], checked)
 
     def check(self, todo, then):
-        """Run the commands one after the other. then() gets "", or why one did not work."""
+        """Run the commands one after the other. then() gets "", or all that the one that failed said."""
         if not todo: then(""); return
         try: p = Gio.Subprocess.new(todo[0], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
-        except GLib.Error as e: then(e.message); return
-        timer = GLib.timeout_add_seconds(30, lambda: p.force_exit())
+        except GLib.Error as e: then("Missing: %s (%s)" % (todo[0][0], e.message)); return
+        timer, late = 0, []
+        timer = GLib.timeout_add_seconds(30, lambda: (late.append(1), p.force_exit()) and False)
 
         def done(p, r):
             try: said = p.communicate_utf8_finish(r)[1]
             except GLib.Error as e: said = e.message
-            if p.get_if_exited() and p.get_exit_status() == 0: GLib.source_remove(timer); self.check(todo[1:], then)
-            else:
-                if not p.get_if_signaled(): GLib.source_remove(timer)
-                then(((said or "").strip().split("\n") or [""])[-1] or todo[0][0] + " stopped")
+            if not late: GLib.source_remove(timer)
+            if late: then("%s\nNo answer: %s did not finish within 30 seconds." % (said or "", todo[0][0]))
+            elif p.get_if_exited() and p.get_exit_status() == 0: self.check(todo[1:], then)
+            else: then((said or "").strip()[-4000:] or "%s stopped without saying why." % todo[0][0])
         p.communicate_utf8_async(None, None, done)
 
     def start_over(self):
@@ -540,10 +547,10 @@ def check():
     """Can the desktop that is installed start? Asked before the one that is running is given up."""
     from .shell import dialogs, dock, launchpad, main, menubar, notify     # noqa: F401
     from .finder import desktop, main as finder, window                    # noqa: F401
-    from . import data_path
-    for n in ("cheetah-shell", "cheetah-finder", "cheetah-wm", "cheetah-lock"):
-        if not shutil.which(n): sys.exit(n + " is missing.")
-    if not os.path.isdir(data_path("themes", "Cheetah")): sys.exit("The Cheetah theme is missing.")
+    parts = {"cheetah-shell": "the menu bar and Dock", "cheetah-finder": "the Finder", "cheetah-wm": "the window manager", "cheetah-lock": "the lock screen"}
+    lost = ["%s (%s)" % (parts[n], n) for n in parts if not shutil.which(n)]
+    if not any(os.path.isdir(os.path.join(d, "themes", "Cheetah")) for d in data_dirs()): lost.append("the look of windows (themes/Cheetah)")
+    if lost: sys.exit("Missing: " + ", ".join(lost))
 
 
 def main():
