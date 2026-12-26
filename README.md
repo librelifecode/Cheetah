@@ -163,6 +163,9 @@ project, enter the address of that folder. Cheetah downloads it into `~/.local/s
 PNG and SVG pictures, and uses its own icons for whatever the theme lacks. Add it again to
 update its pictures; new programs of Cheetah get their icons from it at the next login.
 
+With a set of Mac icons (one with macOS or OS X in its name), the default web browser gets the set's Safari
+icon, or a compass drawn for Cheetah if it has none.
+
 The welcome window has a button that does this for one theme, Mac OS X Cheetah by B00merang Artwork,
 whose page states no licence. Nothing is downloaded until you press it.
 

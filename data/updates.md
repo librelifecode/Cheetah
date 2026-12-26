@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.2
+
+- With Mac icons, your default web browser has a compass for its icon, in the Dock, Launchpad and everywhere else. It moves along when you choose another browser in Default Programs, and Cheetah's own icons leave the browser's icon as it is.
+
 ## Version 1.4.2
 
 - Reload Desktop in the paw menu starts the desktop again, for instance after an update, without logging out. Your programs, windows, clipboard and missed notifications stay.

@@ -194,6 +194,32 @@ class Themes(Fetched):
         with mock.patch.object(T, "add_names") as again: T.refresh()              # nothing to do the second time
         again.assert_not_called()
 
+    def test_the_browser_gets_a_compass_among_mac_icons(self):
+        app = lambda *names: mock.patch.object(T.Gio.AppInfo, "get_default_for_type", lambda *a: mock.Mock(get_icon=lambda: T.Gio.ThemedIcon.new_from_names(names)) if names else None)
+        links = lambda i: {f: os.path.basename(os.path.realpath(os.path.join(self.homes[1], i, "cheetah-browser", f))) for f in os.listdir(os.path.join(self.homes[1], i, "cheetah-browser"))}
+        parts = ("r/index.theme", index(BIG)), ("r/128x128/apps/firefox.png", png(128, 128))
+        with app("librewolf"):
+            mac = self.install(*parts, address="github.com/x/Mac-OS-X-Cheetah"); safari = self.install(*parts, ("r/128x128/apps/Safari.png", png(128, 128)), address="github.com/x/macOS")
+            other = self.install(*parts, address="github.com/x/Theme"); box = self.install(*parts, address="github.com/x/os-xtra")
+        self.assertEqual((links(mac), links(safari)), ({"librewolf.svg": "cheetah-compass.svg"}, {"librewolf.png": "Safari.png"}))
+        for i in (other, box): self.assertFalse(os.path.exists(os.path.join(self.homes[1], i, "cheetah-browser")))
+        self.assertRegex(read(os.path.join(self.homes[1], mac, "index.theme")), r"(?m)^Directories=.*,cheetah-browser$"); self.assertNotIn("cheetah-browser", read(os.path.join(self.homes[1], other, "index.theme")))
+        with app("firefox"): T.browser()                                  # the drawing the theme has of it stays, for when it is not the default
+        self.assertEqual((links(mac), links(safari)), ({"firefox.svg": "cheetah-compass.svg"}, {"firefox.png": "Safari.png"}))
+        self.assertTrue(os.path.isfile(os.path.join(self.homes[1], mac, "128x128/apps/firefox.png")))
+        with app("firefox"), mock.patch.object(T.os, "rename") as again: T.browser()
+        again.assert_not_called()
+        with app(): T.browser()
+        self.assertEqual((links(mac), links(safari)), ({}, {}))
+        self.assertEqual([f for f in os.listdir(os.path.join(self.homes[1], mac)) if f.startswith(".")], [])
+
+    def test_mac_sets_added_earlier_get_the_compass(self):
+        with mock.patch.object(T, "layout", lambda ident, title, dirs, named: dirs), mock.patch.object(T, "browser"), mock.patch.object(T, "stamp", lambda own: "old"):
+            i = self.install(("r/index.theme", index(BIG, name="OS X")), ("r/128x128/apps/a.png", png(128, 128)))
+        with mock.patch.object(T.Gio.AppInfo, "get_default_for_type", lambda *a: mock.Mock(get_icon=lambda: T.Gio.ThemedIcon.new("librewolf"))): T.refresh()
+        self.assertEqual(os.listdir(os.path.join(self.homes[1], i, "cheetah-browser")), ["librewolf.svg"])
+        self.assertIn("[cheetah-browser]", read(os.path.join(self.homes[1], i, "index.theme")))
+
     def test_plain_folders_the_index_forgot(self):
         i = self.install(("r/index.theme", index(BIG)), ("r/128x128/apps/a.png", png(128, 128)), ("r/24x24/status/battery-000.png", png(24, 24)), ("r/24x24/odd/a.png", png(24, 24)))
         text = read(os.path.join(self.homes[1], i, "index.theme"))
