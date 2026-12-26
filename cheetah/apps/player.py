@@ -810,7 +810,7 @@ class Player(DocApp):
             p = webvideo.page(t)
             if p: self.open_files([p])
             else: alert(self.player(), "“%s” is not the address of a web page." % t)
-        self.ask_address("Open Video Page", "The address of a page with a video or a list of them, on YouTube, Vimeo and many other sites. Player finds the video with yt-dlp.", go)
+        self.ask_address("Open Video Page", "The address of a page with a video or a list of them, on YouTube and many other sites. Player finds the video with yt-dlp.", go)
 
     def ask_address(self, title, detail, go):
         """Ask for an address. One that was copied just before is filled in already."""

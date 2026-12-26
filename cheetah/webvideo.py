@@ -49,8 +49,8 @@ def name_of(uri):
 
 
 def tool():
-    """yt-dlp, also where pipx and the like put it, which the desktop's own PATH may leave out."""
-    return shutil.which("yt-dlp") or shutil.which("yt-dlp", path=os.path.expanduser("~/.local/bin"))
+    """yt-dlp. One that people installed for themselves goes first: Debian's is often too old, and the desktop's own PATH may leave theirs out."""
+    return shutil.which("yt-dlp", path=os.path.expanduser("~/.local/bin")) or shutil.which("yt-dlp")
 
 
 class Found:

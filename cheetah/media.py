@@ -10,6 +10,7 @@ import os
 import random
 import re
 import threading
+import urllib.request
 
 import cairo
 import gi
@@ -23,6 +24,18 @@ LISTS = (".m3u", ".m3u8", ".pls")
 SUBTITLES = (".srt", ".ass", ".ssa", ".vtt", ".sub")
 F_COLOR = 0x400                                              # GstPlayFlags has no binding
 SECOND = Gst.SECOND
+RING = 48 << 20                                              # bytes kept of a file on the web, so that the reader can move about in it
+
+
+def on_web(uri): return uri.startswith(("http:", "https:"))
+
+
+def in_pieces(uri):
+    """Whether a web server gives any part of this file. A radio station does not. Takes a moment."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(uri, headers={"Range": "bytes=0-0", "User-Agent": "Cheetah Player"}), timeout=6) as r:
+            return r.status == 206 and r.headers.get("Content-Range", "").rpartition("/")[2].strip().isdigit()
+    except Exception: return False                                  # GStreamer will say what is wrong, if anything is
 
 
 def clock(ns):
@@ -210,7 +223,7 @@ class Engine:
         if name: out.set_property("sync", True)
         sound = [e for e in (make("queue", None), make("audioconvert", None), make("audioresample", None), self._filter(), make("audioconvert", None), self._sound, make("audioconvert", None), make("audioresample", None), out) if e]
         for (uri, _), kind, chain in zip(self._parts, (Gst.StreamType.VIDEO, Gst.StreamType.AUDIO), ([make("queue", None), make("videoconvert", None), self._screen()], sound)):
-            src = make("uridecodebin3", None); src.set_property("uri", uri); src.set_property("use-buffering", True); src.connect("source-setup", self._dress)
+            src = make("uridecodebin3", None); src.set_property("uri", uri); src.set_property("use-buffering", True); src.set_property("ring-buffer-max-size", RING); src.connect("source-setup", self._dress)
             src.connect("select-stream", lambda s, c, stream, kind=kind: int(bool(stream.get_stream_type() & kind)))
             for e in [src, *chain]: self.pipe.add(e)
             for x, y in zip(chain, chain[1:]): x.link(y)
@@ -393,16 +406,16 @@ class Engine:
     def _soon_over(self, pipe):
         """On a streaming thread: go straight on with the next song."""
         nxt = self.coming
-        if nxt and not self.video and self.speed == 1: self._handed = nxt; pipe.set_property("uri", nxt)
+        if nxt and not self.video and self.speed == 1 and not on_web(nxt) and not on_web(self.uri): self._handed = nxt; pipe.set_property("uri", nxt)
 
     # --- commands
     def _forget(self):
         self.tags, self.has_cover, self.length, self.video, self.shape, self.fps, self.can_seek, self._measured, self._rate = {}, False, 0, False, None, 0.0, True, False, 1.0
-    tags, has_cover, _measured, _rate, _later, _ids = {}, False, False, 1.0, 0, None
+    tags, has_cover, _measured, _rate, _later, _ids, _started, _turn = {}, False, False, 1.0, 0, None, False, 0
 
     def _halt(self):
         if self._later: GLib.source_remove(self._later); self._later = 0
-        self.pipe.set_state(Gst.State.NULL); self.want = "stopped"
+        self.pipe.set_state(Gst.State.NULL); self.want = "stopped"; self._started = False; self._turn += 1
         with self._lock: self._fresh = None
         self._seeking, self._next_seek, self._scrubbing, self._handed, self._changing, self._waiting = False, None, False, None, None, {}
 
@@ -419,11 +432,19 @@ class Engine:
             except (OSError, ValueError): pass                       # a file that only looks like some
         self._streams, self._ids, self._picked = [], None, {"audio": 0, "text": 0 if self.reading else -1}
         self.caps.set_property("caps", self._format())
-        if len(self._parts) < 2: self.pipe.set_property("uri", self._parts[0][0] if self._parts else uri)
-        self.live = self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.NO_PREROLL
+        if self._parts or not on_web(uri): self._start(self._parts[0][0] if self._parts else uri, bool(self._parts)); return
+        turn = self._turn                                           # a file on the web is asked about first
+        threading.Thread(target=lambda: GLib.idle_add(lambda ok: turn == self._turn and self._start(uri, ok), in_pieces(uri)), daemon=True).start()
 
-    def play(self): self.want = "playing"; self._scrubbing or self.pipe.set_state(Gst.State.PLAYING)
-    def pause(self): self.want = "paused"; self.pipe.set_state(Gst.State.PAUSED)
+    def _start(self, at, pieces):
+        """pieces: it comes from the web, and any part of it can be had. Then a buffer to move about in is needed, or a jump can stop the film for good. A radio station does not play with one."""
+        if len(self._parts) < 2:
+            if pieces: self.pipe.set_property("ring-buffer-max-size", RING)
+            self.pipe.set_property("uri", at)
+        self._started = True; self.live = self.pipe.set_state(Gst.State.PLAYING if self.want == "playing" else Gst.State.PAUSED) == Gst.StateChangeReturn.NO_PREROLL
+
+    def play(self): self.want = "playing"; self._scrubbing or not self._started or self.pipe.set_state(Gst.State.PLAYING)
+    def pause(self): self.want = "paused"; self._started and self.pipe.set_state(Gst.State.PAUSED)
     def stop(self): self._halt(); self.length = 0; self.picture = None
     def close(self): self._halt(); self.uri = None; self.bus.remove_signal_watch(); self.tell = lambda *a: None
 

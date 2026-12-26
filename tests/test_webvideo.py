@@ -54,6 +54,12 @@ class Site(BaseHTTPRequestHandler):
                 with open(p, "rb") as f: d = f.read()
             except OSError: pass
         if d is None: self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+        if "/radio/" in self.path:                                   # no length, no ranges
+            self.send_response(200); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True
+            try:
+                for n in range(0, len(d), 1500): self.wfile.write(d[n:n + 1500]); time.sleep(.05)
+            except OSError: pass
+            return
         a, _, b = self.headers.get("Range", "bytes=0-").partition("=")[2].partition("-"); a, b = int(a), int(b or len(d) - 1)
         self.send_response(206); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", str(b - a + 1)); self.send_header("Content-Range", "bytes %d-%d/%d" % (a, b, len(d))); self.end_headers()
         try: self.wfile.write(d[a:b + 1])
@@ -91,7 +97,7 @@ class Streams(unittest.TestCase):
     def setUpClass(cls):
         d = TMP.name
         if not (Gst.init(None) or Gst.ElementFactory.find("souphttpsrc")) or not make("videotestsrc num-buffers=90 ! video/x-raw,width=320,height=180,framerate=30/1 ! vp8enc deadline=1 ! webmmux ! filesink location=%s/v.webm" % d) \
-                or not make("audiotestsrc num-buffers=130 ! audioconvert ! vorbisenc ! webmmux ! filesink location=%s/a.webm" % d): raise unittest.SkipTest("GStreamer cannot make or fetch the test files here")
+                or not make("audiotestsrc num-buffers=130 ! audioconvert ! vorbisenc ! webmmux ! filesink location=%s/a.webm" % d) or not make("audiotestsrc num-buffers=130 ! audioconvert ! vorbisenc ! oggmux ! filesink location=%s/a.ogg" % d): raise unittest.SkipTest("GStreamer cannot make or fetch the test files here")
         cls.server = Server(("127.0.0.1", 0), Site); cls.at = "http://127.0.0.1:%d/" % cls.server.server_port
         threading.Thread(target=cls.server.serve_forever, daemon=True).start(); cls.addClassCleanup(cls.server.server_close); cls.addClassCleanup(cls.server.shutdown)
 
@@ -108,6 +114,13 @@ class Streams(unittest.TestCase):
     def test_picture_and_sound_apart(self):
         h = {"Referer": "http://page/", "User-Agent": "Test/1", "Accept-Encoding": "br"}
         self.check(parts=((self.at + "shy/v.webm", h), (self.at + "shy/a.webm", h))); self.assertEqual(len(self.e.tracks("audio")), 1)
+
+    def test_radio(self):
+        self.assertTrue(media.in_pieces(self.at + "a.ogg")); self.assertFalse(media.in_pieces(self.at + "radio/a.ogg") or media.in_pieces(self.at + "none"))
+        self.e.load(self.at + "radio/a.ogg"); self.assertTrue(spin(lambda: self.e.position() > S)); self.assertNotIn("error", self.said)
+
+    def test_pause_before_it_starts(self):
+        e = self.e; e.load(self.at + "v.webm"); e.pause(); self.assertTrue(spin(lambda: e.picture and e.length)); self.assertEqual(e.want, "paused"); e.stop(); e.load(self.at + "v.webm"); e.load(self.at + "a.webm"); self.assertTrue(spin(lambda: e.length)); self.assertFalse(e.video)
 
     def test_missing_sound(self):
         self.e.load("x", parts=((self.at + "v.webm", {}), (self.at + "none.webm", {}))); self.assertTrue(spin(lambda: "error" in self.said)); self.assertEqual(self.e.want, "stopped")
