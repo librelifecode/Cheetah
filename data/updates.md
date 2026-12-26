@@ -4,6 +4,13 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Version 1.4.4
+
+- Previous and Next in Preview, its sidebar and its slideshow go through a folder in the order in which the Finder sorts it: by name, date, size or kind, and in the same direction. Sort differently in the Finder and an open Preview follows.
+- Player plays videos from YouTube and many other sites: File, Open Video Page, and paste the address of the page. A page with a list of videos fills the playlist. This needs the program yt-dlp, and the sites change so often that YouTube may need a newer one than Debian's stable release has; Cheetah Help says how to get it.
+- Open Location in Player, for the address of a music or video file on the web, fills in the address you copied, and passes pages of YouTube and the like on to yt-dlp by itself.
+- Fixed: jumping to another place in a video or song from the web could stop it.
+
 ## Version 1.4.3
 
 - Fixed: Reload Desktop said that the Cheetah theme is missing, and did nothing.

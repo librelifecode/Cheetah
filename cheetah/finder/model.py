@@ -136,6 +136,25 @@ def ordered(items, by="name", reverse=False, folders_first=None):
     return out
 
 
+def sorting():
+    """How the Finder sorts: by what, and whether the other way round. Each window writes this down when it is changed."""
+    return conf.get("finder", "sort"), conf.get("finder", "sort_reversed")
+
+
+def files_in(folder, wanted):
+    """The paths of the files in a folder for whose name wanted(name) holds, in the order of the Finder. Raises GLib.Error."""
+    top, items = Gio.File.new_for_path(folder), []
+    en = top.enumerate_children("standard::*,time::modified", NOFOLLOW, None)
+    while True:
+        i = en.next_file(None)
+        if i is None: break
+        if wanted(i.get_name()):
+            it = Item.from_info(en.get_child(i), i)
+            if not it.is_dir: it.path = os.path.join(folder, i.get_name()); items.append(it)
+    en.close(None)
+    return [it.path for it in ordered(items, *sorting(), folders_first=False)]
+
+
 # --- favourites are the GTK bookmarks
 def _bookmark_file(): return os.path.join(GLib.get_user_config_dir(), "gtk-3.0", "bookmarks")
 

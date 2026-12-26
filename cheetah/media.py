@@ -10,6 +10,7 @@ import os
 import random
 import re
 import threading
+import urllib.request
 
 import cairo
 import gi
@@ -23,6 +24,18 @@ LISTS = (".m3u", ".m3u8", ".pls")
 SUBTITLES = (".srt", ".ass", ".ssa", ".vtt", ".sub")
 F_COLOR = 0x400                                              # GstPlayFlags has no binding
 SECOND = Gst.SECOND
+RING = 48 << 20                                              # bytes kept of a file on the web, so that the reader can move about in it
+
+
+def on_web(uri): return uri.startswith(("http:", "https:"))
+
+
+def in_pieces(uri):
+    """Whether a web server gives any part of this file. A radio station does not. Takes a moment."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(uri, headers={"Range": "bytes=0-0", "User-Agent": "Cheetah Player"}), timeout=6) as r:
+            return r.status == 206 and r.headers.get("Content-Range", "").rpartition("/")[2].strip().isdigit()
+    except Exception: return False                                  # GStreamer will say what is wrong, if anything is
 
 
 def clock(ns):
@@ -181,21 +194,54 @@ class Engine:
         self._fresh, self._lock, self._info, self._caps = None, threading.Lock(), None, None
         self._seeking, self._next_seek, self._scrubbing = False, None, False
         self.pipe, self._loud, self._mute, self._levels = None, 1.0, False, False
+        self._parts, self._waiting = (), {}                           # where the picture and the sound of an address come from, if elsewhere; and how full each one's buffer is
         self._build()
 
     def _build(self):
         """A pipeline for each address: one that is used again keeps streams of the last movie, and trips over them."""
         if self.pipe: self.pipe.set_state(Gst.State.NULL); self.bus.remove_signal_watch()
-        self.pipe = Gst.ElementFactory.make("playbin3", None)         # the older playbin locks up when subtitles change while a movie rests
+        if len(self._parts) == 2: self._pair()
+        else: self._single()
+        self.bus = self.pipe.get_bus(); self.bus.add_signal_watch(); self.bus.connect("message", self._message)
+        self.set_volume(self._loud); self.set_mute(self._mute); self.watch_levels(self._levels)
+
+    def _single(self):
+        self.pipe = self._sound = Gst.ElementFactory.make("playbin3", None)         # the older playbin locks up when subtitles change while a movie rests
         if not self.pipe: raise RuntimeError("The package gstreamer1.0-plugins-base is missing.")
         self.pipe.set_property("video-sink", self._screen())
         self.pipe.set_property("audio-filter", self._filter())
         self._flags(~F_COLOR, 0)             # no extra pass over every frame for colours nobody changes
         name = os.environ.get("CHEETAH_AUDIO_SINK")
         if name: a = Gst.ElementFactory.make(name, None); a.set_property("sync", True); self.pipe.set_property("audio-sink", a)
-        self.pipe.connect("about-to-finish", self._soon_over)
-        self.bus = self.pipe.get_bus(); self.bus.add_signal_watch(); self.bus.connect("message", self._message)
-        self.set_volume(self._loud); self.set_mute(self._mute); self.watch_levels(self._levels)
+        self.pipe.connect("about-to-finish", self._soon_over); self.pipe.connect("source-setup", self._dress)
+
+    def _pair(self):
+        """For a movie whose picture and sound are two files. (playbin3 would take the second one as its subtitles, but then it never ends, or aborts the program.)"""
+        make = Gst.ElementFactory.make
+        self.pipe = Gst.Pipeline.new(None); self._sound = make("volume", None)
+        name = os.environ.get("CHEETAH_AUDIO_SINK"); out = make(name or "autoaudiosink", None)
+        if name: out.set_property("sync", True)
+        sound = [e for e in (make("queue", None), make("audioconvert", None), make("audioresample", None), self._filter(), make("audioconvert", None), self._sound, make("audioconvert", None), make("audioresample", None), out) if e]
+        for (uri, _), kind, chain in zip(self._parts, (Gst.StreamType.VIDEO, Gst.StreamType.AUDIO), ([make("queue", None), make("videoconvert", None), self._screen()], sound)):
+            src = make("uridecodebin3", None); src.set_property("uri", uri); src.set_property("use-buffering", True); src.set_property("ring-buffer-max-size", RING); src.connect("source-setup", self._dress)
+            src.connect("select-stream", lambda s, c, stream, kind=kind: int(bool(stream.get_stream_type() & kind)))
+            for e in [src, *chain]: self.pipe.add(e)
+            for x, y in zip(chain, chain[1:]): x.link(y)
+            src.connect("pad-added", self._joined, chain[0].get_static_pad("sink"), "video" if kind == Gst.StreamType.VIDEO else "audio")
+
+    @staticmethod
+    def _joined(src, pad, to, kind):
+        if pad.get_name().startswith(kind) and not to.is_linked(): pad.link(to)
+
+    def _dress(self, _, source):
+        """On a streaming thread: some sites only answer a program that introduces itself as yt-dlp says."""
+        headers = next((h for u, h in self._parts if isinstance(source, Gst.URIHandler) and source.get_uri() == u), None)
+        if not headers or not source.find_property("extra-headers"): return
+        s = Gst.Structure.new_empty("extra-headers")
+        for k, v in headers.items():
+            if k.lower() == "user-agent": source.set_property("user-agent", v)
+            elif k.lower() not in ("accept-encoding", "range", "host"): s.set_value(k, v)
+        source.set_property("extra-headers", s)
 
     # --- the parts
     def _screen(self):
@@ -317,7 +363,8 @@ class Engine:
         elif t == T.DURATION_CHANGED and self._measured: self._measure()
         elif t == T.STATE_CHANGED and m.src == self.pipe: self.tell("state")
         elif t == T.BUFFERING and not self.live:
-            if self.want == "playing": self.pipe.set_state(Gst.State.PAUSED if m.parse_buffering() < 100 else Gst.State.PLAYING)
+            self._waiting[m.src.get_name()] = m.parse_buffering() < 100
+            if self.want == "playing" and not self._scrubbing: self.pipe.set_state(Gst.State.PAUSED if any(self._waiting.values()) else Gst.State.PLAYING)
         elif t == T.CLOCK_LOST and self.want == "playing": self.pipe.set_state(Gst.State.PAUSED); self.pipe.set_state(Gst.State.PLAYING)
         elif t == T.ELEMENT and m.get_structure() and m.get_structure().get_name() == "spectrum": self.tell("levels", self.parse_levels(m.get_structure().to_string()))
 
@@ -359,33 +406,45 @@ class Engine:
     def _soon_over(self, pipe):
         """On a streaming thread: go straight on with the next song."""
         nxt = self.coming
-        if nxt and not self.video and self.speed == 1: self._handed = nxt; pipe.set_property("uri", nxt)
+        if nxt and not self.video and self.speed == 1 and not on_web(nxt) and not on_web(self.uri): self._handed = nxt; pipe.set_property("uri", nxt)
 
     # --- commands
     def _forget(self):
         self.tags, self.has_cover, self.length, self.video, self.shape, self.fps, self.can_seek, self._measured, self._rate = {}, False, 0, False, None, 0.0, True, False, 1.0
-    tags, has_cover, _measured, _rate, _later, _ids = {}, False, False, 1.0, 0, None
+    tags, has_cover, _measured, _rate, _later, _ids, _started, _turn = {}, False, False, 1.0, 0, None, False, 0
 
     def _halt(self):
         if self._later: GLib.source_remove(self._later); self._later = 0
-        self.pipe.set_state(Gst.State.NULL); self.want = "stopped"
+        self.pipe.set_state(Gst.State.NULL); self.want = "stopped"; self._started = False; self._turn += 1
         with self._lock: self._fresh = None
-        self._seeking, self._next_seek, self._scrubbing, self._handed, self._changing = False, None, False, None, None
+        self._seeking, self._next_seek, self._scrubbing, self._handed, self._changing, self._waiting = False, None, False, None, None, {}
 
-    def load(self, uri, subtitles=None):
-        """subtitles: the path of a file of them."""
-        self._halt(); self._build(); self._forget(); self.picture = self.asked = None
+    def expect(self, uri):
+        """Stop, and take this as the present address, while it is being found out where that leads."""
+        self._halt(); self._forget(); self.picture = None; self.lines, self.file, self._streams = [], None, []; self.uri = uri
+
+    def load(self, uri, subtitles=None, parts=()):
+        """subtitles: the path of a file of them. parts: where to get it, as [(address, headers)], if not from uri itself; with two, the first has the picture and the second the sound."""
+        self._halt(); self._parts = tuple(parts); self._build(); self._forget(); self.picture = self.asked = None
         self.uri, self.want = uri, "playing"; self.lines, self.file = [], None
         if subtitles:
             try: self.open_subtitles(subtitles)
             except (OSError, ValueError): pass                       # a file that only looks like some
         self._streams, self._ids, self._picked = [], None, {"audio": 0, "text": 0 if self.reading else -1}
         self.caps.set_property("caps", self._format())
-        self.pipe.set_property("uri", uri)
-        self.live = self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.NO_PREROLL
+        if self._parts or not on_web(uri): self._start(self._parts[0][0] if self._parts else uri, bool(self._parts)); return
+        turn = self._turn                                           # a file on the web is asked about first
+        threading.Thread(target=lambda: GLib.idle_add(lambda ok: turn == self._turn and self._start(uri, ok), in_pieces(uri)), daemon=True).start()
 
-    def play(self): self.want = "playing"; self._scrubbing or self.pipe.set_state(Gst.State.PLAYING)
-    def pause(self): self.want = "paused"; self.pipe.set_state(Gst.State.PAUSED)
+    def _start(self, at, pieces):
+        """pieces: it comes from the web, and any part of it can be had. Then a buffer to move about in is needed, or a jump can stop the film for good. A radio station does not play with one."""
+        if len(self._parts) < 2:
+            if pieces: self.pipe.set_property("ring-buffer-max-size", RING)
+            self.pipe.set_property("uri", at)
+        self._started = True; self.live = self.pipe.set_state(Gst.State.PLAYING if self.want == "playing" else Gst.State.PAUSED) == Gst.StateChangeReturn.NO_PREROLL
+
+    def play(self): self.want = "playing"; self._scrubbing or not self._started or self.pipe.set_state(Gst.State.PLAYING)
+    def pause(self): self.want = "paused"; self._started and self.pipe.set_state(Gst.State.PAUSED)
     def stop(self): self._halt(); self.length = 0; self.picture = None
     def close(self): self._halt(); self.uri = None; self.bus.remove_signal_watch(); self.tell = lambda *a: None
 
@@ -423,15 +482,15 @@ class Engine:
         """One picture on or back, standing still."""
         if not self.video or not self.can_seek: return
         if self.want == "playing": self.pause()
-        if by > 0 and self.pipe.send_event(Gst.Event.new_step(Gst.Format.BUFFERS, 1, 1.0, True, False)): return
+        if by > 0 and (self.sink if len(self._parts) == 2 else self.pipe).send_event(Gst.Event.new_step(Gst.Format.BUFFERS, 1, 1.0, True, False)): return
         self.seek(self.position() + by * SECOND / (self.fps or 25))
 
     def set_speed(self, v):
         self.speed = v
         if self.want != "stopped": self.seek(self.position())
 
-    def set_volume(self, v): self._loud = v; self.pipe.set_property("volume", v ** 3)
-    def set_mute(self, on): self._mute = on; self.pipe.set_property("mute", on)
+    def set_volume(self, v): self._loud = v; self._sound.set_property("volume", v ** 3)
+    def set_mute(self, on): self._mute = on; self._sound.set_property("mute", on)
 
     # --- soundtracks and subtitles
     def _of(self, kind):
@@ -439,10 +498,15 @@ class Engine:
         T = Gst.StreamType; f = {"video": T.VIDEO, "audio": T.AUDIO, "text": T.TEXT}[kind]
         return [s for s in self._streams if s.get_stream_type() & f]
 
-    def _found(self, c): self._streams = [c.get_stream(i) for i in range(c.get_size())]; self.tell("tracks")
+    def _found(self, c):
+        new = [c.get_stream(i) for i in range(c.get_size())]
+        if len(self._parts) == 2:                                   # each half tells of its own
+            have = {s.get_stream_id() for s in new}; new = [s for s in self._streams if s.get_stream_id() not in have] + new
+        self._streams = new; self.tell("tracks")
 
     def _change(self):
         """Go over to the streams that are picked."""
+        if len(self._parts) == 2: return                            # there is one of each
         ids = [s.get_stream_id() for s in self._of("video")[:1]]
         for k, n in self._picked.items():
             l = self._of(k)

@@ -17,6 +17,7 @@ import cairo
 from .. import pictures
 from ..config import conf                                           # noqa: E402
 from ..docapp import DocApp, takes_files                            # noqa: E402
+from ..finder.model import files_in, sorting                         # noqa: E402
 from ..ui import HELP, WINDOW, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, Window, alert, button, dark, file_dialog, hbox, human_size, label, popup, run, scrolled, spawn, vbox  # noqa: E402
 
 R = GdkPixbuf.PixbufRotation
@@ -279,6 +280,7 @@ class Viewer(Window):
         self.connect("key-press-event", self.keys); self.connect("destroy", self._gone)
         self.anim_id = 0
         if not self.load(path): return
+        self.watch = self.conf_changed; conf.watch(self.watch)
         self.first_size()
         self.show_all()
         self.area.grab_focus()
@@ -286,6 +288,7 @@ class Viewer(Window):
     def _gone(self, *a):
         for i in (self.anim_id, self.slides):
             if i: GLib.source_remove(i)
+        conf.unwatch(getattr(self, "watch", None))
         self.doc, self.todo = None, set()
 
     def pdf(self): return isinstance(self.doc, Pdf)
@@ -302,13 +305,9 @@ class Viewer(Window):
         if isinstance(doc, Pdf) and doc.pages <= 400: doc.read_text(lambda: self.area.queue_draw())
         self.found, self.at_found = [], -1
         self.set_title(os.path.basename(path)); self.app.remember(path); self.set_modified(False)
-        folder = os.path.dirname(path)
+        folder = os.path.dirname(path) or "."
         old_kin = self.kin
-        if not self.kin or path not in self.kin:
-            from ..finder.model import natural
-            kinds = readable()
-            try: self.kin = sorted((os.path.join(folder, n) for n in os.listdir(folder) if not n.startswith(".") and Gio.content_type_guess(n, None)[0] in kinds), key=lambda p: natural(os.path.basename(p)))
-            except OSError: self.kin = [path]
+        if not self.kin or path not in self.kin: self.find_kin(folder)
         if doc.anim: self.anim_id = GLib.timeout_add(max(20, doc.it.get_delay_time()), self.frame)
         if self.fit: self.fitted()
         else: self.resized()
@@ -320,6 +319,19 @@ class Viewer(Window):
             else: self.close_find()
         self.update()
         return True
+
+    def find_kin(self, folder):
+        """The pictures beside this one, in the order in which the Finder shows them."""
+        kinds = readable(); self.sorted_by = sorting()
+        try: self.kin = files_in(folder, lambda n: not n.startswith(".") and Gio.content_type_guess(n, None)[0] in kinds)
+        except GLib.Error: self.kin = [self.path]
+
+    def conf_changed(self):
+        """The Finder sorts differently now, and so do we."""
+        if not self.doc or self.sorted_by == sorting(): return
+        self.find_kin(os.path.dirname(self.path) or ".")
+        if not self.pdf(): self.fill_thumbs(); self.look_ahead(self.path)
+        self.update()
 
     def take_near(self, path):
         """A picture made ready beforehand, unless the file has changed since."""
