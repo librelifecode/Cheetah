@@ -546,9 +546,13 @@ class Session:
 def check():
     """Can the desktop that is installed start? Asked before the one that is running is given up."""
     from .shell import dialogs, dock, launchpad, main, menubar, notify     # noqa: F401
-    from .finder import desktop, main as finder, window                    # noqa: F401
     parts = {"cheetah-shell": "the menu bar and Dock", "cheetah-finder": "the Finder", "cheetah-wm": "the window manager", "cheetah-lock": "the lock screen"}
     lost = ["%s (%s)" % (parts[n], n) for n in parts if not shutil.which(n)]
+    if shutil.which("ldd"):                                                # a library that a program needs may be gone
+        for n in parts:
+            if n == "cheetah-shell" or not shutil.which(n): continue
+            r = subprocess.run(["ldd", shutil.which(n)], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+            lost += ["%s, for %s" % (l.split()[0], n) for l in r.stdout.splitlines() if "not found" in l]
     if not any(os.path.isdir(os.path.join(d, "themes", "Cheetah")) for d in data_dirs()): lost.append("the look of windows (themes/Cheetah)")
     if lost: sys.exit("Missing: " + ", ".join(lost))
 

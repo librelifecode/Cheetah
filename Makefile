@@ -16,16 +16,20 @@ WM_SRC := $(wildcard src/wm/*.c)
 # shared pieces; NAME.mk says what else it needs: PKGS_NAME for pkg-config, LIBS_NAME for other files there.
 CXX      ?= g++
 CXXFLAGS ?= -O2 -g
-CXXFLAGS += -std=gnu++20 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -ffunction-sections -fdata-sections -DCHEETAH_VERSION='"$(VERSION)"'
+CXXFLAGS += -std=gnu++20 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -ffunction-sections -fdata-sections -DCHEETAH_VERSION='"$(firstword $(subst +, ,$(VERSION)))"'
 UI_PKGS  := gtk+-3.0 gio-unix-2.0 x11
 UI_LIBS  := base x11 ui spelling
 NAMES    := $(patsubst src/programs/%.mk,%,$(wildcard src/programs/*.mk))
 PROGRAMS := $(NAMES:%=build/cheetah-%)
 include $(NAMES:%=src/programs/%.mk)
+# The ones that Cheetah runs.  The other programs still run in Python, through the links to bin/cheetah-run;
+# to switch one over, add it here and remove its link.
+NATIVE   := finder photos process-viewer welcome
+BINARIES := $(addprefix cheetah-,wm tray lock $(NATIVE))
 
 .PHONY: all clean check install uninstall deb assets run programs check-native
 
-all: build/cheetah-wm build/cheetah-tray build/cheetah-lock programs
+all: $(BINARIES:%=build/%)
 programs: $(PROGRAMS)
 
 build build/obj:
@@ -74,7 +78,7 @@ THEMES := $(wildcard data/themes/Cheetah*)
 install: all
 	install -d $(BIN) $(LIB) $(DATA)/cheetah $(DATA)/applications $(DATA)/icons $(DATA)/themes $(DATA)/xsessions $(DATA)/man/man7 \
 	  $(DATA)/doc/cheetah-desktop $(DATA)/xdg-desktop-portal/portals $(ETC)/xdg/cheetah $(ETC)/pam.d
-	install -m755 build/cheetah-wm build/cheetah-tray build/cheetah-lock $(BIN)
+	install -m755 $(BINARIES:%=build/%) $(BIN)
 	cp -P --preserve=mode,links bin/* $(BIN)
 	rm -rf $(LIB)/cheetah && cp -r cheetah $(LIB)/ && find $(LIB) -name __pycache__ -type d -prune -exec rm -rf {} +
 	cp -r data/wallpapers data/help $(DATA)/cheetah/
@@ -92,7 +96,7 @@ install: all
 	[ -e $(ETC)/xdg/cheetah/cheetah.conf ] || install -m644 data/etc/cheetah.conf $(ETC)/xdg/cheetah/cheetah.conf
 
 uninstall:
-	for f in cheetah-wm cheetah-tray cheetah-lock $(notdir $(wildcard bin/*)); do rm -f "$(BIN)/$$f"; done
+	for f in $(BINARIES) $(notdir $(wildcard bin/*)); do rm -f "$(BIN)/$$f"; done
 	rm -rf $(LIB) $(DATA)/cheetah $(DATA)/icons/Cheetah $(addprefix $(DATA)/themes/,$(notdir $(THEMES))) $(DATA)/doc/cheetah-desktop
 	rm -f $(DATA)/applications/org.cheetah.*.desktop $(DATA)/applications/cheetah-mimeapps.list $(DATA)/xsessions/cheetah.desktop \
 	  $(DATA)/man/man7/cheetah.7 $(DATA)/xdg-desktop-portal/cheetah-portals.conf $(DATA)/xdg-desktop-portal/portals/cheetah.portal $(ETC)/pam.d/cheetah-lock $(ETC)/xdg/cheetah/cheetah.conf
@@ -104,10 +108,10 @@ STAGE := build/deb
 deb: all
 	rm -rf $(STAGE) && mkdir -p $(STAGE)/DEBIAN $(STAGE)/debian dist
 	$(MAKE) --no-print-directory install DESTDIR=$(CURDIR)/$(STAGE) PREFIX=/usr >/dev/null
-	strip --strip-unneeded $(STAGE)/usr/bin/cheetah-wm $(STAGE)/usr/bin/cheetah-tray $(STAGE)/usr/bin/cheetah-lock
+	strip --strip-unneeded $(BINARIES:%=$(STAGE)/usr/bin/%)
 	gzip -9n $(STAGE)/usr/share/man/man7/cheetah.7
 	printf 'Source: cheetah-desktop\n\nPackage: cheetah-desktop\nArchitecture: any\n' > $(STAGE)/debian/control
-	cd $(STAGE) && dpkg-shlibdeps -O usr/bin/cheetah-wm usr/bin/cheetah-tray usr/bin/cheetah-lock | sed 's/^shlibs:Depends=//' > ../shlibs
+	cd $(STAGE) && dpkg-shlibdeps -O $(BINARIES:%=usr/bin/%) | sed 's/^shlibs:Depends=//' > ../shlibs
 	rm -r $(STAGE)/debian
 	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@ARCH@/$(ARCH)/' -e "s/@SIZE@/$$(du -sk $(STAGE)/usr $(STAGE)/etc | awk '{n+=$$1} END {print n}')/" \
 	    -e "s|@SHLIBS@|$$(cat build/shlibs)|" packaging/control.in > $(STAGE)/DEBIAN/control
@@ -118,7 +122,7 @@ deb: all
 	dpkg-deb --root-owner-group --build $(STAGE) dist/cheetah-desktop_$(VERSION)_$(ARCH).deb
 
 # ---- for working on it ----
-check: all
+check: all check-native
 	python3 -m compileall -q -d . cheetah tools tests >/dev/null && find cheetah tools tests -name __pycache__ -type d -prune -exec rm -rf {} +
 	desktop-file-validate --no-hints $(filter-out %Launchpad.desktop,$(wildcard data/applications/*.desktop))
 	mkdir -p build && sed '/^OnlyShowIn=/d' data/applications/org.cheetah.Launchpad.desktop > build/launchpad-check.desktop && desktop-file-validate --no-hints build/launchpad-check.desktop
