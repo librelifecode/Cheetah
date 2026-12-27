@@ -13,9 +13,7 @@ export PYTHONPATH PYTHONDONTWRITEBYTECODE=${PYTHONDONTWRITEBYTECODE-}
 case $name in
   cheetah-shell)          mod=cheetah.shell.main ;;
   cheetah-session)        mod=cheetah.session ;;
-  cheetah-finder)         mod=cheetah.finder.main ;;
   cheetah-preferences)    mod=cheetah.prefs.main ;;
-  cheetah-process-viewer) mod=cheetah.apps.processviewer ;;
   cheetah-help-viewer)    mod=cheetah.apps.helpviewer ;;
   cheetah-*)              mod=cheetah.apps.${name#cheetah-} ;;
 esac
