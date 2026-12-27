@@ -243,7 +243,7 @@ struct Viewer : Window {
         Strs foreign;
         for (auto &p : ps) {
             try { if (Proc(p.pid).start != p.start) continue; }     // the number now belongs to something else
-            catch (const Trouble &e) { if (e.code == G_FILE_ERROR_ACCES || e.code == G_FILE_ERROR_PERM) foreign.push_back(std::to_string(p.pid)); continue; }
+            catch (const Trouble &e) { if (e.code == EACCES || e.code == EPERM) foreign.push_back(std::to_string(p.pid)); continue; }
             if (kill(p.pid, sig) && errno == EPERM) foreign.push_back(std::to_string(p.pid));
         }
         if (!foreign.empty()) {
