@@ -9,4 +9,4 @@ Categories=AudioVideo;Audio;Video;Player;
 Keywords=music;movie;video;
 StartupWMClass=org.cheetah.Player
 StartupNotify=true
-MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-wav;audio/wav;audio/mp4;audio/aac;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/ogg;video/mpeg;application/ogg;
+MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-wav;audio/wav;audio/mp4;audio/aac;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/ogg;video/mpeg;application/ogg;x-content/video-dvd;x-content/video-bluray;application/x-cd-image;
