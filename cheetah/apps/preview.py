@@ -923,12 +923,12 @@ class Viewer(Window):
             if b != "Choose…": return
             kind = pick.get_active_id(); ext = next(x[2] for x in fmts if x[0] == kind)
             base = os.path.splitext(os.path.basename(self.path))[0] + (" page %d" % self.page if self.pdf() else "")
-            quality = q.get_value()
+            quality, dots = q.get_value(), dpi and int(dpi.get_active_id())          # now: the sheet is gone by the time there is a name
 
             def done(p):
                 if not os.path.splitext(p)[1]: p += "." + ext
                 if self.pdf():
-                    try: pb = self.doc.page_picture(self.page, int(dpi.get_active_id()))
+                    try: pb = self.doc.page_picture(self.page, dots)
                     except (GLib.Error, OSError, ValueError, subprocess.TimeoutExpired) as e: alert(self, "The page could not be exported.", getattr(e, "message", str(e))); return
                     self.write(p, kind=kind, quality=quality, pb=pb)
                 elif keep: self.write(p, then, kind, quality)

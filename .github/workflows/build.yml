@@ -99,4 +99,4 @@ jobs:
           (cd dist && sha256sum *.deb > SHA256SUMS)
           pre=; case $GITHUB_REF_NAME in *-alpha*|*-beta*|*-rc*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" $pre --verify-tag --notes-from-tag \
-            --title "Cheetah $(echo "${GITHUB_REF_NAME#v}" | sed 's/-/ /')" dist/*
+            --title "Cheetah $(echo "${GITHUB_REF_NAME#v}" | sed 's/-\([a-z]*\)$/ \1/')" dist/*
