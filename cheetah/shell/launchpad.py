@@ -5,6 +5,7 @@ launchpad.json beside cheetah.conf."""
 import json
 import math
 import os
+import shutil
 import time
 
 import cairo
@@ -15,7 +16,7 @@ from gi.repository import PangoCairo
 from .. import appdb, config
 from ..appdb import UTILITIES, category
 from ..config import conf
-from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, accent_rgb, pinstripes, rounded
+from ..ui import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, accent_rgb, alert, pinstripes, rounded, spawn
 from .dock import paint_icon
 
 ME = "org.cheetah.Launchpad.desktop"
@@ -115,6 +116,32 @@ def blurred(path, color, mode, w, h):
         c2.set_source_surface(out); c2.get_source().set_filter(cairo.FILTER_BILINEAR); c2.get_source().set_extend(cairo.EXTEND_PAD); c2.paint()
         out = s
     return out
+
+
+def add_to_desktop(source, desktop=None):
+    """A copy on the desktop, marked as yours to run, and to show even where .desktop files are hidden. One that is there already is left alone."""
+    desktop = desktop or GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
+    if not desktop or os.path.realpath(desktop) == os.path.realpath(os.path.expanduser("~")): desktop = os.path.expanduser("~/Desktop")
+    to = os.path.join(desktop, os.path.basename(source))
+    if os.path.exists(to): return to
+    key = GLib.KeyFile()
+    try:
+        os.makedirs(desktop, exist_ok=True)
+        key.load_from_file(source, GLib.KeyFileFlags.KEEP_COMMENTS | GLib.KeyFileFlags.KEEP_TRANSLATIONS)
+        key.set_boolean("Desktop Entry", "X-Cheetah-OnDesktop", True)
+        key.save_to_file(to); os.chmod(to, 0o755)
+    except (OSError, GLib.Error) as e: alert(None, "It could not be put on the desktop.", str(e)); return None
+    return to
+
+
+def own_launcher(source, ident):
+    """The path of a launcher you can change."""
+    mine = os.path.join(GLib.get_user_data_dir(), "applications")
+    if os.access(source, os.W_OK): return source
+    to = os.path.join(mine, ident)
+    if not os.path.exists(to):
+        os.makedirs(mine, exist_ok=True); shutil.copyfile(source, to)
+    return to
 
 
 class Launchpad(Gtk.Window):
@@ -689,6 +716,10 @@ class Launchpad(Gtk.Window):
             pins = self.shell.dock.pinned()
             if k in pins: item("Remove from Dock", lambda: self.shell.dock.save_pins([p for p in pins if p != k]))
             else: item("Keep in Dock", lambda: self.shell.dock.save_pins(pins + [k]))
+            app = self.app(k)
+            if app and app.get_filename():
+                item("Add to Desktop", lambda: add_to_desktop(app.get_filename()))
+                item("Edit .desktop File", lambda: self.edit_launcher(app))
             m.append(Gtk.SeparatorMenuItem())
             item("Deselect" if k in self.marked else "Select", lambda: self.mark(k))
             ids = list(self.marked) if k in self.marked else [k]
@@ -709,6 +740,12 @@ class Launchpad(Gtk.Window):
         m.connect("deactivate", done)
         m.attach_to_widget(self, None)
         m.popup_at_pointer(e)
+
+    def edit_launcher(self, app):
+        """In TextEdit. One that belongs to the system is copied to your own folder first, where it takes its place."""
+        try: path = own_launcher(app.get_filename(), app.get_id())
+        except OSError as e: self.close(lambda: alert(None, "The file could not be copied.", e.strerror)); return
+        self.close(lambda: spawn("cheetah-textedit", path))
 
     def to_folder(self, ids, into=None):
         """Into a folder that is there, or a new one, which then waits for its name."""

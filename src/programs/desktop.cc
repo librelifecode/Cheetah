@@ -1,6 +1,7 @@
 /* The desktop: the picture, the disks, and whatever is in ~/Desktop.  As cheetah/finder/desktop.py. */
 #include "finder.h"
 #include "wallpaper.h"
+#include <gio/gdesktopappinfo.h>
 
 namespace finder {
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -127,7 +128,10 @@ void Desktop::refresh()
             items.push_back(new Thing(take(g_file_get_uri(h)), g_get_user_name(), model::named_icon("user-home"), { .file = h, .kind = "Folder" }));
         }
         List files = folder->shown();
-        if (conf.flag("desktop", "hide_desktop_files")) std::erase_if(files, [](auto &i) { return !i->is_dir && take(g_file_get_basename(i->file)).ends_with(".desktop"); });
+        if (conf.flag("desktop", "hide_desktop_files")) std::erase_if(files, [](auto &i) {                // but not one put there from Launchpad
+            bool asked = i->app && G_IS_DESKTOP_APP_INFO(i->app.p) && g_desktop_app_info_get_boolean(G_DESKTOP_APP_INFO(i->app.p), "X-Cheetah-OnDesktop");
+            return !asked && !i->is_dir && take(g_file_get_basename(i->file)).ends_with(".desktop");
+        });
         for (auto &i : model::ordered(files)) items.push_back(i);
         for (auto &i : items) if (auto o = icons()->index.find(i->uri); o != icons()->index.end() && !i->real()) i->cache = icons()->items[o->second]->cache;           // keep pictures that were already drawn
     }
