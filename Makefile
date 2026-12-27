@@ -35,7 +35,7 @@ programs: $(PROGRAMS)
 build build/obj:
 	mkdir -p $@
 
-build/obj/%.o: src/programs/%.cc $(wildcard src/programs/*.h) src/programs/defaults.inc | build/obj
+build/obj/%.o: src/programs/%.cc $(wildcard src/programs/*.h) src/programs/defaults.inc Makefile | build/obj
 	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
 
 .SECONDEXPANSION:
@@ -56,7 +56,7 @@ TEST_NAMES := $(patsubst tests/native/%.mk,%,$(wildcard tests/native/*.mk))
 NATIVE_TESTS := $(TEST_NAMES:%=build/test-%)
 include $(TEST_NAMES:%=tests/native/%.mk)
 
-build/obj/test-%.o: tests/native/%.cc tests/native/check.h $(wildcard src/programs/*.h) | build/obj
+build/obj/test-%.o: tests/native/%.cc tests/native/check.h $(wildcard src/programs/*.h) Makefile | build/obj
 	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
 
 $(NATIVE_TESTS): build/test-%: build/obj/test-%.o $$(foreach m,$$(LIBS_test-$$*) $$(UI_LIBS),build/obj/$$(m).o)
