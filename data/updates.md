@@ -4,6 +4,11 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Version 1.4.5
+
+- The Finder, the desktop, Photos, Process Viewer and Welcome are now compiled programs, written in C++ instead of Python. They look and work as before, open sooner and use less memory: about 40% less for the Finder and half for Process Viewer.
+- Before it goes ahead, Reload Desktop also checks that the libraries these programs need are there, and names any that is missing.
+
 ## Version 1.4.4
 
 - Previous and Next in Preview, its sidebar and its slideshow go through a folder in the order in which the Finder sorts it: by name, date, size or kind, and in the same direction. Sort differently in the Finder and an open Preview follows.
