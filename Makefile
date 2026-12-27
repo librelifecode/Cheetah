@@ -12,12 +12,31 @@ TRAY_PKGS := x11 xrender
 
 WM_SRC := $(wildcard src/wm/*.c)
 
-.PHONY: all clean check install uninstall deb assets run
+# The programs, in C++.  Each is src/programs/NAME.cc for the command cheetah-NAME, linked with the
+# shared pieces; NAME.mk says what else it needs: PKGS_NAME for pkg-config, LIBS_NAME for other files there.
+CXX      ?= g++
+CXXFLAGS ?= -O2 -g
+CXXFLAGS += -std=gnu++20 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -ffunction-sections -fdata-sections -DCHEETAH_VERSION='"$(VERSION)"'
+UI_PKGS  := gtk+-3.0 gio-unix-2.0 x11
+UI_LIBS  := base x11 ui spelling
+NAMES    := $(patsubst src/programs/%.mk,%,$(wildcard src/programs/*.mk))
+PROGRAMS := $(NAMES:%=build/cheetah-%)
+include $(NAMES:%=src/programs/%.mk)
 
-all: build/cheetah-wm build/cheetah-tray build/cheetah-lock
+.PHONY: all clean check install uninstall deb assets run programs check-native
 
-build:
-	mkdir -p build
+all: build/cheetah-wm build/cheetah-tray build/cheetah-lock programs
+programs: $(PROGRAMS)
+
+build build/obj:
+	mkdir -p $@
+
+build/obj/%.o: src/programs/%.cc $(wildcard src/programs/*.h) src/programs/defaults.inc | build/obj
+	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
+
+.SECONDEXPANSION:
+$(PROGRAMS): build/cheetah-%: $$(foreach m,$$* $$(LIBS_$$*) $$(UI_LIBS),build/obj/$$(m).o)
+	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_$*)) -ldl
 
 build/cheetah-wm: $(WM_SRC) src/wm/wm.h src/accent.h | build
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(WM_PKGS)) -o $@ $(WM_SRC) $(LDFLAGS) $(shell pkg-config --libs $(WM_PKGS)) -ldl -lm
@@ -27,6 +46,20 @@ build/cheetah-tray: src/tray/tray.c | build
 
 build/cheetah-lock: src/lock/lock.c src/accent.h | build
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(LOCK_PKGS)) -o $@ $< $(LDFLAGS) $(shell pkg-config --libs $(LOCK_PKGS)) -ldl -lm
+
+# ---- the tests of the programs: tests/native/NAME.cc, and NAME.mk with LIBS_test-NAME and PKGS_test-NAME ----
+TEST_NAMES := $(patsubst tests/native/%.mk,%,$(wildcard tests/native/*.mk))
+NATIVE_TESTS := $(TEST_NAMES:%=build/test-%)
+include $(TEST_NAMES:%=tests/native/%.mk)
+
+build/obj/test-%.o: tests/native/%.cc tests/native/check.h $(wildcard src/programs/*.h) | build/obj
+	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
+
+$(NATIVE_TESTS): build/test-%: build/obj/test-%.o $$(foreach m,$$(LIBS_test-$$*) $$(UI_LIBS),build/obj/$$(m).o)
+	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_test-$*)) -ldl
+
+check-native: $(NATIVE_TESTS)
+	python3 tools/run_native_tests.py $(NATIVE_TESTS)
 
 clean:
 	rm -rf build dist
