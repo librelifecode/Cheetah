@@ -3,7 +3,7 @@
 A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 50,000 lines of C, C++ and Python you can read.
 
-**Version 1.4.5, beta.** Expect rough edges. It is installed beside your present desktop, so you can
+**Version 1.4.5-r1, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
 
 [Install](#install) · [What is in it](#what-is-in-it) · [Keys](#keys) · [Settings](#settings) ·
@@ -54,10 +54,10 @@ The [web page](https://librelifecode.github.io/Cheetah/) has the same steps.
 
 ### From the release package (64-bit Intel and AMD)
 
-Download `cheetah-desktop_1.4.5_amd64.deb` from the
+Download `cheetah-desktop_1.4.5-r1_amd64.deb` from the
 [releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
 
-    sudo apt install ./cheetah-desktop_1.4.5_amd64.deb
+    sudo apt install ./cheetah-desktop_1.4.5-r1_amd64.deb
 
 Log out and choose **Cheetah** on the login screen. Your present desktop stays installed and
 untouched; choose it again there whenever you like.
@@ -71,7 +71,7 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
       libcairo2-dev libpango1.0-dev libglib2.0-dev libgtk-3-dev libgtksourceview-4-dev \
       libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsoup-3.0-dev zlib1g-dev libbz2-dev liblzma-dev
     make deb
-    sudo apt install ./dist/cheetah-desktop_1.4.5_*.deb
+    sudo apt install ./dist/cheetah-desktop_1.4.5-r1_*.deb
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
@@ -197,8 +197,8 @@ When reporting a problem, say which Debian version you use and include what thos
     src/wm/          window manager and compositor (C: Xlib, XRender, cairo)
     src/tray/        host for old-style tray icons (C)
     src/lock/        lock screen and screen savers (C)
-    src/programs/    the Finder, Photos, Process Viewer and Welcome (C++ and GTK 3)
-    cheetah/         everything else (Python and GTK 3), and the Python originals of those four
+    src/programs/    the Finder, Photos, Preview, Process Viewer and Welcome (C++ and GTK 3)
+    cheetah/         everything else (Python and GTK 3), and the Python originals of those five
       shell/           menu bar, Dock, notifications, dialogs
       finder/ prefs/ apps/
       session.py config.py ui.py

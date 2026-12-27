@@ -4,6 +4,11 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Version 1.4.5-r1
+
+- Preview is now a compiled program too, written in C++ instead of Python. It looks and works as before, opens sooner and uses less memory: about 16 MB instead of 26 for a picture, and 18 instead of 27 for a PDF document.
+- Fixed: exporting a page of a PDF document as a picture did nothing after you had chosen a name.
+
 ## Version 1.4.5
 
 - The Finder, the desktop, Photos, Process Viewer and Welcome are now compiled programs, written in C++ instead of Python. They look and work as before, open sooner and use less memory: the Finder and Process Viewer about half as much.
