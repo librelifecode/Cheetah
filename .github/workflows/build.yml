@@ -39,6 +39,7 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder . "$GITHUB_WORKSPACE"
+          runuser -u builder -- make -j"$(nproc)" programs-and-tests
           runuser -u builder -- xvfb-run -a -s "-screen 0 1280x800x24" make check
       - name: Build the package
         run: |

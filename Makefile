@@ -27,7 +27,7 @@ include $(NAMES:%=src/programs/%.mk)
 NATIVE   := finder photos process-viewer welcome
 BINARIES := $(addprefix cheetah-,wm tray lock $(NATIVE))
 
-.PHONY: all clean check install uninstall deb assets run programs check-native
+.PHONY: all clean check install uninstall deb assets run programs programs-and-tests check-native
 
 all: $(BINARIES:%=build/%)
 programs: $(PROGRAMS)
@@ -61,6 +61,8 @@ build/obj/test-%.o: tests/native/%.cc tests/native/check.h $(wildcard src/progra
 
 $(NATIVE_TESTS): build/test-%: build/obj/test-%.o $$(foreach m,$$(LIBS_test-$$*) $$(UI_LIBS),build/obj/$$(m).o)
 	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_test-$*)) -ldl
+
+programs-and-tests: all $(NATIVE_TESTS)             # everything make check runs, for make -j
 
 check-native: $(NATIVE_TESTS)
 	python3 tools/run_native_tests.py $(NATIVE_TESTS)

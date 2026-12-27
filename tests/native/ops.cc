@@ -3,6 +3,7 @@
 #include "check.h"
 #include "../../src/programs/ops.h"
 
+#include <sys/statvfs.h>
 #include <deque>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -434,11 +435,14 @@ TEST(stopping_half_way)
 {
     Case c;
     Elsewhere other;
-    for (int i = 0; i < 40; i++) c.make(fmt("big/%02d", i), Str(3000000, 'a'));
+    struct statvfs room;
+    CHECK(!statvfs(other.d.c_str(), &room));
+    const int64_t each = std::min<int64_t>(3000000, (int64_t)(room.f_bavail * room.f_frsize) / 80);      // /dev/shm of a container has only 64 MB
+    for (int i = 0; i < 40; i++) c.make(fmt("big/%02d", i), Str((size_t)each, 'a'));
     Tree want = c.all("big");
     for (bool move : { false, true }) {
         auto job = ops::copy_or_move({ c.uri("big") }, uri_of(other.d), move);
-        CHECK(spin([&] { return job->bytes > 20000000 || ops::running.empty(); }));
+        CHECK(spin([&] { return job->bytes > each * 7 || ops::running.empty(); }));
         job->stop(); wait(job);
         SAME(asked, Strs{});
         Tree there = tree(other.d + "/big"), here = c.all("big");
