@@ -12,6 +12,7 @@ from gi.repository import PangoCairo, Wnck
 from ..ui import Gdk, Gio, GLib, Gtk, Pango, dark, pinstripes, see_through, spawn, x11
 from .. import appdb
 from ..config import conf
+from . import peek
 
 FINDER = "org.cheetah.Finder.desktop"
 LAUNCHPAD = "org.cheetah.Launchpad.desktop"
@@ -148,6 +149,7 @@ class Dock(Gtk.Window):
         self.hidden, self.hide_to = 0.0, 0.0
         self.hover, self.pressed, self.drag, self.menu = None, None, None, None
         self.ticking, self._region, self._pin_after = 0, None, 0
+        self.peek, self.peek_item, self._rest, self._going = None, None, 0, 0        # the windows shown over an icon
         self.launching = {}
         self.landing = None        # the item whose icon is flying back into place
         self.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
@@ -356,6 +358,7 @@ class Dock(Gtk.Window):
         t = item("trash", "trash"); t.name, t.grow = "Trash", 1.0
         out.append(t)
         self.items = out
+        if self.peek and (self.peek_item not in out or list(self.peek.windows) != self.peek_item.windows): self.close_peek()
         for i in out:
             if not i.surface: self.load_icon(i)
         self.relayout()
@@ -499,13 +502,24 @@ class Dock(Gtk.Window):
                 cr.push_group(); paint_icon(cr, i.surface, cx, cy, size); mask = cr.pop_group()
                 cr.set_source_rgba(0, 0, 0, .4); cr.mask(mask)
             if i.kind == "window" and i.badge and i.badge.surface: paint_icon(cr, i.badge.surface, cx + size * .32, cy + size * .30, size * .42)
-            if i.kind == "app" and (i.windows or i.key == FINDER) and conf.get("dock", "indicators"): self.running_mark(cr, a)
-        if self.hover and self.hover.kind != "sep" and not self.menu and self.zoom_to: self.draw_label(cr, self.hover)
+            if i.kind == "app" and (i.windows or i.key == FINDER) and conf.get("dock", "indicators"): self.running_mark(cr, a, len(i.windows))
+        if self.hover and self.hover.kind != "sep" and not self.menu and not self.peek and self.zoom_to: self.draw_label(cr, self.hover)
         return True
 
-    def running_mark(self, cr, a):
-        pts = [self.xy(a - 4.5, 1), self.xy(a + 4.5, 1), self.xy(a, 6.5)]
-        cr.move_to(*pts[0]); cr.line_to(*pts[1]); cr.line_to(*pts[2]); cr.close_path()
+    def running_mark(self, cr, a, windows=1):
+        """A small triangle for each window, up to four; a plus says there are more."""
+        n = max(1, min(4, windows))
+        half, step = (4.5, 0) if n == 1 else (3.0, 7.5)
+        start = a - step * (n - 1) / 2
+        for k in range(n):
+            at = start + k * step
+            pts = [self.xy(at - half, 1), self.xy(at + half, 1), self.xy(at, 6.5 if n == 1 else 5.5)]
+            cr.move_to(*pts[0]); cr.line_to(*pts[1]); cr.line_to(*pts[2]); cr.close_path()
+        if windows > 4:
+            at = start + n * step
+            for p, q in (((at - 2.5, 3.5), (at + 2.5, 3.5)), ((at, 1), (at, 6))):
+                x0, y0 = self.xy(*p); x1, y1 = self.xy(*q)
+                cr.rectangle(min(x0, x1) - (.6 if x0 == x1 else 0), min(y0, y1) - (.6 if y0 == y1 else 0), abs(x1 - x0) or 1.2, abs(y1 - y0) or 1.2)
         cr.set_source_rgba(*((.92, .93, .97, .9) if self.conf_seen and self.conf_seen[-1] else (.05, .06, .1, .9))); cr.fill()
 
     def draw_label(self, cr, i):
@@ -549,7 +563,9 @@ class Dock(Gtk.Window):
             return True
         self.pointer = a
         self.zoom_to = 1.0
-        self.hover = self.at(a)
+        over = self.at(a)
+        if over is not self.hover: self.rest_on(over)
+        self.hover = over
         self.relayout()
         self.tick()
         self.queue_draw()
@@ -558,16 +574,18 @@ class Dock(Gtk.Window):
     def leave(self, w, e):
         if self.menu or self.drag or e.mode != Gdk.CrossingMode.NORMAL: return
         self.zoom_to, self.hover = 0.0, None
+        self.unrest(); self.peek_leaving()
         if self.autohide: GLib.timeout_add(350, self._maybe_hide)
         self.tick()
         self.queue_draw()
 
     def _maybe_hide(self):
-        if self.autohide and self.zoom_to == 0 and not self.menu: self.hide_to = 1.0; self.tick()
+        if self.autohide and self.zoom_to == 0 and not self.menu and not self.peek: self.hide_to = 1.0; self.tick()
         return False
 
     def press(self, w, e):
         if e.type != Gdk.EventType.BUTTON_PRESS: return True
+        self.unrest(); self.close_peek()
         i = self.at(self.along(e.x, e.y))
         if not i: return True
         if e.button == 3 or (e.button == 1 and i.kind != "app" and e.state & Gdk.ModifierType.CONTROL_MASK): self.popup(i, e); return True
@@ -623,6 +641,68 @@ class Dock(Gtk.Window):
             self.launching[i.key] = True
             self.start_bounce(i.key, 10)
             GLib.timeout_add_seconds(11, lambda k=i.key: self.launching.pop(k, None) and False)
+
+    # --- the windows of a program, after the pointer has rested on its icon
+    def rest_on(self, i):
+        """Start counting; with the windows of one already showing, go over to the next at once."""
+        self.unrest()
+        if self.peek and self.peek_item is i: self.peek_staying(); return
+        quick = self.peek is not None
+        if i and i.kind == "app" and i.windows and not self.drag and not self.menu:
+            self._rest = GLib.timeout_add(150 if quick else 1200, self.open_peek, i.key)
+        elif quick: self.peek_leaving()
+
+    def unrest(self):
+        if self._rest: GLib.source_remove(self._rest); self._rest = 0
+
+    def open_peek(self, key):
+        self._rest = 0
+        i = next((k for k in self.items if k.key == key and k.kind == "app"), None)
+        if not i or not i.windows or self.hover is not i or self.drag or self.menu or self.pressed: return False
+        peek.ask(i.windows)
+        self._rest = GLib.timeout_add(90, self.show_peek, key)           # the pictures take a moment
+        return False
+
+    def show_peek(self, key):
+        self._rest = 0
+        i = next((k for k in self.items if k.key == key and k.kind == "app"), None)
+        if not i or not i.windows or self.drag or self.menu or not self.get_window(): return False
+        self.close_peek()
+        p = self.peek = peek.Peek(i.windows, self.thumbnail, self.peek_chose, self.peek_staying, self.peek_leaving, self.mon.width - 40)
+        self.peek_item = i
+        a, s = i.pos
+        x, y = self.screen(a, FOOT + self.M + 8)                        # clear of the icon at its largest
+        m, roof = self.mon, self.roof()
+        if self.pos == "bottom": x, y = x - p.w / 2, y - p.h
+        elif self.pos == "left": y -= p.h / 2
+        else: x, y = x - p.w, y - p.h / 2
+        p.move(int(max(m.x + 4, min(x, m.x + m.width - p.w - 4))), int(max(m.y + roof + 4, min(y, m.y + m.height - p.h - 4))))
+        p.show_all()
+        self.queue_draw()
+        return False
+
+    def peek_chose(self, w):
+        self.close_peek()
+        t = Gtk.get_current_event_time()
+        if x11.get(w.get_xid(), "_CHEETAH_APP_HIDDEN"): x11.message(w.get_xid(), "_CHEETAH_HIDE_APP", 0)
+        w.activate(t)
+
+    def peek_staying(self):
+        if self._going: GLib.source_remove(self._going); self._going = 0
+
+    def peek_leaving(self):
+        """A moment's grace, for the way from the icon to the pictures."""
+        self.peek_staying()
+        if self.peek: self._going = GLib.timeout_add(400, self.peek_gone)
+
+    def peek_gone(self):
+        self._going = 0; self.close_peek()
+        if self.autohide: GLib.timeout_add(100, self._maybe_hide)
+        return False
+
+    def close_peek(self):
+        self.peek_staying()
+        if self.peek: self.peek.destroy(); self.peek = self.peek_item = None; self.queue_draw()
 
     # --- rearranging
     def screen(self, a, depth):
@@ -694,6 +774,7 @@ class Dock(Gtk.Window):
 
     # --- drops from elsewhere
     def dnd_motion(self, w, ctx, x, y, t):
+        self.unrest(); self.close_peek()
         self.pointer, self.zoom_to, self.hide_to = self.along(x, y), 1.0, 0.0
         self.hover = self.at(self.pointer)
         self.relayout(); self.tick()
