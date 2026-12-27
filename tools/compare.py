@@ -11,6 +11,7 @@
     --env NAME=VALUE   for both programs (repeat it)
     --original REV     where the Python original is taken from (the commit the ports started from)
     --only py|cc       run one of the two
+    --binary PATH      the port, if not build/cheetah-NAME: one built with -fsanitize=address, for example
 
 Each runs alone on a display (Xvfb), a session bus and a home of its own, under cheetah-wm, so nothing
 reaches the desktop you are using.  Compared are the pictures, the menus and actions the program offers on
@@ -144,7 +145,7 @@ def play(which, a, out):
     os.makedirs(home, exist_ok=True); subprocess.run(["mount", "--bind", left, home], check=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "DBUS_", "GTK_", "CHEETAH_", "WAYLAND")) and k not in ("SESSION_MANAGER", "DISPLAY", "PYTHONPATH", "DESKTOP_SESSION")}
     for n in ("run", "config", "data", "cache", "files"): os.mkdir(os.path.join(home, n), 0o700)
-    if a.home: shutil.copytree(a.home, home, dirs_exist_ok=True)
+    if a.home: shutil.copytree(a.home, home, symlinks=True, dirs_exist_ok=True)
     os.makedirs(home + "/config/gtk-3.0", exist_ok=True)
     with open(home + "/config/gtk-3.0/settings.ini", "w") as f: f.write("[Settings]\ngtk-cursor-blink=0\ngtk-enable-animations=0\n")
     env.update(HOME=home, XDG_RUNTIME_DIR=home + "/run", XDG_CONFIG_HOME=home + "/config", XDG_DATA_HOME=home + "/data", XDG_CACHE_HOME=home + "/cache", GVFS_DISABLE_FUSE="1",
@@ -162,7 +163,7 @@ def play(which, a, out):
         procs.append(subprocess.Popen([os.path.join(ROOT, "build", "cheetah-wm")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); time.sleep(.6)
         run = lambda code, *x: subprocess.run([sys.executable, "-c", code, *x], env=env, capture_output=True, text=True)
         if which == "py": cmd, e = [sys.executable, "-P", "-m", MODULES.get(a.program, "cheetah.apps." + a.program)], dict(env, PYTHONPATH=original(a.original))
-        else: cmd, e = [os.path.join(ROOT, "build", "cheetah-" + a.program)], dict(env, CHEETAH_DATA=os.path.join(ROOT, "data"))
+        else: cmd, e = [a.binary or os.path.join(ROOT, "build", "cheetah-" + a.program)], dict(env, CHEETAH_DATA=os.path.join(ROOT, "data"))
         t = time.monotonic(); p = subprocess.Popen(cmd + a.args, env=e, cwd=home, stdout=said, stderr=said); procs.append(p)
         look = "import sys, time, gi\ngi.require_version('Wnck', '3.0'); gi.require_version('Gtk', '3.0')\nfrom gi.repository import Gtk, Wnck\nGtk.init([]); s = Wnck.Screen.get_default(); end = time.time() + 8\nwhile time.time() < end:\n    while Gtk.events_pending(): Gtk.main_iteration()\n    s.force_update()\n    if s.get_windows(): break\n    time.sleep(.01)\nelse: sys.exit(1)\n"
         info["window"] = run(look).returncode == 0; info["start"] = time.monotonic() - t
@@ -206,7 +207,7 @@ def same_files(a, b):
 def main():
     p = argparse.ArgumentParser(usage=__doc__)
     p.add_argument("program"); p.add_argument("--step", action="append", default=[]); p.add_argument("--home"); p.add_argument("--out"); p.add_argument("--wait", type=float, default=1.5)
-    p.add_argument("--size", default="1100x800"); p.add_argument("--env", action="append", default=[]); p.add_argument("--original", default=BASE); p.add_argument("--only", choices=("py", "cc")); p.add_argument("--side", help=argparse.SUPPRESS)
+    p.add_argument("--size", default="1100x800"); p.add_argument("--env", action="append", default=[]); p.add_argument("--original", default=BASE); p.add_argument("--only", choices=("py", "cc")); p.add_argument("--binary"); p.add_argument("--side", help=argparse.SUPPRESS)
     argv, rest = sys.argv[1:], []
     if "--" in argv: k = argv.index("--"); argv, rest = argv[:k], argv[k + 1:]
     a = p.parse_args(argv); a.args = rest
