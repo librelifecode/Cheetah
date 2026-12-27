@@ -6,7 +6,7 @@ only, and nothing before the first heading is shown.
 
 ## Version 1.4.5
 
-- The Finder, the desktop, Photos, Process Viewer and Welcome are now compiled programs, written in C++ instead of Python. They look and work as before, open sooner and use less memory: about 40% less for the Finder and half for Process Viewer.
+- The Finder, the desktop, Photos, Process Viewer and Welcome are now compiled programs, written in C++ instead of Python. They look and work as before, open sooner and use less memory: the Finder and Process Viewer about half as much.
 - Before it goes ahead, Reload Desktop also checks that the libraries these programs need are there, and names any that is missing.
 
 ## Version 1.4.4
