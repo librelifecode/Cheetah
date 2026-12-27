@@ -102,6 +102,9 @@ struct Viewer : Window {
     void close_find();
 
     bool press(GdkEventButton *e);
+    bool can_drag_out(guint state);                        // a drag takes the picture along, not the view of it
+    Str drag_file();                                       // the file that is dragged; a changed picture is written out first
+    void drag_out(GdkEvent *e);
     bool motion(GdkEventMotion *e);
     bool wheel(GdkEventScroll *e);
     bool keys(GdkEventKey *e);
@@ -222,6 +225,13 @@ Viewer::Viewer(App *a, const Str &p) : Window(a, base_name(p), 640, 520), path(p
     on(area, "button-press-event", [this](GtkWidget *, GdkEventButton *e) { return press(e); });
     on(area, "motion-notify-event", [this](GtkWidget *, GdkEventMotion *e) { return motion(e); });
     on(area, "button-release-event", [this] { grip.reset(); selecting = false; });
+    on(area, "drag-data-get", [this](GtkWidget *, GdkDragContext *, GtkSelectionData *data) {
+        Str file = drag_file();
+        if (file.empty()) return;
+        Str uri = uri_of(file);
+        char *uris[] = { uri.data(), nullptr };
+        gtk_selection_data_set_uris(data, uris);
+    });
     on(area, "scroll-event", [this](GtkWidget *, GdkEventScroll *e) { return wheel(e); });
     sw = scrolled(area, { .corner = true }); style(sw, "viewer");
     on(sw, "size-allocate", [this] { if (fit) fit_soon(); });
@@ -631,6 +641,38 @@ bool Viewer::press(GdkEventButton *e)
     return true;
 }
 
+/* Dragging a picture that is all in view takes it away, to the desktop or into a window that accepts files. One too
+ * large for the window is moved about by dragging, so there Ctrl takes it away. PDF pages are for selecting text. */
+bool Viewer::can_drag_out(guint state)
+{
+    if (!doc || pdf() || crop) return false;
+    auto fits = [](GtkAdjustment *a) { return gtk_adjustment_get_upper(a) <= gtk_adjustment_get_page_size(a) + 1; };
+    return (state & GDK_CONTROL_MASK) || (fits(hadj()) && fits(vadj()));
+}
+
+Str Viewer::drag_file()
+{
+    if (!doc->edits) return path;
+    Str folder = path_join(user_cache(), "cheetah", "drag"), name = base_name(path);
+    if (auto dot = name.rfind('.'); dot != Str::npos && dot) name.resize(dot);
+    Str to = path_join(folder, name + ".png");
+    Err e;
+    try { make_dirs(folder); } catch (const Trouble &) { return ""; }
+    return gdk_pixbuf_save(doc->pb, to.c_str(), "png", &e, nullptr) ? to : Str();
+}
+
+void Viewer::drag_out(GdkEvent *e)
+{
+    static const GtkTargetEntry t[] = { { (char *)"text/uri-list", 0, 0 } };
+    auto list = gtk_target_list_new(t, 1);
+    GdkDragContext *c = gtk_drag_begin_with_coordinates(area, list, GDK_ACTION_COPY, 1, e, -1, -1);        // a copy: the original stays
+    gtk_target_list_unref(list);
+    if (!c || !doc->pb) return;
+    double k = 128.0 / std::max({ 128, gdk_pixbuf_get_width(doc->pb), gdk_pixbuf_get_height(doc->pb) });
+    auto small = own(gdk_pixbuf_scale_simple(doc->pb, std::max(1, (int)(gdk_pixbuf_get_width(doc->pb) * k)), std::max(1, (int)(gdk_pixbuf_get_height(doc->pb) * k)), GDK_INTERP_BILINEAR));
+    gtk_drag_set_icon_pixbuf(c, small, gdk_pixbuf_get_width(small) / 2, gdk_pixbuf_get_height(small) / 2);
+}
+
 bool Viewer::motion(GdkEventMotion *e)
 {
     if (!(e->state & GDK_BUTTON1_MASK)) {
@@ -648,6 +690,10 @@ bool Viewer::motion(GdkEventMotion *e)
         auto hit = word_at(doc_point(e->x, e->y), true);
         if (hit && tsel && *hit != tsel->second) { tsel->second = *hit; redraw(); update(); }
     } else if (crop && sel) { auto [x, y] = doc_point(e->x, e->y); (*sel)[2] = x; (*sel)[3] = y; redraw(); }
+    else if (grip && can_drag_out(e->state)) {
+        auto [x, y, h, v] = *grip;
+        if (gtk_drag_check_threshold(area, (int)x, (int)y, (int)e->x_root, (int)e->y_root)) { grip.reset(); drag_out((GdkEvent *)e); }
+    }
     else if (grip) {
         auto [x, y, h, v] = *grip;
         gtk_adjustment_set_value(hadj(), h + x - e->x_root); gtk_adjustment_set_value(vadj(), v + y - e->y_root);
