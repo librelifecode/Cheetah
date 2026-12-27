@@ -103,6 +103,7 @@ TEST(albums)
     SAME(c.lib->new_album("Holiday"), "Holiday 2"); c.lib->add_to_album(name, { b, a, b }); SAME(c.lib->select({ "album", name }, "added_nothing"), Strs{ a, b });
     SAME(c.lib->rename_album(name, "Trip"), "Trip"); SAME(c.lib->albums[0].first, "Trip"); SAME(c.lib->albums[0].second, Strs{ b, a });
     c.lib->remove_from_album("Trip", { b }); SAME(c.lib->albums[0].second, Strs{ a }); c.lib->delete_album("Trip"); SAME(c.lib->photos.size(), 2u);
+    SAME(c.lib->select({ "unsorted" }, "added_nothing"), Strs{ a, b }); Str other = c.lib->new_album("Other"); c.lib->add_to_album(other, { a }); SAME(c.lib->select({ "unsorted" }), Strs{ b }); c.lib->delete_album(other);
 }
 TEST(search_favourites_and_trash)
 {

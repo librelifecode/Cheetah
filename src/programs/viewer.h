@@ -27,7 +27,7 @@ struct Picture : Doc {                                      // one picture, or a
     void paint(cairo_t *cr, int page, double zoom, std::function<void()> again) override;
     void change(GdkPixbuf *pb);
     int delay() { return MAX(20, gdk_pixbuf_animation_iter_get_delay_time(it)); }        // how long the frame stays
-    void next() { gdk_pixbuf_animation_iter_advance(it, nullptr); pb = Ref<GdkPixbuf>(gdk_pixbuf_animation_iter_get_pixbuf(it)); }
+    void next() { gdk_pixbuf_animation_iter_advance(it, nullptr); pb = Ref<GdkPixbuf>(gdk_pixbuf_animation_iter_get_pixbuf(it)); ready = {}; }   // the loader may draw every frame into the same pixbuf
     cairo_surface_t *shown(GdkPixbuf *pb, double k);        // ready to put on the screen, k times its size
     struct { Ref<GdkPixbuf> of; double k = 0; Surface im; } ready;
 private:

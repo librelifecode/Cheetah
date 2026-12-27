@@ -139,7 +139,7 @@ void Desktop::refresh()
 void Desktop::adopt_positions()                             // Once placed, an icon keeps its spot when others come and go.
 {
     auto *c = icons();
-    for (auto &[u, p] : Vec<std::pair<Str, Point>>(c->pos.row)) if (!c->fixed.has(u)) c->put(u, p.x, p.y);
+    for (auto &[u, p] : Vec<std::pair<Str, Point>>(c->pos.row)) if (!c->fixed.has(u) || c->displaced(u)) c->put(u, p.x, p.y);
     c->settle(&dropped); dropped.clear();
     save_soon();
 }

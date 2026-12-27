@@ -356,7 +356,7 @@ struct Photos : Window {
             return r;
         };
         heading("Library");
-        row({ "all" }, "All Photos", "image-x-generic"); row({ "favourites" }, "Favourites", "emblem-favorite"); row({ "last" }, "Last Import", "cheetah-clock");
+        row({ "all" }, "All Photos", "image-x-generic"); row({ "favourites" }, "Favourites", "emblem-favorite"); row({ "unsorted" }, "Not in an Album", "image-x-generic"); row({ "last" }, "Last Import", "cheetah-clock");
         if (devices && !devices->list.empty()) {
             heading("Devices");
             for (auto &d : devices->list) row({ "device", d->id }, d->name, d->icon, d->name.c_str());
@@ -430,6 +430,7 @@ struct Photos : Window {
         else if (on_device()) { a = reading ? "Reading the Device…" : "No Photos"; b = reading ? "Unlock a phone and allow access if it asks." : "No pictures were found in the DCIM folder of this device."; }
         else if (lib->empty()) { a = "No Photos Yet"; b = "Drop pictures or folders here, or choose File › Import.\nA camera, phone or memory card appears at the left when you plug it in."; }
         else if (source.kind == "favourites") { a = "No Favourites"; b = "Select a photo and click Favourite."; }
+        else if (source.kind == "unsorted") { a = "Nothing Outside the Albums"; b = "Every photo is in an album."; }
         else if (source.kind == "last") { a = "Nothing Imported Lately"; b = "The photos you import next appear here."; }
         else { a = "This Album is Empty"; b = "Drag photos onto its name at the left, or choose Album › Add to Album."; }
         set_label(empty_title, a); set_label(empty_text, b);
@@ -641,7 +642,7 @@ struct Photos : Window {
         if (!p) return true;
         gtk_tree_path_free(p);
         if (device) { popup(grid, { { "Import", "win.import-these" } }, e); return true; }
-        Items spec{ { "Open", "win.open" }, { "Show in Finder", "win.reveal" }, nullptr, { "Favourite", "win.favourite" }, { "Rotate Left", "win.rotate-left" }, { "Rotate Right", "win.rotate-right" }, nullptr, { "Add to Album", album_items() + Items{ nullptr, { "New Album…", "win.new-album" } } } };
+        Items spec{ { "Open", "win.open" }, { "Show in Finder", "win.reveal" }, nullptr, { all_liked(mine()) ? "Remove from Favourites" : "Add to Favourites", "win.favourite" }, { "Rotate Left", "win.rotate-left" }, { "Rotate Right", "win.rotate-right" }, nullptr, { "Add to Album", album_items() + Items{ nullptr, { "New Album…", "win.new-album" } } } };
         if (in_album() || on_device()) spec.push_back({ "Remove from Album", "win.remove-from-album" });
         popup(grid, spec + Items{ nullptr, { "Export Originals…", "win.export" }, { "Move to Trash", "win.trash" } }, e);
         return true;
@@ -885,11 +886,12 @@ struct Photos : Window {
     }
     void open() { Strs m = mine(); for (size_t n = 0; n < m.size() && n < 10; n++) open_item(m[n]); }
 
+    bool all_liked(const Strs &k) { return std::all_of(k.begin(), k.end(), [&](auto &x) { return lib->photo(x)["favourite"].truth(); }); }
     void favourite()
     {
         Strs chosen = mine();
         if (chosen.empty()) return;
-        bool like = !std::all_of(chosen.begin(), chosen.end(), [&](auto &k) { return lib->photo(k)["favourite"].truth(); });
+        bool like = !all_liked(chosen);
         lib->set_favourite(chosen, like); touch();
         if (source.kind == "favourites") refresh(); else for (auto &k : chosen) redraw(k);
     }
@@ -928,7 +930,7 @@ struct Photos : Window {
         });
     }
 
-    void add_to(const Str &name, const Strs &chosen) { lib->add_to_album(name, chosen); touch(); if (in_album() && source.name == name) refresh(); }
+    void add_to(const Str &name, const Strs &chosen) { lib->add_to_album(name, chosen); touch(); if (source.kind == "unsorted" || (in_album() && source.name == name)) refresh(); }
 
     void new_album()
     {

@@ -189,6 +189,8 @@ void IconView::relayout()
 {
     int width = gtk_widget_get_allocated_width(canvas), height = gtk_widget_get_allocated_height(canvas);
     cw = std::max(100, size + 50); ch = size + 46;
+    stood.clear(); moved.clear();
+    for (auto &[u, p] : pos.row) stood.insert(u);
     pos.clear();
     if (free) { place_free(); redraw(); return; }
     cols = std::max(1, (int)std::floor((double)(width - PAD) / cw));
@@ -210,9 +212,13 @@ void IconView::place_free()
     Ordered<Cell> at;
     for (auto &i : items) if (Cell *c = fixed.get(i->uri)) at.set(i->uri, *c);
     if (grid) at = on_grid(at, across, rows, cw, ch);
-    for (auto &i : items) if (Cell *c = at.get(i->uri)) {
+    /* A remembered spot that another icon has taken meanwhile, as happens to a disk that was away, is not used: the
+     * two would lie on each other and one could not be seen.  Those already on the desktop stay where they are. */
+    Vec<Cell> used;
+    for (bool there : { true, false }) for (auto &i : items) if (Cell *c = at.get(i->uri); c && (bool)stood.count(i->uri) == there) {
+        if (std::any_of(used.begin(), used.end(), [&](auto &u) { return std::abs(c->first - u.first) < cw * .4 && std::abs(c->second - u.second) < ch * .4; })) { moved.insert(i->uri); continue; }
         Point p{ std::min((double)std::max(ax, ax + aw - c->first), ax + aw - cw * .6), std::min((double)std::max(ay, ay + c->second), ay + ah - ch * .6) };
-        pos.set(i->uri, p); taken.push_back(p);
+        pos.set(i->uri, p); taken.push_back(p); used.push_back(*c);
     }
     int slot = 0;                                           // each is looked at only once
     for (auto &i : items) {

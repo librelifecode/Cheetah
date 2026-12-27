@@ -49,7 +49,7 @@ private:
 };
 using Albums = Vec<std::pair<Str, Strs>>;
 
-struct Source { Str kind = "all", name; bool operator==(const Source &) const = default; bool operator<(const Source &o) const { return std::tie(kind, name) < std::tie(o.kind, o.name); } };      // all, favourites, last, album, device
+struct Source { Str kind = "all", name; bool operator==(const Source &) const = default; bool operator<(const Source &o) const { return std::tie(kind, name) < std::tie(o.kind, o.name); } };      // all, favourites, unsorted, last, album, device
 struct Copied { File from; int64_t size; Str hash; };
 struct Report { Strs added, present; int duplicates = 0; Failures failed; Vec<Copied> verified; bool cancelled = false; };      // verified: the sources whose bytes are known to be safely in the library
 using Progress = std::function<void(int n, int total, const Str &name)>;
