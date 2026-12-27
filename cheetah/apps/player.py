@@ -244,7 +244,7 @@ class PlayerWindow(Window):
         super().__init__(app, "Player", 560, 420)
         self.set_size_request(340, 150)
         self.gst, self.disc = Engine(self.told), disc.DiscEngine(self.told)      # files and the web; DVD and Blu-ray
-        self.engine = self.gst; self.engine.reading = conf.get("player", "subtitles", True); self.resume = None
+        self.engine = self.gst; self.engine.reading = conf.get("player", "subtitles", True); self.to_place, self.saved_at = False, 0
         self.order = Order(conf.get("player", "shuffle", False), conf.get("player", "repeat", "none"))
         self.teller = Teller(self.learned)
         self.film, self.full, self.quiet, self.failed, self.inhibit, self.resting, self.timer, self.cover_uri = False, False, 0, 0, 0, 0, 0, None
@@ -372,8 +372,10 @@ class PlayerWindow(Window):
     def on_measured(self):
         e = self.engine; it = self.row_iter()
         if it and e.length: self.store.set(it, [TIME, NS], [clock(e.length), float(e.length)])
-        if self.resume and self.resume[0] == e.uri and e.length:        # a bookmark remembers how far you were
-            at, self.resume = self.resume[1], None; self.seek(at)
+        if self.to_place and e.video and e.length:                      # go on where you left this video, if that is wanted
+            self.to_place = False
+            at = read_places().get(e.uri) if conf.get("player", "remember", False) else None
+            if at and at < e.length: self.seek(at)
         new = e.video and not self.film
         if e.video or e.length or e.want != "stopped": self.set_film(e.video)
         if new: self.fit(1)
@@ -414,6 +416,7 @@ class PlayerWindow(Window):
     def on_state(self): self.update()
 
     def on_ended(self):
+        set_place(self.engine.uri, 0)                                   # seen to the end: next time from the start
         if self.order.repeat == "one": self.seek(0); return
         self.step(1)
 
@@ -464,6 +467,7 @@ class PlayerWindow(Window):
     def now(self): it = self.row_iter(); return self.store.get_path(it).get_indices()[0] if it else -1
 
     def play_row(self, path):
+        self.keep_place(); self.to_place = True
         self.stop_asking(); self.web = {}
         it = self.row_iter()
         if it: self.store.set_value(it, ICON, "")
@@ -556,7 +560,7 @@ class PlayerWindow(Window):
     # --- commands
     def act_play(self):
         e = self.engine
-        if e.want == "playing": e.pause()
+        if e.want == "playing": e.pause(); self.keep_place()
         elif e.uri and e.want == "paused": e.play()
         elif self.asking: return
         elif len(self.store):
@@ -565,7 +569,7 @@ class PlayerWindow(Window):
         else: self.app.act_open()
         self.update()
 
-    def act_stop(self): self.stop_asking(); self.engine.stop(); self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
+    def act_stop(self): self.keep_place(); self.stop_asking(); self.engine.stop(); self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
     def act_next(self):
         if not (self.engine is self.disc and self.disc.go_chapter(1)): self.step(1)
 
@@ -584,9 +588,8 @@ class PlayerWindow(Window):
     def bookmark_this(self):
         it = self.row_iter()
         if not it: return
-        uri, at = self.store.get_value(it, URI), self.position()
-        if not (self.film and 10 * SECOND < at < self.length - 30 * SECOND): at = 0      # nothing to come back to at either end
-        marks = [m for m in read_bookmarks() if m["uri"] != uri] + [{"uri": uri, "title": self.title_text(), "at": at}]
+        uri = self.store.get_value(it, URI)
+        marks = [m for m in read_bookmarks() if m["uri"] != uri] + [{"uri": uri, "title": self.title_text()}]
         write_bookmarks(self, marks); self.app.fill_bookmarks()
 
     def act_bookmark(self): self.bookmark_this()
@@ -603,7 +606,6 @@ class PlayerWindow(Window):
             self.store.append(["", m["title"], "", "", "", m["uri"], 0.0]); rows = [Gtk.TreePath(len(self.store) - 1)]
             if m["uri"].startswith("file:"): self.teller.ask([m["uri"]])
             self.count_up()
-        self.resume = (m["uri"], m["at"]) if m.get("at") else None
         self.play_row(rows[0])
     def act_skip(self, s): self.seek(self.position() + s * SECOND)
     def act_ahead(self): self.act_skip(10)
@@ -772,7 +774,17 @@ class PlayerWindow(Window):
         return True
 
     # --- keeping things in step
-    def tick(self): (self.line if self.film else self.lcd).tick(); return True
+    def tick(self):
+        (self.line if self.film else self.lcd).tick()
+        if GLib.get_monotonic_time() - self.saved_at > 5000000: self.keep_place()      # in case the program is not closed properly
+        return True
+
+    def keep_place(self):
+        """Note how far into this video you are, if Player is to remember that."""
+        e = self.engine; self.saved_at = GLib.get_monotonic_time()
+        if not conf.get("player", "remember", False) or e.want == "stopped" or not (e.video and e.length): return
+        at = self.position()
+        set_place(e.uri, at if 10 * SECOND < at < e.length - 30 * SECOND else 0)      # nothing to come back to at either end
 
     def update(self):
         on, some, e = self.want == "playing", len(self.store) > 0, self.engine
@@ -794,7 +806,7 @@ class PlayerWindow(Window):
         self.plan(); self.lcd.queue_draw(); self.line.queue_draw(); self.app.mpris.changed()
 
     def gone(self, *a):
-        self.end_scan(True)
+        self.end_scan(True); self.keep_place()
         for t in (self.timer, self.resting, self.quiet, self.screen.timer, getattr(self, "counting", 0)):
             if t: GLib.source_remove(t)
         if self.quiet: conf.set("player", "volume", round(self.vol.get_value(), 2))
@@ -821,6 +833,34 @@ def as_disc(path):
 def bookmarks_file(): return os.path.join(os.path.dirname(config_path()), "player-bookmarks.json")
 
 
+def places_file(): return os.path.join(os.path.dirname(config_path()), "player-places.json")
+
+
+def read_places():
+    try:
+        with open(places_file(), encoding="utf-8") as f: rows = json.load(f)
+        return {u: at for u, at in rows.items() if isinstance(at, int)}
+    except (OSError, ValueError, AttributeError): return {}
+
+
+def set_place(uri, at):
+    """Remember where a video was left, or with 0 forget it. The 200 used last are kept."""
+    places = read_places()
+    if not uri or (places.pop(uri, None) is None and not at): return
+    if at: places[uri] = int(at)
+    p = places_file()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".new", "w", encoding="utf-8") as f: json.dump(dict(list(places.items())[-200:]), f, indent=1)
+        os.replace(p + ".new", p)
+    except OSError: pass                                            # not worth stopping a film for
+
+
+def forget_places():
+    try: os.remove(places_file())
+    except OSError: pass
+
+
 def read_bookmarks():
     try:
         with open(bookmarks_file(), encoding="utf-8") as f: rows = json.load(f)
@@ -839,7 +879,7 @@ def write_bookmarks(win, marks):
 
 class Player(DocApp):
     ident, name, icon, blurb = "org.cheetah.Player", "Player", "cheetah-player", "Plays music and movies."
-    help_topic = "apps"
+    help_topic, has_preferences, prefs = "apps", True, None
     filters = (("Music and Movies", tuple("*" + e for e in AUDIO + VIDEO + LISTS + (".iso",))),)
     states = {"language": "", "subtitle": "-1"}
 
@@ -864,6 +904,21 @@ class Player(DocApp):
 
     def go_title(self, n):
         if self.player(): self.player().choose_title(n)
+
+    def act_preferences(self):
+        if self.prefs: self.prefs.present(); return
+        w = self.prefs = Gtk.Window(title="Player Preferences", resizable=False, type_hint=Gdk.WindowTypeHint.DIALOG)
+        if self.player(): w.set_transient_for(self.player())
+        check = Gtk.CheckButton(label="Remember your place in videos", active=bool(conf.get("player", "remember", False)))
+
+        def chosen(c):
+            conf.set("player", "remember", c.get_active())
+            if not c.get_active(): forget_places()
+        check.connect("toggled", chosen)
+        box = vbox(check, label("A video you open again goes on from where you left it.\nTurning this off forgets the places kept so far.", "aqua-small"), spacing=6); box.set_border_width(18)
+        w.add(box); self.add_window(w)
+        w.connect("destroy", lambda *a: setattr(self, "prefs", None)); w.connect("key-press-event", lambda x, e: e.keyval == Gdk.KEY_Escape and (x.destroy() or True))
+        w.show_all()
 
     def act_disc(self):
         """Play the film on the disc in the computer."""

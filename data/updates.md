@@ -4,6 +4,11 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Version 1.4.6-r1
+
+- Player has a setting, in Player, Preferences: Remember your place in videos. With it on, a video you open again goes on from where you left it. It is off until you turn it on.
+- Bookmarks keep the video only, no longer how far you were in it.
+
 ## Version 1.4.6
 
 - Player has bookmarks: Bookmarks, Add Bookmark (Ctrl-D) keeps a video, and how far you were in it.
