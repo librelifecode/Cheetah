@@ -94,6 +94,7 @@ struct IconView : View {
     void close() override;
     std::pair<Str, double> typing(GtkWidget *f) override { if (f == canvas) return { typed, typed_at }; return {}; }
     void relayout();
+    bool displaced(const Str &uri) const { return moved.count(uri); }
     void redraw() { gtk_widget_queue_draw(canvas); }
     void settle(const std::set<Str> *uris = nullptr);       // With the grid on, where things were put is from now on the cell they went to.
     void put(const Str &uri, double x, double y);
@@ -109,6 +110,7 @@ private:
     GtkAdjustment *vadj() const;
     double top() const;
     void place_free();
+    std::set<Str> stood, moved;                              // shown before this layout; given another spot than a taken one
     std::pair<size_t, size_t> visible() const;
     void forget_text();
     PangoLayout *text(Thing *i);

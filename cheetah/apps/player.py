@@ -4,13 +4,14 @@ cheetah-player [--enqueue] [FILE|FOLDER|URL …]
 
 A movie fills the window, with a controller under it (over it in full screen).
 Music gets the display strip and the list. cheetah/media.py does the playing."""
+import json
 import math
 import os
 
 import cairo
 
-from .. import webvideo
-from ..config import conf
+from .. import disc, webvideo
+from ..config import conf, path as config_path
 from ..docapp import DocApp, takes_files
 from ..media import AUDIO, LISTS, SECOND, SUBTITLES, VIDEO, Engine, Order, Teller, clock, expand, subtitles_for
 from ..mpris import Mpris
@@ -242,7 +243,8 @@ class PlayerWindow(Window):
     def __init__(self, app):
         super().__init__(app, "Player", 560, 420)
         self.set_size_request(340, 150)
-        self.engine = Engine(self.told); self.engine.reading = conf.get("player", "subtitles", True)
+        self.gst, self.disc = Engine(self.told), disc.DiscEngine(self.told)      # files and the web; DVD and Blu-ray
+        self.engine = self.gst; self.engine.reading = conf.get("player", "subtitles", True); self.resume = None
         self.order = Order(conf.get("player", "shuffle", False), conf.get("player", "repeat", "none"))
         self.teller = Teller(self.learned)
         self.film, self.full, self.quiet, self.failed, self.inhibit, self.resting, self.timer, self.cover_uri = False, False, 0, 0, 0, 0, 0, None
@@ -250,7 +252,8 @@ class PlayerWindow(Window):
         self.asking, self.web = None, {}                              # a page being looked up, and what its film is called
         self.screen, self.lcd, self.line = Screen(self), Lcd(self), Timeline(self)
         self.vol = Gtk.Adjustment(value=float(conf.get("player", "volume", 0.8)), lower=0, upper=1, step_increment=.05, page_increment=.1)
-        self.engine.set_volume(self.vol.get_value()); self.vol.connect("value-changed", self.volumed)
+        for e in (self.gst, self.disc): e.set_volume(self.vol.get_value())
+        self.vol.connect("value-changed", self.volumed)
         self.plays, self.steps = [], []
 
         self.b_shuffle, self.b_repeat = Glyph("shuffle", "Shuffle", lambda: self.activate_action("shuffle", None)), Glyph("repeat", "Repeat", self.next_repeat)
@@ -369,6 +372,8 @@ class PlayerWindow(Window):
     def on_measured(self):
         e = self.engine; it = self.row_iter()
         if it and e.length: self.store.set(it, [TIME, NS], [clock(e.length), float(e.length)])
+        if self.resume and self.resume[0] == e.uri and e.length:        # a bookmark remembers how far you were
+            at, self.resume = self.resume[1], None; self.seek(at)
         new = e.video and not self.film
         if e.video or e.length or e.want != "stopped": self.set_film(e.video)
         if new: self.fit(1)
@@ -422,10 +427,11 @@ class PlayerWindow(Window):
     # --- the list
     def append(self, paths, play=False):
         first, new = len(self.store), []
-        for p in expand(paths):
+        for p in expand([as_disc(p) for p in paths]):
             uri = p if "://" in p else GLib.filename_to_uri(p)
             if webvideo.known(uri): uri = webvideo.page(uri) or uri
-            self.store.append(["", webvideo.name_of(uri) if "://" in p else os.path.splitext(os.path.basename(p))[0] or p, "", "", "", uri, 0.0])
+            title = disc_name(uri) if disc.is_disc(uri) else webvideo.name_of(uri) if "://" in p else os.path.splitext(os.path.basename(p))[0] or p
+            self.store.append(["", title, "", "", "", uri, 0.0])
             if uri.startswith("file:"): new.append(uri)
         if play and len(self.store) > first: self.play_row(Gtk.TreePath(first))
         elif play and paths: alert(self, "There is nothing to play here.", "None of the files are music or movies.")
@@ -464,10 +470,21 @@ class PlayerWindow(Window):
         it = self.store.get_iter(path); self.store.set_value(it, ICON, PLAYING); uri = self.store.get_value(it, URI)
         path = Gio.File.new_for_uri(uri).get_path(); sub = subtitles_for(path) if path and path.lower().endswith(VIDEO) else None
         self.screen.levels = [0.0] * BANDS
+        self.use(self.disc if disc.is_disc(uri) else self.gst)
         if webvideo.is_page(uri): self.ask_page(uri); return
         self.engine.load(uri, sub)
         if path and os.path.exists(path): self.app.remember(path)
         self.fresh_track()
+
+    def use(self, engine):
+        """Hand over between the two engines; only one holds anything at a time."""
+        old = self.engine
+        if engine is old: return
+        old.stop(); old.uri = None; self.engine = engine
+        engine.reading, engine.speed = old.reading, old.speed
+        engine.set_volume(self.vol.get_value()); engine.set_mute(self.lookup_action("mute").get_state().unpack())
+        a, k = self.screen.get_allocation(), self.get_scale_factor()
+        engine.show_in(a.width * k, a.height * k)
 
     def ask_page(self, uri):
         """A page with a film or a list of them: yt-dlp says where to get it, which takes a few seconds."""
@@ -510,7 +527,7 @@ class PlayerWindow(Window):
     def plan(self):
         """Tell the engine what follows, so that songs run on without a gap."""
         k = self.order.peek(self.now(), len(self.store)) if self.engine.want != "stopped" else None
-        self.engine.coming = self.store[k][URI] if k is not None and not webvideo.is_page(self.store[k][URI]) else None
+        self.engine.coming = self.store[k][URI] if k is not None and not webvideo.is_page(self.store[k][URI]) and not disc.is_disc(self.store[k][URI]) else None
 
     def step(self, by):
         k = self.order.step(self.now(), len(self.store), by)
@@ -549,8 +566,45 @@ class PlayerWindow(Window):
         self.update()
 
     def act_stop(self): self.stop_asking(); self.engine.stop(); self.screen.levels = [0.0] * BANDS; self.update(); self.screen.queue_draw()
-    def act_next(self): self.step(1)
-    def act_previous(self): self.seek(0) if self.position() > 3 * SECOND else self.step(-1)
+    def act_next(self):
+        if not (self.engine is self.disc and self.disc.go_chapter(1)): self.step(1)
+
+    def act_previous(self):
+        if self.engine is self.disc and self.disc.go_chapter(-1): return       # on a disc they go from chapter to chapter
+        self.seek(0) if self.position() > 3 * SECOND else self.step(-1)
+
+    def choose_title(self, n):
+        """Another of the titles on the disc takes the place of the one playing."""
+        it = self.row_iter()
+        if not it or self.engine is not self.disc: return
+        kind, where, _ = disc.parts(self.engine.uri)
+        self.store.set_value(it, URI, disc.address(kind, where, n))
+        self.play_row(self.store.get_path(it))
+
+    def bookmark_this(self):
+        it = self.row_iter()
+        if not it: return
+        uri, at = self.store.get_value(it, URI), self.position()
+        if not (self.film and 10 * SECOND < at < self.length - 30 * SECOND): at = 0      # nothing to come back to at either end
+        marks = [m for m in read_bookmarks() if m["uri"] != uri] + [{"uri": uri, "title": self.title_text(), "at": at}]
+        write_bookmarks(self, marks); self.app.fill_bookmarks()
+
+    def act_bookmark(self): self.bookmark_this()
+
+    def act_unbookmark(self):
+        it = self.row_iter()
+        if not it: return
+        uri = self.store.get_value(it, URI)
+        write_bookmarks(self, [m for m in read_bookmarks() if m["uri"] != uri]); self.app.fill_bookmarks()
+
+    def open_bookmark(self, m):
+        rows = [r.path for r in self.store if r[URI] == m["uri"]]
+        if not rows:
+            self.store.append(["", m["title"], "", "", "", m["uri"], 0.0]); rows = [Gtk.TreePath(len(self.store) - 1)]
+            if m["uri"].startswith("file:"): self.teller.ask([m["uri"]])
+            self.count_up()
+        self.resume = (m["uri"], m["at"]) if m.get("at") else None
+        self.play_row(rows[0])
     def act_skip(self, s): self.seek(self.position() + s * SECOND)
     def act_ahead(self): self.act_skip(10)
     def act_back(self): self.act_skip(-10)
@@ -669,7 +723,7 @@ class PlayerWindow(Window):
     def clicked(self, w, e):
         if e.button == 1 and e.type == Gdk.EventType._2BUTTON_PRESS: self.act_full_screen()
         elif e.button == 3 and e.type == Gdk.EventType.BUTTON_PRESS:
-            popup(self, [("Pause" if self.want == "playing" else "Play", "win.play"), ("Next", "win.next"), ("Previous", "win.previous"), None, ("Leave Full Screen" if self.full else "Full Screen", "win.full-screen"), *([("Playlist", "win.playlist")] if self.film and not self.full else []), None, ("Language", self.app.languages), ("Subtitles", self.app.subtitles), None, ("Show Info", "win.info")], e)
+            popup(self, [("Pause" if self.want == "playing" else "Play", "win.play"), ("Next", "win.next"), ("Previous", "win.previous"), None, ("Leave Full Screen" if self.full else "Full Screen", "win.full-screen"), *([("Playlist", "win.playlist")] if self.film and not self.full else []), None, ("Add Bookmark", "win.bookmark"), ("Language", self.app.languages), ("Subtitles", self.app.subtitles), None, ("Show Info", "win.info")], e)
         return True
 
     def wheel(self, w, e):
@@ -714,7 +768,7 @@ class PlayerWindow(Window):
         if e.button != 3: return False
         r = w.get_path_at_pos(int(e.x), int(e.y))
         if r and not w.get_selection().path_is_selected(r[0]): w.set_cursor(r[0], None, False)
-        popup(self, [("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear"), None, ("Save Playlist…", "win.save-list")], e)
+        popup(self, [("Add to Bookmarks", "win.bookmark"), None, ("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear"), None, ("Save Playlist…", "win.save-list")], e)
         return True
 
     # --- keeping things in step
@@ -727,7 +781,7 @@ class PlayerWindow(Window):
         for n in ("next", "previous", "stop", "save-list", "clear"): self.enable(n, some)
         for n in ("ahead", "back"): self.enable(n, self.want != "stopped")
         for n in ("half", "normal", "double", "fill", "subtitles", "frame-ahead", "frame-back"): self.enable(n, self.film)
-        for n in ("copy", "info"): self.enable(n, bool(self.uri))
+        for n in ("copy", "info", "bookmark", "unbookmark"): self.enable(n, bool(self.uri))
         it = self.row_iter()
         if it:
             icon = PLAYING if on else PAUSED
@@ -744,20 +798,78 @@ class PlayerWindow(Window):
         for t in (self.timer, self.resting, self.quiet, self.screen.timer, getattr(self, "counting", 0)):
             if t: GLib.source_remove(t)
         if self.quiet: conf.set("player", "volume", round(self.vol.get_value(), 2))
-        self.stop_asking(); self.teller.close(); self.engine.close()
+        self.stop_asking(); self.teller.close(); self.gst.close(); self.disc.close()
         if self.inhibit: self.app.uninhibit(self.inhibit)
         self.app.mpris.changed()
+
+
+def disc_name(uri):
+    kind, where, title = disc.parts(uri)
+    name = next((n for n, u in disc.found() if disc.parts(u)[:2] == (kind, where)), None)
+    if not name: name = "Blu-ray Disc" if kind == disc.BLURAY else "DVD" if where.startswith("/dev/") else os.path.splitext(os.path.basename(where.rstrip("/")))[0]
+    return name if title is None else "%s, title %d" % (name, title + 1)
+
+
+def as_disc(path):
+    """A disc's folder, its VIDEO_TS or BDMV folder, or an image of one, becomes the address of a disc."""
+    if "://" in path: return path
+    if os.path.basename(path.rstrip("/")).upper() in ("VIDEO_TS", "BDMV"): path = os.path.dirname(path.rstrip("/"))
+    kind = disc.kind_of(path) if os.path.isdir(path) else disc.image_kind(path) if disc.is_image(path) else None
+    return disc.address(kind, path) if kind else path
+
+
+def bookmarks_file(): return os.path.join(os.path.dirname(config_path()), "player-bookmarks.json")
+
+
+def read_bookmarks():
+    try:
+        with open(bookmarks_file(), encoding="utf-8") as f: rows = json.load(f)
+        return [m for m in rows if isinstance(m, dict) and isinstance(m.get("uri"), str) and isinstance(m.get("title"), str)]
+    except (OSError, ValueError, TypeError): return []
+
+
+def write_bookmarks(win, marks):
+    p = bookmarks_file()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".new", "w", encoding="utf-8") as f: json.dump(marks, f, indent=1)
+        os.replace(p + ".new", p)
+    except OSError as e: alert(win, "The bookmark could not be saved.", e.strerror)
 
 
 class Player(DocApp):
     ident, name, icon, blurb = "org.cheetah.Player", "Player", "cheetah-player", "Plays music and movies."
     help_topic = "apps"
-    filters = (("Music and Movies", tuple("*" + e for e in AUDIO + VIDEO + LISTS)),)
+    filters = (("Music and Movies", tuple("*" + e for e in AUDIO + VIDEO + LISTS + (".iso",))),)
     states = {"language": "", "subtitle": "-1"}
 
-    def __init__(self): super().__init__(); self.languages, self.subtitles, self.shown = Gio.Menu(), Gio.Menu(), None
+    def __init__(self):
+        super().__init__()
+        self.languages, self.subtitles, self.titles, self.marks, self.shown = Gio.Menu(), Gio.Menu(), Gio.Menu(), Gio.Menu(), None
 
-    def do_startup(self): self.mpris = Mpris(self); DocApp.do_startup(self); self.fill_streams()
+    def do_startup(self):
+        self.mpris = Mpris(self); DocApp.do_startup(self)
+        for name, fn in (("open-bookmark", self.go_bookmark), ("disc-title", self.go_title)):
+            a = Gio.SimpleAction.new(name, GLib.VariantType("s")); a.connect("activate", lambda a, v, fn=fn: fn(int(v.get_string()))); self.add_action(a)
+        self.fill_streams(); self.fill_bookmarks()
+
+    def fill_bookmarks(self):
+        rows = [(m["title"].replace("_", "__"), "app.open-bookmark::%d" % i) for i, m in enumerate(read_bookmarks())]
+        fill_menu(self.marks, [("Add Bookmark", "win.bookmark"), ("Remove Bookmark", "win.unbookmark"), None, *(rows or [("No Bookmarks Yet", NONE)])])
+
+    def go_bookmark(self, i):
+        marks = read_bookmarks()
+        if i < len(marks):
+            self.new_window(); self.player().open_bookmark(marks[i])
+
+    def go_title(self, n):
+        if self.player(): self.player().choose_title(n)
+
+    def act_disc(self):
+        """Play the film on the disc in the computer."""
+        have = disc.found()
+        if have: self.open_files([u for _, u in have])
+        else: self.new_window(); alert(self.player(), "There is no DVD or Blu-ray disc with a film in the computer.", "A copy of one on the disk can be opened with Open…: an .iso file, or drop its folder on the window.")
 
     def do_shutdown(self):
         """However the program ends, playing stops first: the sound and picture run in threads of their own."""
@@ -765,20 +877,22 @@ class Player(DocApp):
         DocApp.do_shutdown(self)
 
     def menus(self):
-        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Video Page…", "app.video-page", "<Primary><Shift>u"), ("Open Recent", self.recents), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
+        return [("File", [("Open…", "app.open", "<Primary>o"), ("Open Location…", "app.location", "<Primary>u"), ("Open Video Page…", "app.video-page", "<Primary><Shift>u"), ("Play Disc", "app.disc", "<Primary><Shift>o"), ("Open Recent", self.recents), None, ("Save Playlist…", "win.save-list", "<Primary>s"), ("Show Info", "win.info", "<Primary>i"), None, ("Close", "win.close", "<Primary>w")]),
                 ("Edit", [("Copy", "win.copy", "<Primary>c"), ("Select All", "win.select-all", "<Primary>a"), None, ("Remove from Playlist", "win.remove"), ("Clear Playlist", "win.clear")]),
-                ("Controls", [("Play or Pause", "win.play", "<Primary>p"), ("Stop", "win.stop", "<Primary>period"), ("Next", "win.next", "<Primary>Right"), ("Previous", "win.previous", "<Primary>Left"), None, ("Ahead 10 Seconds", "win.ahead"), ("Back 10 Seconds", "win.back"), ("Next Frame", "win.frame-ahead"), ("Previous Frame", "win.frame-back"),
+                ("Controls", [("Play or Pause", "win.play", "<Primary>p"), ("Stop", "win.stop", "<Primary>period"), ("Next", "win.next", "<Primary>Right"), ("Previous", "win.previous", "<Primary>Left"), None, ("Ahead 10 Seconds", "win.ahead"), ("Back 10 Seconds", "win.back"), ("Next Frame", "win.frame-ahead"), ("Previous Frame", "win.frame-back"), ("Disc Title", self.titles),
                               ("Speed", [("Half", "win.speed::0.5"), ("Three Quarters", "win.speed::0.75"), ("Normal", "win.speed::1.0"), ("One and a Quarter", "win.speed::1.25"), ("One and a Half", "win.speed::1.5"), ("Double", "win.speed::2.0")]), None,
                               ("Shuffle", "win.shuffle"), ("Repeat", [("Off", "win.repeat::none"), ("All", "win.repeat::all"), ("One", "win.repeat::one")]), None, ("Louder", "win.louder", "<Primary>Up"), ("Quieter", "win.quieter", "<Primary>Down"), ("Mute", "win.mute", "<Primary><Alt>Down")]),
-                ("Language", self.languages), ("Subtitles", self.subtitles),
+                ("Language", self.languages), ("Subtitles", self.subtitles), ("Bookmarks", self.marks),
                 ("View", [("Half Size", "win.half", "<Primary>0"), ("Normal Size", "win.normal", "<Primary>1"), ("Double Size", "win.double", "<Primary>2"), ("Fill Screen", "win.fill", "<Primary>3"), ("Full Screen", "win.full-screen", "<Primary>f"), None, ("Playlist", "win.playlist", "<Primary>l"), ("Visualizer", "win.visualizer", "<Primary>t")]), WINDOW, HELP]
 
     def fill_streams(self):
         """The menus Language and Subtitles, for the movie that is playing."""
         w = self.player(); e = w.engine if w else None; film = bool(e and (e.video or w.film))
         voices, texts = (e.tracks("audio"), e.tracks("text")) if film else ([], [])
-        if self.shown != (film, voices, texts):
-            self.shown = film, voices, texts
+        titles = w.disc.titles() if w and e is w.disc else []
+        if self.shown != (film, voices, texts, titles):
+            self.shown = film, voices, texts, titles
+            fill_menu(self.titles, [(t.replace("_", "__"), "app.disc-title::%d" % n) for n, t in enumerate(titles)] or [("No Disc is Playing", NONE)])
             fill_menu(self.languages, [(n, "app.language::%d" % i) for i, n in enumerate(voices)] or [("No Languages to Choose", NONE)])
             fill_menu(self.subtitles, ([("Off", "app.subtitle::-1")] + [(n, "app.subtitle::%d" % i) for i, n in enumerate(texts)] if texts else [("No Subtitles in This Movie" if film else "No Subtitles", NONE)]) + [None, ("Open Subtitles…", "win.subtitles")])
         for name, kind in (("language", "audio"), ("subtitle", "text")): self.lookup_action(name).set_state(GLib.Variant("s", str(e.track(kind) if film else -1)))

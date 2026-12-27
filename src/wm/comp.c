@@ -509,7 +509,7 @@ void comp_publish_thumbnail(Client *c)
     }
     if (!src || g.w < 1 || g.h < 1) { XDeleteProperty(wm.dpy, c->win, A(_CHEETAH_THUMBNAIL)); return; }
 
-    double k = 128.0 / MAX(g.w, g.h);
+    double k = 200.0 / MAX(g.w, g.h);
     int tw = MAX(1, (int)(g.w * MIN(k, 1))), th = MAX(1, (int)(g.h * MIN(k, 1)));
     int cw = g.w, ch = g.h;
     Picture cur = src;

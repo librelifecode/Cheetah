@@ -194,6 +194,7 @@ void ewmh_client_message(XClientMessageEvent *e)
     else if (t == A(_NET_WM_MOVERESIZE)) begin_drag(c, d[2], d[0], d[1], false);
     else if (t == A(_NET_RESTACK_WINDOW)) { if (d[2] == Below) client_lower(c); else client_raise(c); }
     else if (t == A(_CHEETAH_HIDE_APP)) client_hide_app(c, d[0]);
+    else if (t == A(_CHEETAH_THUMBNAIL)) comp_publish_thumbnail(c);       /* the Dock wants to show the window as it is now */
     else if (t == A(_GTK_SHOW_WINDOW_MENU)) {
         char cmd[160];
         snprintf(cmd, sizeof cmd, "cheetah-ctl window-menu %lu", c->win);

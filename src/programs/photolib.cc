@@ -541,6 +541,11 @@ Strs Library::select(const Source &source, const Str &sort, const Str &search)
     std::lock_guard l(lock);
     Strs keys;
     if (source.kind == "favourites") { for (auto &k : photos.keys()) if ((*photos.find(k))["favourite"].truth()) keys.push_back(k); }
+    else if (source.kind == "unsorted") {
+        std::set<Str> filed;                                // in any album at all
+        for (auto &a : albums) filed.insert(a.second.begin(), a.second.end());
+        for (auto &k : photos.keys()) if (!filed.count(k)) keys.push_back(k);
+    }
     else if (source.kind == "last") keys = last_import;
     else if (source.kind == "album") { if (auto *a = album(source.name)) keys = *a; }
     else keys = photos.keys();

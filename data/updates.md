@@ -4,6 +4,17 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Version 1.4.6
+
+- Player has bookmarks: Bookmarks, Add Bookmark (Ctrl-D) keeps a video, and how far you were in it.
+- Player plays DVDs and Blu-ray discs: File, Play Disc, or open an .iso image or drop a disc's folder on it. Chapters, other titles, sound tracks and subtitles can be chosen; disc menus are not shown. Protected discs need libdvdcss2 (DVD) or your own keys (Blu-ray), which Cheetah does not bring, and many Blu-ray discs will not play.
+- The Dock shows a mark for each open window of a program. Rest the pointer on its icon to see the windows, and click one to bring it forward.
+- Launchpad: the right button can put a program on the desktop, and open its .desktop file for editing.
+- Preview: drag a picture to the desktop to copy it there, or into a window that takes files.
+- Photos has Not in an Album at the left, and the right-click menu says Add to Favourites or Remove from Favourites.
+- Fixed: a disc or drive you plugged in could be hidden under another icon on the desktop.
+- Fixed: animated GIFs stood still in Preview.
+
 ## Version 1.4.5-r1
 
 - Preview is now a compiled program too, written in C++ instead of Python. It looks and works as before, opens sooner and uses less memory: about 16 MB instead of 26 for a picture, and 18 instead of 27 for a PDF document.
