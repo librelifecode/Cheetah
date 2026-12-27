@@ -16,6 +16,7 @@ inline Str shown(const char *v) { return shown(Str(v)); }
 inline Str shown(bool v) { return v ? "true" : "false"; }
 inline Str shown(double v) { return real_text(v); }
 template <class T, std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>, int> = 0> Str shown(T v) { return std::to_string(v); }
+template <class T> Str shown(const Vec<T> &v);
 template <class A, class B> Str shown(const std::pair<A, B> &v) { return "(" + shown(v.first) + ", " + shown(v.second) + ")"; }
 template <class T> Str shown(const Vec<T> &v) { Str s = "["; for (size_t i = 0; i < v.size(); i++) s += (i ? ", " : "") + shown(v[i]); return s + "]"; }
 

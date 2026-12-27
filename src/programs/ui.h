@@ -30,7 +30,12 @@ struct Config {
     int watch(std::function<void()> fn);
     void unwatch(int id);
 private:
-    using Data = std::map<std::pair<Str, Str>, Str>;
+    struct Data {                                           // it knows in which order they came
+        std::map<std::pair<Str, Str>, std::pair<int, Str>> at;
+        int next = 0;
+        void put(const Str &group, const Str &key, const Str &v) { auto [i, fresh] = at.try_emplace({ group, key }, next, v); if (fresh) next++; else i->second.second = v; }
+        const Str *find(const Str &group, const Str &key) const { auto i = at.find({ group, key }); return i == at.end() ? nullptr : &i->second.second; }
+    };
     Data data, system;
     Vec<std::pair<int, std::function<void()>>> watchers;
     int last = 0;

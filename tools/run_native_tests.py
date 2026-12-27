@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Runs the tests of the C++ programs, build/test-*, side by side.  Each has a home and a session bus of its own."""
+"""Runs the tests of the C++ programs, build/test-*, side by side.  Each has a home and a session bus of its own, and all
+share a display that nobody sees (Xvfb), so nothing appears on the desktop in use."""
 import os
 import shutil
 import subprocess
@@ -23,8 +24,21 @@ def run(p):
     finally: shutil.rmtree(t, ignore_errors=True)
 
 
-names = sys.argv[1:]
+def display():
+    """A server that picks a free number itself, or nothing if there is none: the tests that need a display say so."""
+    for k in ("DISPLAY", "WAYLAND_DISPLAY"): os.environ.pop(k, None)
+    if not shutil.which("Xvfb"): return None
+    r, w = os.pipe()
+    x = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1100x800x24", "-nolisten", "tcp"], pass_fds=[w], stderr=subprocess.DEVNULL)
+    os.close(w)
+    with os.fdopen(r) as f: n = f.readline().strip()
+    if n: os.environ["DISPLAY"] = ":" + n
+    return x
+
+
+names, server = sys.argv[1:], display()
 with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) // 2)) as pool: results = list(pool.map(run, names))
+if server: server.terminate(); server.wait()
 for n, (code, text) in zip(names, results): print("== %s: %s\n%s" % (os.path.basename(n), "FAILED" if code else "ok", text))
 bad = [os.path.basename(n) for n, (c, _) in zip(names, results) if c]
 print("%d of %d test programs passed%s" % (len(names) - len(bad), len(names), "; FAILED: " + " ".join(bad) if bad else ""))

@@ -130,6 +130,13 @@ def memory(pid):
     except OSError: return 0
 
 
+def owner(n):
+    """The process whose display this is."""
+    try:
+        with open("/tmp/.X%d-lock" % n) as f: return int(f.read())
+    except (OSError, ValueError): return 0
+
+
 def play(which, a, out):
     """One of the two, from start to end.  Returns the home it leaves and what was measured."""
     left = tempfile.mkdtemp(prefix=which + "-home-", dir=out)
@@ -148,8 +155,8 @@ def play(which, a, out):
         for n in range(100 + os.getpid() % 400 * 10, 5000):             # never a display somebody sits at
             x = subprocess.Popen(["Xvfb", ":%d" % n, "-screen", "0", a.size + "x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
             end = time.monotonic() + 5
-            while x.poll() is None and not os.path.exists("/tmp/.X11-unix/X%d" % n) and time.monotonic() < end: time.sleep(.02)
-            if x.poll() is None: procs.append(x); env["DISPLAY"] = ":%d" % n; break
+            while x.poll() is None and not (os.path.exists("/tmp/.X11-unix/X%d" % n) and owner(n) == x.pid) and time.monotonic() < end: time.sleep(.02)
+            if x.poll() is None and owner(n) == x.pid: procs.append(x); env["DISPLAY"] = ":%d" % n; break       # not the server of another run that was faster
         bus = subprocess.Popen(["dbus-daemon", "--session", "--print-address", "--nofork"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True); procs.append(bus)
         env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
         procs.append(subprocess.Popen([os.path.join(ROOT, "build", "cheetah-wm")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); time.sleep(.6)

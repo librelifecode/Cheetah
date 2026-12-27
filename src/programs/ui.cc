@@ -26,7 +26,7 @@ void Config::merge(Data &d, const Str &file)
         char **groups = g_key_file_get_groups(k, nullptr);
         for (char **g = groups; *g; g++) {
             char **names = g_key_file_get_keys(k, *g, nullptr, nullptr);
-            for (char **n = names; n && *n; n++) if (char *v = g_key_file_get_string(k, *g, *n, nullptr)) { d[{ *g, *n }] = v; g_free(v); }
+            for (char **n = names; n && *n; n++) if (char *v = g_key_file_get_string(k, *g, *n, nullptr)) { d.put(*g, *n, v); g_free(v); }
             g_strfreev(names);
         }
         g_strfreev(groups);
@@ -36,7 +36,7 @@ void Config::merge(Data &d, const Str &file)
 
 void Config::load()
 {
-    data.clear();
+    data = {};
     Strs dirs;
     for (auto *d = g_get_system_config_dirs(); *d; d++) dirs.insert(dirs.begin(), *d);
     for (auto &d : dirs) merge(data, path_join(d, "cheetah", "cheetah.conf"));
@@ -44,7 +44,7 @@ void Config::load()
     merge(data, conf_path());
 }
 
-std::optional<Str> Config::raw(const char *g, const char *k) const { auto i = data.find({ g, k }); if (i == data.end()) return {}; return i->second; }
+std::optional<Str> Config::raw(const char *g, const char *k) const { auto *v = data.find(g, k); return v ? std::optional<Str>(*v) : std::nullopt; }
 
 static bool truth(View v) { Str s = lower(strip(v)); return s == "1" || s == "true" || s == "yes"; }
 
@@ -80,8 +80,7 @@ Str Config::text(const char *g, const char *k, const char *o) const
 
 Str Config::standard(const char *g, const char *k) const
 {
-    auto i = system.find({ g, k });
-    if (i != system.end()) return i->second;
+    if (auto *v = system.find(g, k)) return *v;
     auto *d = conf_default(g, k);
     return d ? d : "";
 }
@@ -97,7 +96,7 @@ void Config::set_many(const char *g, const Vec<std::pair<Str, Str>> &v)
     Str p = conf_path();
     GKeyFile *f = g_key_file_new();
     g_key_file_load_from_file(f, p.c_str(), G_KEY_FILE_KEEP_COMMENTS, nullptr);
-    for (auto &x : v) { g_key_file_set_string(f, g, x.first.c_str(), x.second.c_str()); data[{ g, x.first }] = x.second; }
+    for (auto &x : v) { g_key_file_set_string(f, g, x.first.c_str(), x.second.c_str()); data.put(g, x.first, x.second); }
     make_dirs(dir_name(p), 0700);
     Err e;
     if (!g_key_file_save_to_file(f, p.c_str(), &e)) complain("The settings were not saved", e.text().c_str());
@@ -110,12 +109,19 @@ void Config::unset(const char *g, const char *k)
     GKeyFile *f = g_key_file_new();
     if (g_key_file_load_from_file(f, p.c_str(), G_KEY_FILE_KEEP_COMMENTS, nullptr) && g_key_file_remove_key(f, g, k, nullptr)) g_key_file_save_to_file(f, p.c_str(), nullptr);
     g_key_file_free(f);
-    data.erase({ g, k });
-    auto i = system.find({ g, k });
-    if (i != system.end()) data[i->first] = i->second;
+    data.at.erase({ g, k });
+    if (auto *v = system.find(g, k)) data.put(g, k, *v);
 }
 
-Strs Config::keys(const char *g) const { Strs out; for (auto &x : data) if (x.first.first == g) out.push_back(x.first.second); return out; }
+/* in the order they were written */
+Strs Config::keys(const char *g) const
+{
+    std::map<int, Str> in;
+    for (auto &x : data.at) if (x.first.first == g) in[x.second.first] = x.first.second;
+    Strs out;
+    for (auto &x : in) out.push_back(x.second);
+    return out;
+}
 
 int Config::watch(std::function<void()> fn)
 {
@@ -211,6 +217,7 @@ gpointer make_(GType t, Props ps)
     Vec<GValue> values;
     for (auto &p : ps) { names.push_back(p.name); values.push_back(value_for(c, p)); }
     gpointer o = g_object_new_with_properties(t, names.size(), names.data(), values.data());
+    if (GTK_IS_ADJUSTMENT(o)) for (size_t i = 0; i < names.size(); i++) if (!strcmp(names[i], "value")) g_object_set_property(G_OBJECT(o), "value", &values[i]);     // once more, as PyGObject does: before the limits were there it was cut to 0
     for (auto &v : values) g_value_unset(&v);
     g_type_class_unref(c);
     return o;

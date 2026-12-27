@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <ftw.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
@@ -187,9 +188,65 @@ Str swap_all(View s, View from, View to)
 bool has(View s, View part) { return s.find(part) != View::npos; }
 bool has(const Strs &v, View s) { for (auto &x : v) if (x == s) return true; return false; }
 Str take(char *s) { Str r = s ? s : ""; g_free(s); return r; }
-Str lower(View s) { return take(g_utf8_strdown(s.data() ? s.data() : "", s.size())); }
-Str upper(View s) { return take(g_utf8_strup(s.data() ? s.data() : "", s.size())); }
-Str fold(View s) { return take(g_utf8_casefold(s.data() ? s.data() : "", s.size())); }
+/* Python's lower(), upper() and casefold(): the same in every language, where g_utf8_strdown() makes a dotless i in Turkish.
+ * GLib leaves letters in circles and Roman numbers alone. */
+static bool cased(gunichar c) { auto t = g_unichar_type(c); return t == G_UNICODE_UPPERCASE_LETTER || t == G_UNICODE_LOWERCASE_LETTER || t == G_UNICODE_TITLECASE_LETTER || (c >= 0x2160 && c <= 0x217f) || (c >= 0x24b6 && c <= 0x24e9); }
+static bool passed_over(gunichar c)                                     // it does not end a word when a sigma looks for its end
+{
+    auto t = g_unichar_type(c);
+    return t == G_UNICODE_NON_SPACING_MARK || t == G_UNICODE_ENCLOSING_MARK || t == G_UNICODE_FORMAT || t == G_UNICODE_MODIFIER_LETTER || t == G_UNICODE_MODIFIER_SYMBOL || (c < 0x80 ? c && strchr("'.:", (char)c) : c == 0xb7 || c == 0x387 || c == 0x2018 || c == 0x2019 || c == 0x2024 || c == 0x2027);
+}
+static bool last_letter(View s, size_t from, size_t to)                 // whether the sigma from … to is the last letter of a word
+{
+    bool before = false;
+    for (size_t p = from; p > 0;) {
+        size_t q = p - 1;
+        while (q > 0 && ((unsigned char)s[q] & 0xc0) == 0x80) q--;
+        const char *x = s.data() + q;
+        gunichar c = step(x, s.data() + s.size());
+        if (passed_over(c)) { p = q; continue; }
+        before = cased(c);
+        break;
+    }
+    if (!before) return false;
+    for (const char *p = s.data() + to, *end = s.data() + s.size(); p < end;) { gunichar c = step(p, end); if (!passed_over(c)) return !cased(c); }
+    return true;
+}
+template <class F> static Str each(View s, char (*plain)(char), F fn)
+{
+    Str out;
+    const char *p = s.data(), *end = p + s.size();
+    out.reserve(s.size());
+    while (p < end) {
+        if ((unsigned char)*p < 0x80) { out += plain(*p++); continue; }
+        const char *q = p;
+        gunichar c = step(q, end);
+        if (c == 0xfffd) out.append(p, q); else fn(out, c, p, q);
+        p = q;
+    }
+    return out;
+}
+Str lower(View s)
+{
+    return each(s, g_ascii_tolower, [&](Str &out, gunichar c, const char *p, const char *q) {
+        if (c == 0x130) out += "i\xcc\x87";
+        else if (c == 0x3a3) out += last_letter(s, p - s.data(), q - s.data()) ? "ς" : "σ";
+        else out += utf8(c >= 0x2160 && c <= 0x216f ? c + 16 : c >= 0x24b6 && c <= 0x24cf ? c + 26 : g_unichar_tolower(c));
+    });
+}
+Str upper(View s)
+{
+    return each(s, g_ascii_toupper, [](Str &out, gunichar c, const char *p, const char *q) {
+        if (c == 0x345) out += "Ι"; else if (c >= 0x2170 && c <= 0x217f) out += utf8(c - 16); else if (c >= 0x24d0 && c <= 0x24e9) out += utf8(c - 26); else out += take(g_utf8_strup(p, q - p));
+    });
+}
+Str fold(View s)
+{
+    return each(s, g_ascii_tolower, [](Str &out, gunichar c, const char *p, const char *q) {
+        if (c >= 0x13a0 && c <= 0x13f5) out.append(p, q);                // Cherokee is folded to its capitals
+        else out += c >= 0x2160 && c <= 0x216f ? utf8(c + 16) : c >= 0x24b6 && c <= 0x24cf ? utf8(c + 26) : take(g_utf8_casefold(p, q - p));
+    });
+}
 int64_t length(View s) { int64_t n = 0; for (unsigned char c : s) n += (c & 0xc0) != 0x80; return n; }
 
 size_t byte_at(View s, int64_t n)
@@ -383,6 +440,23 @@ std::optional<Strs> shell_split(View s)
 
 /* ---- errors ---- */
 void os_error(int e) { throw Trouble(g_strerror(e), e, G_FILE_ERROR); }
+Str repr(View s)
+{
+    char q = has(s, "'") && !has(s, "\"") ? '"' : '\'';
+    Str out(1, q);
+    for (const char *p = s.data(), *end = p + s.size(); p < end;) {
+        gunichar c = g_utf8_get_char_validated(p, end - p);
+        if (!*p) c = 0;
+        if (c >= (gunichar)-2) { out += fmt("\\udc%02x", (int)(unsigned char)*p++); continue; }        // a byte that is no text
+        p = g_utf8_next_char(p);
+        if (c == (gunichar)q || c == '\\') { out += '\\'; out += (char)c; }
+        else if (c == '\n') out += "\\n"; else if (c == '\r') out += "\\r"; else if (c == '\t') out += "\\t";
+        else if (g_unichar_isprint(c) && (c == ' ' || !g_unichar_isspace(c))) out += utf8(c);
+        else out += fmt(c < 0x100 ? "\\x%02x" : c < 0x10000 ? "\\u%04x" : "\\U%08x", c);
+    }
+    return out + q;
+}
+void file_error(int e, const Str &path, const Str &other) { throw Trouble(fmt("[Errno %d] %s: %s", e, g_strerror(e), repr(path)) + (other.empty() ? "" : " -> " + repr(other)), e, G_FILE_ERROR); }
 void complain(const char *where, const char *what) { fprintf(stderr, "%s: %s\n", where, what); }
 
 /* ---- files ---- */
@@ -429,14 +503,42 @@ Str norm_path(View p)
 
 Str abs_path(View p) { return norm_path(!p.empty() && p[0] == '/' ? Str(p) : path_join(take(g_get_current_dir()), p)); }
 
-Str real_path(View p)
+/* os.path.realpath(): links are followed one after the other, so that .. means the folder above what a link leads to.
+ * What is not there counts as itself.  strict: other trouble on the way is an error, as strict=ALLOW_MISSING. */
+Str real_path(View p, bool strict)
 {
-    Str a = abs_path(p), rest;
-    for (Str q = a; ; ) {                                               // the part that exists may be behind links
-        if (char *r = realpath(q.c_str(), nullptr)) { Str s = r; free(r); return norm_path(rest.empty() ? s : path_join(s, rest)); }
-        if (q == "/" || q.empty()) return a;
-        rest = rest.empty() ? base_name(q) : path_join(base_name(q), rest); q = dir_name(q);
+    struct Step { Str name; bool done; };                               // done: the link of this name leads to where we are now
+    Vec<Step> rest;
+    auto push = [&](View x) { Strs v = split(x, "/"); for (size_t i = v.size(); i--;) rest.push_back({ v[i], false }); return v.size(); };
+    size_t left = push(p);
+    Str path = !p.empty() && p[0] == '/' ? "/" : take(g_get_current_dir());
+    std::map<Str, std::optional<Str>> seen;
+    while (left) {
+        Step s = rest.back(); rest.pop_back();
+        if (s.done) { seen[s.name] = path; continue; }
+        left--;
+        if (s.name.empty() || s.name == ".") continue;
+        if (s.name == "..") { path = path.substr(0, path.rfind('/')); if (path.empty()) path = "/"; continue; }
+        Str now = path == "/" ? "/" + s.name : path + "/" + s.name;
+        struct stat st;
+        if (lstat(now.c_str(), &st)) { if (strict && errno != ENOENT) file_error(errno, now); path = now; continue; }
+        if (!S_ISLNK(st.st_mode)) { if (strict && left && !S_ISDIR(st.st_mode)) file_error(ENOTDIR, now); path = now; continue; }
+        if (auto i = seen.find(now); i != seen.end()) {
+            if (i->second) { path = *i->second; continue; }
+            if (strict && stat(now.c_str(), &st) && errno != ENOENT) file_error(errno, now);       // a link that leads to itself
+            path = now;
+            continue;
+        }
+        char b[PATH_MAX];
+        ssize_t n = readlink(now.c_str(), b, sizeof b);
+        if (n < 0) { if (strict && errno != ENOENT) file_error(errno, now); path = now; continue; }
+        View to(b, n);
+        if (to.starts_with("/")) path = "/";
+        seen[now] = std::nullopt;
+        rest.push_back({ now, true });
+        left += push(to);
     }
+    return path;
 }
 
 Str rel_path(View p, View from)
@@ -457,6 +559,8 @@ Str expand_home(View p)
 {
     if (p.empty() || p[0] != '~') return Str(p);
     if (p.size() == 1 || p[1] == '/') { Str r = rstrip(home(), "/") + Str(p.substr(1)); return r.empty() ? "/" : r; }
+    size_t e = std::min(p.find('/'), p.size());                         // ~name: the home of somebody else
+    if (struct passwd *u = getpwnam(Str(p.substr(1, e - 1)).c_str())) { Str r = rstrip(u->pw_dir, "/") + Str(p.substr(e)); return r.empty() ? "/" : r; }
     return Str(p);
 }
 
@@ -593,7 +697,7 @@ static Match find(GRegex *r, View s, size_t from, int flags)
 {
     Match out;
     GMatchInfo *m = nullptr;
-    if (g_regex_match_full(r, s.data() ? s.data() : "", s.size(), from, (GRegexMatchFlags)flags, &m, nullptr)) { out.text = s; out.at = places(m); }
+    if (g_regex_match_full(r, s.data() ? s.data() : "", s.size(), from, (GRegexMatchFlags)flags, &m, nullptr)) { out.text = std::make_shared<const Str>(s); out.at = places(m); }
     g_match_info_free(m);
     return out;
 }
@@ -614,7 +718,8 @@ Vec<Match> Re::all(View s) const
     Vec<Match> out;
     GMatchInfo *m = nullptr;
     g_regex_match_full(r, s.data() ? s.data() : "", s.size(), 0, (GRegexMatchFlags)0, &m, nullptr);
-    while (g_match_info_matches(m)) { out.push_back({ Str(s), places(m) }); if (!g_match_info_next(m, nullptr)) break; }
+    auto whole = std::make_shared<const Str>(s);
+    while (g_match_info_matches(m)) { out.push_back({ whole, places(m) }); if (!g_match_info_next(m, nullptr)) break; }
     g_match_info_free(m);
     return out;
 }
@@ -703,7 +808,7 @@ struct Reader {
             if (p < end && *p == ']') p++;
             else for (;;) {
                 j.list.push_back(value()); skip();
-                if (p < end && *p == ',') { p++; continue; }
+                if (p < end && *p == ',') { const char *comma = p++; skip(); if (p < end && *p == ']') bad("Illegal trailing comma before end of array", comma); continue; }
                 if (p < end && *p == ']') { p++; break; }
                 bad("Expecting ',' delimiter");
             }
@@ -716,7 +821,7 @@ struct Reader {
                 Str k = string(); skip();
                 if (p >= end || *p != ':') bad("Expecting ':' delimiter");
                 p++; j.set(k, value()); skip();
-                if (p < end && *p == ',') { p++; continue; }
+                if (p < end && *p == ',') { const char *comma = p++; skip(); if (p < end && *p == '}') bad("Illegal trailing comma before end of object", comma); continue; }
                 if (p < end && *p == '}') { p++; break; }
                 bad("Expecting ',' delimiter");
             }
@@ -870,6 +975,20 @@ static int start(const Strs &argv, const Str &cwd, const Strs &extra, int in, in
     return r;
 }
 
+pid_t start_program(const Strs &argv, const StartLook &o)
+{
+    pid_t pid;
+    if (int e = start(argv, o.cwd, o.extra_env, o.in, o.out, o.err, o.session, &pid)) file_error(e, argv.empty() ? "" : argv[0]);
+    return pid;
+}
+
+int wait_for(pid_t pid)
+{
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st);
+}
+
 Ran run_wait(const Strs &argv, double timeout, const Str *input, const Str &cwd, const Strs &extra)
 {
     Ran r;
@@ -918,6 +1037,27 @@ Ran run_wait(const Strs &argv, double timeout, const Str *input, const Str &cwd,
     return r;
 }
 
+Ran run_silent(const Strs &argv, double timeout)
+{
+    Ran r;
+    int nul = open("/dev/null", O_RDWR | O_CLOEXEC), st = 0;
+    pid_t pid;
+    int bad = start(argv, "", {}, nul, nul, nul, false, &pid);
+    if (nul >= 0) close(nul);
+    if (bad) { r.err = g_strerror(bad); return r; }
+    r.started = true;
+    if (timeout > 0) for (double end = monotonic() + timeout; ;) {
+        pid_t got = waitpid(pid, &st, WNOHANG);
+        if (got < 0 && errno != EINTR) return r;
+        if (got == pid) { r.status = WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st); return r; }
+        if (monotonic() > end) { r.late = true; kill(pid, SIGKILL); break; }
+        g_usleep(5000);
+    }
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    r.status = WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st);
+    return r;
+}
+
 Str output(const Strs &argv, double timeout) { Ran r = run_wait(argv, timeout); return r.started && !r.late ? valid(r.out) : ""; }
 
 bool spawn(const Strs &argv, const Str &cwd)
@@ -940,6 +1080,7 @@ static gboolean fire(gpointer d)
 }
 static void done(gpointer d) { delete (std::function<bool()> *)d; }
 guint after_(guint ms, std::function<bool()> f, int priority) { return g_timeout_add_full(priority, ms, fire, new std::function<bool()>(std::move(f)), done); }
+guint after_s_(guint s, std::function<bool()> f) { return g_timeout_add_seconds_full(G_PRIORITY_DEFAULT, s, fire, new std::function<bool()>(std::move(f)), done); }
 guint idle_(std::function<bool()> f, int priority) { return g_idle_add_full(priority, fire, new std::function<bool()>(std::move(f)), done); }
 void stop(guint &id) { if (id && g_main_context_find_source_by_id(nullptr, id)) g_source_remove(id); id = 0; }
 

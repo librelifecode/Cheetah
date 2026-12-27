@@ -3,6 +3,7 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
@@ -79,6 +80,7 @@ bool all_digits(View s);
 std::optional<int64_t> to_int(View s, int base = 10);       // int(): spaces and a sign are fine, anything else is not
 std::optional<double> to_real(View s);
 Str real_text(double v);                            // repr(): the shortest digits that give v again
+inline int64_t nearest(double v) { return (int64_t)std::nearbyint(v); }         // round(): a half goes to the even neighbour
 Str grouped(int64_t n);                             // 1,234,567
 Str plural(int64_t n, const char *one, const char *many = nullptr);
 Str take(char *s);                                  // a g_malloc'ed string, which is freed; "" for NULL
@@ -97,6 +99,8 @@ struct Trouble : std::runtime_error {
     explicit Trouble(const Str &m, int c = 0, GQuark d = 0) : std::runtime_error(m), code(c), domain(d) {}
 };
 [[noreturn]] void os_error(int e);                  // Trouble with the text of errno and its number
+Str repr(View s);                                   // repr() of a text: 'in quotes'
+[[noreturn]] void file_error(int e, const Str &path, const Str &other = "");          // the same with the words of str(OSError): [Errno 2] No such file or directory: '/x'
 struct Err {                                        // pass &e where a GError ** is wanted
     GError *e = nullptr;
     Err() = default;
@@ -118,7 +122,7 @@ Str dir_name(View p);
 std::pair<Str, Str> split_ext(View p);              // os.path.splitext
 Str norm_path(View p);
 Str abs_path(View p);
-Str real_path(View p);
+Str real_path(View p, bool strict = false);          // strict: throws when something other than a missing file is in the way
 Str rel_path(View p, View from);
 Str home();
 Str expand_home(View p);
@@ -147,10 +151,10 @@ Str path_of_uri(const Str &uri);                    // "" if it is not a file he
 
 /* ---- regular expressions, in UTF-8 as Python's ---- */
 struct Match {
-    Str text;
+    std::shared_ptr<const Str> text;                // all matches of one text share it
     Vec<std::pair<int, int>> at;                    // in bytes; -1 for a group that took no part
     explicit operator bool() const { return !at.empty(); }
-    Str operator[](size_t n) const { return n < at.size() && at[n].first >= 0 ? text.substr(at[n].first, at[n].second - at[n].first) : Str(); }
+    Str operator[](size_t n) const { return n < at.size() && at[n].first >= 0 ? text->substr(at[n].first, at[n].second - at[n].first) : Str(); }
     bool took(size_t n) const { return n < at.size() && at[n].first >= 0; }
     int start(size_t n = 0) const { return at[n].first; }
     int end(size_t n = 0) const { return at[n].second; }
@@ -209,6 +213,12 @@ struct Json {
 /* ---- commands ---- */
 struct Ran { int status = 127; Str out, err; bool started = false, late = false; };
 Ran run_wait(const Strs &argv, double timeout = 0, const Str *input = nullptr, const Str &cwd = "", const Strs &extra_env = {});   // status as Python's returncode
+/* Starts a program with these descriptors, -1 for ours, and returns its number; wait_for() gives what Python calls the returncode.
+ * Throws Trouble, like Popen, if it cannot be started.  session: in a session of its own, so that all it starts can be stopped. */
+struct StartLook { int in = -1, out = -1, err = -1; Str cwd; Strs extra_env; bool session = false; };
+pid_t start_program(const Strs &argv, const StartLook &o);
+int wait_for(pid_t pid);
+Ran run_silent(const Strs &argv, double timeout = 0);       // its three descriptors go to /dev/null, and only its own end is waited for
 Str output(const Strs &argv, double timeout = 5);   // what it says, "" if it cannot be run
 bool spawn(const Strs &argv, const Str &cwd = "");  // a program that outlives us; false if it is not installed
 
@@ -222,6 +232,8 @@ template <class F> std::function<bool()> again_if(F f)
 }
 template <class F> guint after(guint ms, F f) { return after_(ms, again_if(std::move(f))); }         // a function that returns true runs again
 template <class F> guint idle(F f, int priority = G_PRIORITY_DEFAULT_IDLE) { return idle_(again_if(std::move(f)), priority); }
+guint after_s_(guint s, std::function<bool()> f);
+template <class F> guint after_s(guint s, F f) { return after_s_(s, again_if(std::move(f))); }          // timeout_add_seconds: at a full second, with others
 void stop(guint &id);                               // a source, if it is still there
 void thread(std::function<void()> f);
 bool on_main();
