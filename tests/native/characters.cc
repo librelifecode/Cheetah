@@ -7,7 +7,7 @@ static glyphs::Library library()
     GVariantBuilder rows;
     g_variant_builder_init(&rows, G_VARIANT_TYPE("a(ausasu)"));
     auto row = [&](Vec<guint32> codes, const char *name, Vec<const char *> words, guint32 group) {
-        g_variant_builder_add_value(&rows, g_variant_new("(@au s @as u)", g_variant_new_fixed_array(G_VARIANT_TYPE_UINT32, codes.data(), codes.size(), 4), name, g_variant_new_strv(words.data(), words.size()), group));
+        g_variant_builder_add_value(&rows, g_variant_new("(@aus@asu)", g_variant_new_fixed_array(G_VARIANT_TYPE_UINT32, codes.data(), codes.size(), 4), name, g_variant_new_strv(words.data(), words.size()), group));
     };
     row({ 0x1F600 }, "grinning face", { "happy", "smile" }, 0); row({ 0x1F44D, 0 }, "thumbs up", { "yes" }, 1); row({ 0x1F3F4, 0xE0067 }, "flag", { "x" }, 9); row({ 0x1F3FB }, "light", {}, 2);
     GVariant *v = g_variant_ref_sink(g_variant_builder_end(&rows));
