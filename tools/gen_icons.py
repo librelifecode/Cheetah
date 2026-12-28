@@ -754,6 +754,15 @@ def gelled(draw, c="#2f7fe0"):
     return make
 
 
+def refresh(i):
+    """Round again: most of a circle with a head at its end."""
+    i.path("M82.4 49.1 A22 22 0 1 0 86 62", stroke="#fff", sw=9)
+    i.path("M92 36 L91.5 61 L69 53z", "#fff")
+
+
+ICONS["actions/view-refresh"] = gelled(refresh)
+
+
 W = "#ffffff"
 GELS = {
     "zoom-in": lambda i: i.path("M64 40 V84 M42 62 H86", stroke=W, sw=10), "zoom-out": lambda i: i.path("M42 62 H86", stroke=W, sw=10),

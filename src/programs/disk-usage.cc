@@ -29,7 +29,7 @@ static const RGB KIND_COLOURS[disk::KINDS] = { { .96, .62, .22 }, { .84, .36, .6
 
 static RGB wheel(double turn, int level)
 {
-    double h = std::fmod(turn * .92 + .56, 1.) * 6, s = std::max(.28, .66 - level * .10), v = std::min(.98, (dark() ? .80 : .90) + level * .03);
+    double h = std::fmod(turn * .92 + .56, 1.) * 6, s = std::max(.45, .78 - level * .09), v = std::min(.98, (dark() ? .82 : .90) + level * .03);
     int i = (int)h;
     double f = h - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
     switch (i % 6) { case 0: return { v, t, p }; case 1: return { q, v, p }; case 2: return { p, v, t }; case 3: return { p, q, v }; case 4: return { t, p, v }; default: return { v, p, q }; }
@@ -489,6 +489,11 @@ struct Usage : Window {
         pango_layout_set_width(l, (int)(width * PANGO_SCALE));
         pango_layout_set_ellipsize(l, PANGO_ELLIPSIZE_MIDDLE);
         pango_layout_set_alignment(l, PANGO_ALIGN_CENTER);
+        if (c[0] < .2 && c[1] < .2) {                       // dark names are pressed into the gel
+            cairo_set_source_rgba(cr, 1, 1, 1, .55);
+            cairo_move_to(cr, cx - width / 2, y + 1);
+            pango_cairo_show_layout(cr, l);
+        }
         rgb(cr, c);
         cairo_move_to(cr, cx - width / 2, y);
         pango_cairo_show_layout(cr, l);
@@ -498,11 +503,101 @@ struct Usage : Window {
 
     bool lit(const Shape &s) const { return s.node && (s.node == over || s.node == marked); }
 
+    static RGB toward(const RGB &c, double white) { return { c[0] + (1 - c[0]) * white, c[1] + (1 - c[1]) * white, c[2] + (1 - c[2]) * white }; }
+    static RGB deeper(const RGB &c, double k) { return { c[0] * k, c[1] * k, c[2] * k }; }
+
+    /* what lies under them all, so that they stand out from the page */
+    static void shade(cairo_t *cr, const disk::Shapes &all, double grow)
+    {
+        for (const Shape &s : all) {
+            if (s.level) continue;
+            for (int i = 1; i <= 3; i++) {
+                cairo_save(cr); cairo_translate(cr, 0, i * 1.3);
+                trace(cr, s, grow);
+                cairo_set_source_rgba(cr, 0, 0, .1, .055); cairo_fill(cr);
+                cairo_restore(cr);
+            }
+        }
+    }
+
+    /* The shape that was traced, as a drop of coloured gel: lit from above, glowing below. */
+    void gel(cairo_t *cr, const Shape &s, const RGB &c, double a, bool night) const
+    {
+        cairo_path_t *path = cairo_copy_path(cr);
+        cairo_save(cr);
+        cairo_clip(cr);
+        double gloss = night ? .6 : 1;
+        if (s.form == Shape::ARC) {                             // a glass tube bent round the middle
+            Gradient g(s.x, s.y, s.inner, s.x, s.y, s.outer);
+            g.stop(0, deeper(c, .80), a).stop(.18, c, a).stop(.55, toward(c, .10), a).stop(.86, toward(c, .42), a).stop(1, toward(c, .12), a).use(cr);
+            cairo_paint(cr);
+            Gradient h(0, s.y - s.outer, 0, s.y + s.outer);      // one light for the whole wheel
+            h.stop(0, 1, 1, 1, .62 * gloss * a).stop(.34, 1, 1, 1, .22 * gloss * a).stop(.5, 1, 1, 1, 0).stop(.72, 0, 0, .15, .06 * a).stop(1, 1, 1, 1, .34 * gloss * a).use(cr);
+            cairo_paint(cr);
+        } else if (s.form == Shape::BOX) {
+            bool holds = s.node && s.node->dir && s.w > 26 && s.h > 30 && s.level < 2;
+            Gradient g(0, s.y, 0, s.y + s.h);
+            g.stop(0, deeper(c, .86), a).stop(.5, c, a).stop(1, toward(c, .45), a).use(cr);
+            cairo_paint(cr);
+            double cap = holds ? std::min(13., s.h * .5) : std::min(s.h * .46, 34.);
+            if (cap > 3 && s.w > 8) {
+                double inset = std::min(3., s.w / 10);
+                rounded(cr, s.x + inset, s.y + 1.5, s.w - 2 * inset, cap, std::min(5., cap / 2));
+                Gradient h(0, s.y + 1.5, 0, s.y + 1.5 + cap);
+                h.stop(0, 1, 1, 1, .85 * gloss * a).stop(1, 1, 1, 1, .12 * gloss * a).use(cr);
+                cairo_fill(cr);
+            }
+        } else {
+            double r = s.outer;
+            bool holds = s.node && s.node->dir && !s.level;     // clear, to see those inside
+            Gradient g(s.x, s.y + r * .55, r * .05, s.x, s.y, r);
+            g.stop(0, toward(c, .55), a * (holds ? .45 : 1)).stop(.6, c, a * (holds ? .42 : 1)).stop(1, deeper(c, .68), a * (holds ? .8 : 1)).use(cr);
+            cairo_paint(cr);
+            cairo_save(cr);
+            cairo_translate(cr, s.x, s.y - r * (holds ? .70 : .52)); cairo_scale(cr, holds ? .55 : .70, holds ? .24 : .42);
+            cairo_new_path(cr); cairo_arc(cr, 0, 0, r, 0, 2 * M_PI);
+            Gradient h(0, -r, 0, r);
+            h.stop(0, 1, 1, 1, .95 * gloss * a).stop(1, 1, 1, 1, .04 * gloss * a).use(cr);
+            cairo_fill(cr);
+            cairo_restore(cr);
+        }
+        cairo_restore(cr);
+        cairo_new_path(cr);
+        cairo_append_path(cr, path);
+        cairo_path_destroy(path);
+        if (lit(s)) { rgb(cr, accent().deep); cairo_set_line_width(cr, 2.5); }
+        else { rgba(cr, deeper(c, night ? .35 : .58), .85 * a); cairo_set_line_width(cr, 1); }
+        cairo_stroke(cr);
+    }
+
+    /* the middle of the rings: a clear white drop */
+    static void orb(cairo_t *cr, double x, double y, double r, bool night)
+    {
+        cairo_new_path(cr); cairo_arc(cr, x, y + 2, r + 1, 0, 2 * M_PI); cairo_set_source_rgba(cr, 0, 0, .1, .16); cairo_fill(cr);
+        cairo_arc(cr, x, y, r, 0, 2 * M_PI);
+        Gradient g(0, y - r, 0, y + r);
+        if (night) g.stop(0, .36, .38, .42).stop(.5, .19, .20, .23).stop(1, .34, .37, .43);
+        else g.stop(0, .86, .88, .92).stop(.5, .95, .96, .98).stop(1, 1, 1, 1);
+        g.use(cr); cairo_fill_preserve(cr);
+        cairo_set_source_rgba(cr, .35, .38, .46, .75); cairo_set_line_width(cr, 1); cairo_stroke(cr);
+        cairo_save(cr);
+        cairo_translate(cr, x, y - r * .55); cairo_scale(cr, .72, .40);
+        cairo_arc(cr, 0, 0, r, 0, 2 * M_PI);
+        Gradient h(0, -r, 0, r);
+        h.stop(0, 1, 1, 1, night ? .30 : .95).stop(1, 1, 1, 1, 0).use(cr); cairo_fill(cr);
+        cairo_restore(cr);
+    }
+
     void draw(cairo_t *cr)
     {
         int W = gtk_widget_get_allocated_width(chart), H = gtk_widget_get_allocated_height(chart);
         bool night = dark();
-        rgb(cr, night ? RGB{ .14, .15, .17 } : RGB{ .985, .987, .995 }); cairo_paint(cr);
+        rgb(cr, night ? RGB{ .14, .15, .17 } : RGB{ .975, .98, .99 }); cairo_paint(cr);
+        if (pinstripes()) {
+            cairo_set_source_rgba(cr, night ? 1 : .35, night ? 1 : .45, night ? 1 : .65, night ? .03 : .07);
+            for (int y = 0; y < H; y += 4) cairo_rectangle(cr, 0, y, W, 2);
+            cairo_fill(cr);
+        }
         if (!here) return;
         lay_out(W, H);
         if (shapes.empty()) { words(cr, chart, "There is nothing in this folder.", W / 2., H / 2. - 8, W - 20, 13, false, ink()); return; }
@@ -516,28 +611,14 @@ struct Usage : Window {
                 cairo_translate(cr, x, y); cairo_scale(cr, kx, ky);
             } else { cairo_translate(cr, W / 2., H / 2.); double k = .6 + .4 * ease; cairo_scale(cr, k, k); cairo_translate(cr, -W / 2., -H / 2.); }
         }
+        shade(cr, shapes, grow);
         for (const Shape &s : shapes) {
-            RGB c = !s.node ? (night ? RGB{ .36, .37, .40 } : RGB{ .80, .81, .84 }) : colour == "kind" ? KIND_COLOURS[s.node->kind] : wheel(s.turn, s.level);
-            if (colour == "kind" && s.node && s.node->dir) for (auto &v : c) v = v * .78 + (night ? 0 : .22);
+            RGB c = !s.node ? (night ? RGB{ .36, .38, .43 } : RGB{ .72, .76, .83 }) : colour == "kind" ? KIND_COLOURS[s.node->kind] : wheel(s.turn, s.level);
+            if (colour == "kind" && s.node && s.node->dir) c = night ? deeper(c, .78) : toward(c, .22);
             double alpha = mark_kind >= 0 && !(s.node && !s.node->dir && s.node->kind == mark_kind) ? (s.node && s.node->dir ? .25 : .12) : 1;
-            if (lit(s)) for (auto &v : c) v = std::min(1., v * 1.08 + .08);
+            if (lit(s)) c = toward(c, .22);
             trace(cr, s, grow);
-            if (s.form == Shape::CIRCLE) {
-                Gradient g(s.x - s.outer * .35, s.y - s.outer * .45, s.outer * .05, s.x, s.y, s.outer);
-                RGB hi, lo;
-                for (int k = 0; k < 3; k++) { hi[k] = c[k] + (1 - c[k]) * (night ? .35 : .65); lo[k] = c[k] * .86; }
-                bool holds = s.node && s.node->dir && !s.level;
-                g.stop(0, hi, alpha * (holds ? .55 : 1)).stop(.55, c, alpha * (holds ? .45 : 1)).stop(1, lo, alpha * (holds ? .75 : 1)).use(cr);
-            } else if (s.form == Shape::BOX) {
-                Gradient g(0, s.y, 0, s.y + s.h);
-                RGB hi, lo;
-                for (int k = 0; k < 3; k++) { hi[k] = c[k] + (1 - c[k]) * .38; lo[k] = c[k] * .93; }
-                g.stop(0, hi, alpha).stop(std::min(.5, 14 / std::max(1., s.h)), c, alpha).stop(1, lo, alpha).use(cr);
-            } else rgba(cr, c, alpha);
-            cairo_fill_preserve(cr);
-            if (lit(s)) { rgb(cr, accent().deep); cairo_set_line_width(cr, 2.5); }
-            else { cairo_set_source_rgba(cr, night ? 0 : 1, night ? 0 : 1, night ? 0 : 1, s.form == Shape::ARC ? .9 : .55); cairo_set_line_width(cr, 1); }
-            cairo_stroke(cr);
+            gel(cr, s, c, alpha, night);
         }
         const RGB black{ .08, .08, .12 };
         for (const Shape &s : shapes) {                     // the names, over all of it
@@ -562,6 +643,7 @@ struct Usage : Window {
             }
         }
         if (view == "rings") {
+            if (shapes[0].inner > 8) orb(cr, shapes[0].x, shapes[0].y, shapes[0].inner - 4, night);
             Node *n = over ? over : marked ? marked : here;
             double hole = shapes[0].inner, cx = shapes[0].x, cy = shapes[0].y;
             if (hole > 26) {
