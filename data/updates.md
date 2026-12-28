@@ -4,7 +4,7 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
-## After version 1.4.8
+## Version 1.4.9
 
 - Windows grow and shrink smoothly when you maximize, restore or snap them to a side.
 - Player goes straight to the video view when you open a video, without showing the music view first.
