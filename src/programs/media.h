@@ -68,39 +68,41 @@ struct Engine : Obj {
 
     explicit Engine(Tell tell);
     ~Engine() override;
-    void show_in(int w, int h);                             // The room there is for the picture, in device pixels.
-    void expect(const Str &uri);                            // Stop, and take this as the present address, while it is being found out where that leads.
+    virtual void show_in(int w, int h);                             // The room there is for the picture, in device pixels.
+    virtual void expect(const Str &uri);                            // Stop, and take this as the present address, while it is being found out where that leads.
     /* subtitles: the path of a file of them. parts: where to get it, if not from uri itself; with two, the first has the picture and the second the sound. */
-    void load(const Str &uri, const Str &subtitles = "", const Vec<Part> &parts = {});
-    void coming(const Str &uri);                            // the address to go on with, without a gap; "" for none
+    virtual void load(const Str &uri, const Str &subtitles = "", const Vec<Part> &parts = {});
+    virtual void coming(const Str &uri);                            // the address to go on with, without a gap; "" for none
     void leave() { uri.clear(); publish(); }                // forget the address
-    void play();
-    void pause();
-    void stop();
-    void close();
-    int64_t position();
-    int64_t seek(double ns, bool exact = true);
-    int64_t scrub(double ns);                               // Follow the pointer along the track: hold still and show the nearest picture.
-    int64_t end_scrub(double ns);
-    void frame(int by);                                     // One picture on or back, standing still.
-    void set_speed(double v);
-    void set_volume(double v);
-    void set_mute(bool on);
-    void watch_levels(bool on);
-    Strs tracks(View kind);                                 // The names of the "audio" or "text" streams. A file of subtitles comes first.
-    int track(View kind);                                   // The number of the one that is on, or -1.
-    void pick_track(View kind, int n);
-    void open_subtitles(const Str &path);                   // Show the subtitles in a file. Throws Trouble.
-    Str line();                                             // What the file of subtitles says at this moment, as markup, or "".
+    virtual void play();
+    virtual void pause();
+    virtual void stop();
+    virtual void close();
+    virtual int64_t position();
+    virtual int64_t seek(double ns, bool exact = true);
+    virtual int64_t scrub(double ns);                               // Follow the pointer along the track: hold still and show the nearest picture.
+    virtual int64_t end_scrub(double ns);
+    virtual void frame(int by);                                     // One picture on or back, standing still.
+    virtual void set_speed(double v);
+    virtual void set_volume(double v);
+    virtual void set_mute(bool on);
+    virtual void watch_levels(bool on);
+    virtual Strs tracks(View kind);                                 // The names of the "audio" or "text" streams. A file of subtitles comes first.
+    virtual int track(View kind);                                   // The number of the one that is on, or -1.
+    virtual void pick_track(View kind, int n);
+    virtual void open_subtitles(const Str &path);                   // Show the subtitles in a file. Throws Trouble.
+    virtual Str line();                                             // What the file of subtitles says at this moment, as markup, or "".
     bool seeking() const { return in_seek; }                // for the tests
     bool changing() const { return change_at.has_value(); }
     Str comes() const { return next; }
+
+protected:
+    void tell(const char *what, const News &n = {});
 
 private:
     struct Shared;                                          // what GStreamer's threads touch
     Keep<Shared> shared;
     Tell teller;
-    void tell(const char *what, const News &n = {});
     Vec<Ref<GstStream>> streams;                            // what the movie has
     int picked_audio = 0, picked_text = 0;                  // which of each kind is on
     std::optional<int64_t> change_at;                       // the place where that is being changed
