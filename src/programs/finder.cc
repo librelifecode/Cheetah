@@ -46,15 +46,15 @@ Finder::Finder() { ident = "org.cheetah.Finder"; name = "Finder"; icon = "cheeta
 Items Finder::menus()
 {
     return {
-        { "File", Items{ { "New Finder Window", "app.new-window", "<Primary>n" }, { "New Folder", "win.new-folder", "<Primary><Shift>n" }, { "Open", "win.open", "<Primary>o" }, { "Open With", G_MENU_MODEL(ow.p) }, { "Close Window", "win.close", "<Primary>w" }, nullptr,
+        { "File", Items{ { "New Finder Window", "app.new-window", "<Primary>n" }, { "New Tab", "win.new-tab", "<Primary>t" }, { "New Folder", "win.new-folder", "<Primary><Shift>n" }, { "Open", "win.open", "<Primary>o" }, { "Open With", G_MENU_MODEL(ow.p) }, { "Close Window", "win.close", "<Primary>w" }, nullptr,
                          { "Quick Look", "win.quick-look", "<Primary>y" }, { "Show Info", "win.info", "<Primary>i" }, nullptr, { "Duplicate", "win.duplicate", "<Primary>d" }, { "Make Alias", "win.alias", "<Primary>l" }, { "Show Original", "win.original", "<Primary>r" }, { "Rename…", "win.rename" },
-                         { "Add to Favorites", "win.favorite", "<Primary>t" }, nullptr, { "Compress", "win.compress" }, { "Compress…", "win.compress-options" }, { "Expand", "win.extract" }, { "Show Contents", "win.show-contents", "<Primary><Shift>o" }, nullptr, { "Put Back", "win.put-back" },
-                         { "Move to Trash", "win.trash", "<Primary>BackSpace" }, { "Eject", "win.eject", "<Primary>e" }, nullptr, { "Find…", "app.find", "<Primary>f" } } },
+                         { "Add to Favorites", "win.favorite", "<Primary><Shift>t" }, nullptr, { "Compress", "win.compress" }, { "Compress…", "win.compress-options" }, { "Expand", "win.extract" }, { "Show Contents", "win.show-contents", "<Primary><Shift>o" }, nullptr, { "Put Back", "win.put-back" },
+                         { "Move to Trash", "win.trash", "<Primary>BackSpace" }, { "Eject", "win.eject", "<Primary>e" }, nullptr, { "Find…", "app.find", "<Primary>f" }, { "Filter This Folder", "win.filter", "<Primary><Shift>f" } } },
         { "Edit", Items{ { "Undo", "win.undo", "<Primary>z" }, { "Redo", "win.redo", "<Primary><Shift>z" }, nullptr, { "Cut", "win.cut", "<Primary>x" }, { "Copy", "win.copy", "<Primary>c" }, { "Paste", "win.paste", "<Primary>v" }, { "Select All", "win.select-all", "<Primary>a" }, nullptr,
                          { "Copy Path", "win.copy-path", "<Primary><Shift>c" } } },
         { "View", Items{ { "as Icons", "win.view::icon", "<Primary>1" }, { "as List", "win.view::list", "<Primary>2" }, { "as Columns", "win.view::column", "<Primary>3" }, nullptr, { "Clean Up", "win.clean-up" },
                          { "Arrange", Items{ { "by Name", "win.sort::name" }, { "by Date Modified", "win.sort::date" }, { "by Size", "win.sort::size" }, { "by Kind", "win.sort::kind" } } }, { "Show Hidden Items", "win.hidden", "<Primary>h" }, nullptr,
-                         { "Hide or Show Toolbar", "win.toggle-toolbar", "<Primary>b" }, { "Reload", "win.reload", "F5" }, { "Show View Options", "win.view-options", "<Primary>j" } } },
+                         { "Hide or Show Toolbar", "win.toggle-toolbar", "<Primary>b" }, { "Show Sidebar", "win.sidebar", "<Primary><Alt>s" }, { "Reload", "win.reload", "F5" }, { "Show View Options", "win.view-options", "<Primary>j" } } },
         { "Go", Items{ { "Back", "win.back", "<Alt>Left" }, { "Forward", "win.forward", "<Alt>Right" }, { "Enclosing Folder", "win.up", "<Alt>Up" }, nullptr, { "Computer", "app.go::computer:///", "<Primary><Alt>c" }, { "Home", "app.go::home", "<Primary><Alt>h" },
                        { "Favorites", "app.go::favorites:///", "<Primary><Alt>f" }, { "Applications", "app.go::applications:///", "<Primary><Alt>a" }, { "Network", "app.go::network:///" }, { "Trash", "app.go::trash:///" }, nullptr, { "Recent Folders", G_MENU_MODEL(recents.p) }, nullptr,
                        { "Go to Folder…", "win.go-to", "<Primary><Shift>g" }, { "Connect to Server…", "win.connect", "<Primary>k" } } },

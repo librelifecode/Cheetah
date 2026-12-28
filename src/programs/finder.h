@@ -267,6 +267,7 @@ struct Finding : Window, ops::Shows {
     virtual void renamed(const Str &old, const Str &fresh) { select_later({ fresh }); }
     virtual Items view_entries() { return { { "Show View Options", "win.view-options" } }; }
     virtual void folder_changed(model::Folder *) {}
+    virtual List narrowed(model::Folder *, List items) { return items; }     // what of a folder's items is shown
     virtual void folder_failed(model::Folder *, const Trouble &) {}
     virtual void place_changed() {}
     virtual void land(Strs uris, Thing *item, GdkDragAction action, const Point *at = nullptr, const Str &where = "");
@@ -326,7 +327,15 @@ private:
 Ref<GMenu> open_with_menu(const List &items);               // the programs that can open all of these; none if that cannot be said
 void eject(Thing *i, GtkWindow *w);
 
-struct FinderWindow : Finding {                             // toolbar, status line and one of the three views
+struct Sidebar;                                             // disks, places and favourites at the left: see sidebar.cc
+
+struct FinderWindow : Finding {                             // sidebar, toolbar, tabs, status line and one of the three views
+    struct Tab { Str uri, kind, by; bool rev = false; Strs back, forward, sel; };   // a tab that is not in front
+    Vec<Tab> tabs{ Tab{} };                                  // the one in front is only up to date after stow()
+    size_t tab = 0;
+    GtkWidget *tabbar = nullptr, *finding_entry = nullptr, *split = nullptr;
+    std::shared_ptr<Sidebar> side;
+    Str filter, filtered_at;                                // only names with this in them are shown, and where that was typed
     Str kind, uri, by, last_size;
     bool rev;
     int size;
@@ -356,7 +365,19 @@ struct FinderWindow : Finding {                             // toolbar, status l
     void destroyed() override;
     void set_view(const Str &kind);
     void sort_by(const Str &by, bool flip = true);
+    void takes(GtkWidget *b, const Str &where);             // Folders in the toolbar take files too.
+    void new_tab(const Str &uri);
+    void show_tab(size_t n);
+    void close_tab(size_t n);
+    void act_close() override { if (tabs.size() > 1) close_tab(tab); else Window::act_close(); }
+    List narrowed(model::Folder *f, List items) override;
+    int shortcut_tabs(GdkEventKey *e);
 private:
+    void stow();
+    void load_tab();
+    void draw_tabs();
+    void set_filter(const Str &text);
+    void make_sidebar();
     void put_back(const Json &d);
     void show_place();
     void path_hint();
@@ -368,7 +389,6 @@ private:
     void update_status();
     void up();
     bool keys(GdkEventKey *e);
-    void takes(GtkWidget *b, const Str &where);             // Folders in the toolbar take files too.
 };
 
 struct Desktop : Finding {                                  // the picture, the disks, and whatever is in ~/Desktop
@@ -413,6 +433,8 @@ private:
     bool keys(GdkEventKey *e);
 };
 Str desktop_dir();
+std::shared_ptr<Sidebar> make_sidebar(FinderWindow *win, GtkWidget **widget);
+void mark_place(Sidebar &s, const Str &uri);                // the row of the place that is shown
 
 /* Show Info, View Options, Connect to Server, Go to Folder and renaming many */
 One item_for(const Str &uri);

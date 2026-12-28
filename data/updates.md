@@ -4,6 +4,15 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.6-r1
+
+- The Finder has a sidebar with your disks, folders and favourites. Drag a folder onto it to make it a favourite; View, Show Sidebar hides it.
+- The Finder has tabs: Ctrl-T opens one, Ctrl-Tab goes to the next, Ctrl-W closes it. Add to Favourites has moved to Ctrl-Shift-T.
+- The Filter box in a Finder window shows only the names with what you type in them (Ctrl-Shift-F).
+- Night light: warmer colours in the evening, in System Preferences, Displays.
+- Your windows come back when you log in again. Untick "Reopen windows when logging back in" when you log out if you would rather start empty.
+- Preview can mark up pictures with arrows, highlights and text: the Markup button, or Ctrl-Shift-A.
+
 ## Version 1.4.6-r1
 
 - Player has a setting, in Player, Preferences: Remember your place in videos. With it on, a video you open again goes on from where you left it. It is off until you turn it on.

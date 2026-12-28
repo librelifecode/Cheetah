@@ -88,13 +88,31 @@ FinderWindow::FinderWindow(Finder *a, const Str &where, const Json *kept) : Find
     struct Go { const char *icon, *text; Str where; };
     for (auto &[icon, text, to] : Vec<Go>{ { "computer", "Computer", "computer:///" }, { "user-home", "Home", uri_of(home()) }, { "folder-favorites", "Favorites", "favorites:///" }, { "folder-applications", "Applications", "applications:///" } })
         takes(t->tool(icon, text, [this, to = to] { go_to(to); }), to);
+    finding_entry = mk(GTK_TYPE_SEARCH_ENTRY, { { "placeholder-text", "Filter" }, { "width-chars", 11 } });
+    gtk_widget_set_tooltip_text(finding_entry, "Show only the names with this in them (Ctrl-Shift-F)");
+    on(finding_entry, "changed", [this] { set_filter(entry_text(finding_entry)); });
+    on(finding_entry, "stop-search", [this] { set_entry(finding_entry, ""); if (view) view->focus_view(); });
+    on(finding_entry, "activate", [this] { if (view) { view->focus_view(); } });
+    t->space(true);
+    t->add(finding_entry, "Filter", true);
+    act("filter", [this] { show(toolbar->w, true); gtk_widget_grab_focus(finding_entry); });
+    act("new-tab", [this] { new_tab(here()); });
+    act("open-tab", [this] { for (auto &i : items()) if (i->is_dir && !i->app) { new_tab(i->target()); break; } });
+    act_flag("sidebar", conf.flag("finder", "sidebar"), [](bool on) { conf.set("finder", "sidebar", on); });
     status = label("", "aqua-small", { .x = .5, .ellipsize = PANGO_ELLIPSIZE_END });
     bar = hbox({ X(status) }, { .spacing = 6 }); style(bar, "finder-status");
     empty_btn = button("Empty", [this] { finder->empty_trash(this); }); gtk_widget_set_no_show_all(empty_btn, true); style(empty_btn, "small");
     pack_end(bar, empty_btn);
     pack(box, bar);
     holder = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0); style(holder, "finder-view");
-    pack(box, holder, true);
+    tabbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0); style(tabbar, "finder-tabs");
+    gtk_widget_set_no_show_all(tabbar, true);
+    split = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+    GtkWidget *right = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    pack(right, tabbar); pack(right, holder, true);
+    gtk_paned_pack2(GTK_PANED(split), right, true, false);
+    make_sidebar();
+    pack(box, split, true);
     on(w, "key-press-event", [this](GtkWidget *, GdkEventKey *e) { return keys(e); });
     on(w, "configure-event", [this] {
         if (gtk_window_is_maximized(w) || !gtk_widget_get_realized(widget())) return;
@@ -124,7 +142,10 @@ Json FinderWindow::keep()
     Strs sel = uris();
     if (sel.size() > 200) sel.resize(200);
     auto desk = first(x11::longs(x, "_NET_WM_DESKTOP"));
-    return Json::object({ { "place", here() }, { "view", kind }, { "sort", by }, { "reversed", rev }, { "back", last_of(back, 20) }, { "forward", last_of(forward, 20) }, { "selected", sel }, { "size", Json::array({ a, b }) }, { "at", Json::array({ px, py }) },
+    stow();
+    Json others = Json::array();
+    for (auto &t : tabs) others.list.push_back(Json::object({ { "place", t.uri }, { "view", t.kind }, { "sort", t.by }, { "reversed", t.rev } }));
+    return Json::object({ { "tabs", others }, { "tab", (int64_t)tab }, { "place", here() }, { "view", kind }, { "sort", by }, { "reversed", rev }, { "back", last_of(back, 20) }, { "forward", last_of(forward, 20) }, { "selected", sel }, { "size", Json::array({ a, b }) }, { "at", Json::array({ px, py }) },
                           { "maximized", (bool)gtk_window_is_maximized(w) }, { "minimized", state && std::find(state->begin(), state->end(), x11::atom("_NET_WM_STATE_HIDDEN")) != state->end() }, { "desktop", desk ? Json((int64_t)*desk) : Json() },
                           { "front", first(x11::longs(x11::root(), "_NET_ACTIVE_WINDOW")) == x } });
 }
@@ -138,6 +159,14 @@ void FinderWindow::put_back(const Json &d)                  // Before it is show
     gtk_widget_realize(widget());
     if (d["desktop"].number()) x11::set_longs(xid(), "_NET_WM_DESKTOP", { (unsigned long)d["desktop"].whole() });
     select_later(texts(d["selected"]));
+    auto &kept = d["tabs"].list;
+    size_t at = (size_t)std::max<int64_t>(0, d["tab"].whole());
+    if (kept.size() > 1 && at < kept.size()) {
+        tabs.clear();
+        for (auto &t : kept) tabs.push_back({ t["place"].text(), known_view(t["view"].text()) ? t["view"].text() : kind, t["sort"].text(), t["reversed"].truth(), {}, {}, {} });
+        tab = at;
+        draw_tabs();
+    }
 }
 
 /* --- place */
@@ -164,7 +193,10 @@ void FinderWindow::show_place()
 void FinderWindow::place_changed()
 {
     Str u = here();
+    if (!filter.empty() && u != filtered_at) set_entry(finding_entry, "");
     title(model::title_of(u));
+    draw_tabs();
+    if (side) mark_place(*side, u);
     gtk_window_set_icon(w, nullptr); gtk_window_set_icon_name(w, "cheetah-finder");
     gtk_widget_set_sensitive(back_btn, !back.empty());
     enable("back", !back.empty()); enable("forward", !forward.empty()); enable("up", !model::parent_of(u).empty());
@@ -189,7 +221,7 @@ void FinderWindow::navigate(bool backwards)
 
 void FinderWindow::folder_changed(model::Folder *f)
 {
-    if (folder && f == folder.p && view) view->set_items(model::ordered(f->shown(), by, rev));
+    if (folder && f == folder.p && view) view->set_items(narrowed(f, model::ordered(f->shown(), by, rev)));
     choose_later();
     update_status(); update_actions();
 }
@@ -276,6 +308,8 @@ void FinderWindow::conf_changed()
     if (gone) return;
     set_state("hidden", conf.flag("finder", "show_hidden"));
     size = conf.whole("finder", "icon_size");
+    set_state("sidebar", conf.flag("finder", "sidebar"));
+    if (side) show(gtk_paned_get_child1(GTK_PANED(split)), conf.flag("finder", "sidebar"));
     gtk_widget_queue_draw(vb);                              // its colours are not the theme's
     refresh();
 }
@@ -293,14 +327,15 @@ void FinderWindow::update_status()
     if (!f) return;
     if (f->loading && f->items.empty()) { set_label(status, "Loading…"); return; }
     List sel = c ? c->columns.back()->chosen() : view->selected();
-    size_t n = f->shown().size();
-    Str t = !sel.empty() ? fmt("%d of %d selected", sel.size(), std::max(n, sel.size())) : n ? ops::plural((int64_t)n, "item") : "No items";
+    size_t n = f->shown().size(), all = n;
+    if (!filter.empty() && f->uri == here()) n = narrowed(f, f->shown()).size();
+    Str t = !sel.empty() ? fmt("%d of %d selected", sel.size(), std::max(n, sel.size())) : n != all ? fmt("%d of %d items match", n, all) : n ? ops::plural((int64_t)n, "item") : "No items";
     int64_t total = 0;
     for (auto &i : sel) if (i->size > 0) total += i->size;
     if (total) t += fmt(" (%s)", human_size((double)total));
     if (f->free) t += fmt(", %s available", human_size((double)*f->free));
     set_label(status, t);
-    gtk_widget_set_sensitive(empty_btn, n > 0);
+    gtk_widget_set_sensitive(empty_btn, all > 0);
 }
 
 /* --- actions */
@@ -327,6 +362,8 @@ Items FinderWindow::view_entries()
 bool FinderWindow::keys(GdkEventKey *e)
 {
     GtkWidget *f = gtk_window_get_focus(w);
+    if (shortcut_tabs(e)) return true;
+    if (f == finding_entry) return gtk_window_propagate_key_event(w, e);        // or Ctrl-Backspace would move files to the Trash
     if (f && GTK_IS_ENTRY(f)) return false;
     if (quick_key(e)) return true;
     guint mod = e->state & gtk_accelerator_get_default_mod_mask();
@@ -361,10 +398,124 @@ void FinderWindow::takes(GtkWidget *b, const Str &where)
 void FinderWindow::destroyed()
 {
     conf.unwatch(watch);
+    side.reset();
     stop(busy);
     if (!last_size.empty() && last_size != conf.text("finder", "window_size", "")) conf.set("finder", "window_size", last_size);
     if (folder) { folder->close(); folder = {}; }
     if (view) { view->close(); idle([old = view] {}); view = {}; }
     finder->window_gone(this);
+}
+
+/* --- the sidebar */
+void FinderWindow::make_sidebar()
+{
+    GtkWidget *sw = nullptr;
+    side = finder::make_sidebar(this, &sw);
+    gtk_paned_pack1(GTK_PANED(split), sw, false, false);
+    gtk_paned_set_position(GTK_PANED(split), 150);
+    gtk_widget_show_all(sw);
+    gtk_widget_set_no_show_all(sw, true);
+    show(sw, conf.flag("finder", "sidebar"));
+}
+
+/* --- the filter */
+void FinderWindow::set_filter(const Str &text)
+{
+    if (text == filter) return;
+    filter = text; filtered_at = here();
+    refresh();
+    update_status(); update_actions();
+}
+
+List FinderWindow::narrowed(model::Folder *f, List items)
+{
+    if (filter.empty() || f->uri != here()) return items;
+    auto fold = [](const Str &s) { return take(g_utf8_casefold(s.c_str(), -1)); };
+    Str want = fold(filter);
+    std::erase_if(items, [&](auto &i) { return !has(fold(i->name), want); });
+    return items;
+}
+
+/* --- tabs: one view, which shows the tab in front */
+void FinderWindow::stow() { tabs[tab] = { here(), kind, by, rev, back, forward, uris() }; }
+
+void FinderWindow::load_tab()
+{
+    Tab t = tabs[tab];
+    set_entry(finding_entry, "");
+    uri = t.uri; by = t.by; rev = t.rev; back = t.back; forward = t.forward;
+    set_state("sort", by);
+    if (t.kind != kind) { kind = t.kind; make_view(); set_state("view", kind); gtk_widget_queue_draw(vb); }
+    show_place();
+    later = t.sel;
+    view->focus_view();
+}
+
+void FinderWindow::new_tab(const Str &to)
+{
+    stow();
+    tabs.insert(tabs.begin() + (long)tab + 1, { to, kind, by, rev, {}, {}, {} });
+    tab++;
+    load_tab();
+}
+
+void FinderWindow::show_tab(size_t n)
+{
+    if (n >= tabs.size() || n == tab) return;
+    stow();
+    tab = n;
+    load_tab();
+}
+
+void FinderWindow::close_tab(size_t n)
+{
+    if (n >= tabs.size() || tabs.size() < 2) return;
+    bool front = n == tab;
+    if (!front) stow();
+    tabs.erase(tabs.begin() + (long)n);
+    if (n < tab || tab == tabs.size()) tab--;
+    if (front) load_tab(); else draw_tabs();
+}
+
+int FinderWindow::shortcut_tabs(GdkEventKey *e)
+{
+    guint mod = e->state & gtk_accelerator_get_default_mod_mask();
+    if (tabs.size() < 2 || !(mod & GDK_CONTROL_MASK)) return false;
+    bool back_key = e->keyval == GDK_KEY_ISO_Left_Tab || e->keyval == GDK_KEY_Page_Up || (e->keyval == GDK_KEY_Tab && mod & GDK_SHIFT_MASK);
+    if (!back_key && e->keyval != GDK_KEY_Tab && e->keyval != GDK_KEY_Page_Down) return false;
+    show_tab((tab + (back_key ? tabs.size() - 1 : 1)) % tabs.size());
+    return true;
+}
+
+void FinderWindow::draw_tabs()
+{
+    if (!tabbar || gone) return;
+    idle([me = Keep<FinderWindow>(this)] {                  // not while one of its own buttons is being clicked
+        if (me->gone) return;
+        clear(me->tabbar);
+        auto &tabs = me->tabs;
+        for (size_t n = 0; tabs.size() > 1 && n < tabs.size(); n++) {
+            bool front = n == me->tab;
+            Str where = front ? me->here() : tabs[n].uri, name = model::title_of(where);
+            GtkWidget *b = gtk_button_new(), *l = label(name, "aqua-small", { .x = .5, .ellipsize = PANGO_ELLIPSIZE_END }), *x = gtk_button_new_with_label("×");
+            gtk_container_add(GTK_CONTAINER(b), l);
+            for (auto *k : { b, x }) { gtk_button_set_relief(GTK_BUTTON(k), GTK_RELIEF_NONE); gtk_widget_set_can_focus(k, false); }
+            gtk_widget_set_tooltip_text(x, "Close this tab");
+            on(b, "clicked", [w = me.p, n] { w->show_tab(n); });
+            on(x, "clicked", [w = me.p, n] { w->close_tab(n); });
+            me->takes(b, where);
+            GtkWidget *one = hbox({ X(b), x }, { .spacing = 0 });
+            style(one, front ? "finder-tab on" : "finder-tab");
+            pack(me->tabbar, one, true);
+            gtk_widget_show_all(one);
+        }
+        GtkWidget *plus = gtk_button_new_with_label("+");
+        gtk_button_set_relief(GTK_BUTTON(plus), GTK_RELIEF_NONE); gtk_widget_set_can_focus(plus, false);
+        gtk_widget_set_tooltip_text(plus, "New tab (Ctrl-T)");
+        on(plus, "clicked", [w = me.p] { w->new_tab(w->here()); });
+        pack(me->tabbar, plus);
+        gtk_widget_show(plus);
+        show(me->tabbar, tabs.size() > 1);
+    });
 }
 }
