@@ -284,7 +284,7 @@ void Finder::act_preferences()
     auto line = [] { return gtk_separator_new(GTK_ORIENTATION_HORIZONTAL); };
     GtkWidget *v = vbox({ label("Show these items on the Desktop:"), check("Hard disks and other disks", "desktop", "show_disks"), check("Home folder", "desktop", "show_home"), line(),
                           label("New Finder window shows:"), r[0], r[1], r[2], line(),
-                          check("Folders before documents", "finder", "folders_first"), check("Show hidden items", "finder", "show_hidden"), check("Open items with a single click", "desktop", "single_click"), line(),
+                          check("Show the sidebar", "finder", "sidebar"), check("Folders before documents", "finder", "folders_first"), check("Show hidden items", "finder", "show_hidden"), check("Open items with a single click", "desktop", "single_click"), line(),
                           check("Show warning before emptying the Trash", "finder", "confirm_trash"), check("Show warning before deleting without the Trash", "finder", "confirm_delete") }, { .spacing = 7, .margin = 20 });
     gtk_container_add(GTK_CONTAINER(prefs), v);
     on(prefs, "destroy", [this] { prefs = nullptr; });
