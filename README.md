@@ -69,7 +69,8 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
     sudo apt install build-essential pkg-config desktop-file-utils libx11-dev libxext-dev \
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
       libcairo2-dev libpango1.0-dev libglib2.0-dev libgtk-3-dev libgtksourceview-4-dev \
-      libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsoup-3.0-dev zlib1g-dev libbz2-dev liblzma-dev
+      libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsoup-3.0-dev zlib1g-dev libbz2-dev liblzma-dev \
+      libxml2-dev libwnck-3-dev libicu-dev libwebkit2gtk-4.1-dev
     make deb
     sudo apt install ./dist/cheetah-desktop_1.4.7_*.deb
 
