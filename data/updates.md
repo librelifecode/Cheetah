@@ -12,6 +12,7 @@ only, and nothing before the first heading is shown.
 - Night light: warmer colours in the evening, in System Preferences, Displays.
 - Your windows come back when you log in again. Untick "Reopen windows when logging back in" when you log out if you would rather start empty.
 - Preview can mark up pictures with arrows, highlights and text: the Markup button, or Ctrl-Shift-A.
+- New: Disk Usage shows what takes up the room on a disk. Look at your folders as rings, boxes or bubbles, coloured by folder or by kind of file, and click to go into one. Beside it are lists of the folder's contents, the largest files and the kinds of file. What you do not need can be moved to the Trash from there.
 
 ## Version 1.4.6-r1
 

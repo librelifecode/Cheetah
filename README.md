@@ -94,7 +94,7 @@ It has its own settings there, and sleep, restart and network changes are only p
 | xfce4-notifyd, polkit agent | notifications and administrator password dialogs, built in |
 | appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders, search and several moved at once; Sherlock and the launcher (Super+Space) |
 | mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, languages, subtitles, frame by frame), from your disks, from an address on the web, or from pages such as YouTube's through yt-dlp; Preview for pictures (desktop picture, size, colour, markup with arrows, highlights and text, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
-| taskmanager, screenshooter, xarchiver | Process Viewer, Grab (pictures and movies of the screen), Expander (expand, or browse an archive and take out only what you need) |
+| taskmanager, baobab, screenshooter, xarchiver | Process Viewer, Disk Usage (what fills your disks, as rings, boxes or bubbles), Grab (pictures and movies of the screen), Expander (expand, or browse an archive and take out only what you need) |
 | orage, gnome-calendar | Calendar: day, week and month, repeating events, reminders, CalDAV accounts (Nextcloud, Fastmail, iCloud, Posteo, your own), subscriptions and `.ics` files |
 | xfce4-dict | Dictionary: installed dictionaries and thesaurus, or a server such as dict.org if you allow it |
 | clipman | clipboard history, with text, pictures and files |
@@ -197,8 +197,8 @@ When reporting a problem, say which Debian version you use and include what thos
     src/wm/          window manager and compositor (C: Xlib, XRender, cairo)
     src/tray/        host for old-style tray icons (C)
     src/lock/        lock screen and screen savers (C)
-    src/programs/    the Finder, Photos, Preview, Process Viewer and Welcome (C++ and GTK 3)
-    cheetah/         everything else (Python and GTK 3), and the Python originals of those five
+    src/programs/    the Finder, Photos, Preview, Process Viewer, Disk Usage and Welcome (C++ and GTK 3)
+    cheetah/         everything else (Python and GTK 3), and the Python originals of the first five
       shell/           menu bar, Dock, notifications, dialogs
       finder/ prefs/ apps/
       session.py config.py ui.py

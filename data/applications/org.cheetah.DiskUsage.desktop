@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Usage
+GenericName=Disk Space Analyzer
+Exec=cheetah-disk-usage %f
+Icon=cheetah-disk-usage
+Terminal=false
+Categories=System;FileTools;
+Keywords=disk;space;size;usage;storage;full;ncdu;treemap;
+StartupWMClass=org.cheetah.DiskUsage
+StartupNotify=true
