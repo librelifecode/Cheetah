@@ -830,6 +830,7 @@ static void restore_saved(Client *c)
 void client_zoom(Client *c, bool v, bool h)
 {
     if (c->type == T_DESKTOP || c->type == T_DOCK || c->sheet) return;
+    comp_zoom_begin(c);
     if (normal_size(c)) c->saved = client_outer(c);
     c->shaded = false;
     c->tile = TILE_NONE;
@@ -840,6 +841,7 @@ void client_zoom(Client *c, bool v, bool h)
     frame_draw(c);
     client_update_state(c);
     comp_refresh_frame(c);
+    comp_zoom_end(c);
 }
 
 void client_fullscreen(Client *c, bool on)
@@ -883,6 +885,7 @@ void client_tile(Client *c, Tile t)
     if (!c->can_resize || c->sheet) return;
     if (t == TILE_MAX) { client_zoom(c, true, true); return; }
     if (t == TILE_NONE) { if (!normal_size(c)) client_zoom(c, false, false); return; }
+    comp_zoom_begin(c);
     if (normal_size(c)) c->saved = client_outer(c);
     c->max_v = c->max_h = c->shaded = false;
     c->tile = t;
@@ -891,6 +894,7 @@ void client_tile(Client *c, Tile t)
     frame_draw(c);
     client_update_state(c);
     comp_refresh_frame(c);
+    comp_zoom_end(c);
 }
 
 /* The outer rectangle *o, moved wholly into a work area if its middle is on no monitor. */

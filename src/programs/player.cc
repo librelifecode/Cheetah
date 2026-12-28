@@ -744,6 +744,8 @@ void PlayerWindow::play_row(int n)
     Str u = text(&i, URI), path = path_of_uri(u), sub = !path.empty() && ends_with(lower(path), VIDEO) ? subtitles_for(path) : "";
     screen->levels.assign(BANDS, 0);
     use(disc::is_disc(u) ? (Engine *)discs.p : gst.p);
+    /* Go to the video view at once, not when the file has been opened; should there be no picture after all, on_measured goes back. */
+    if (disc::is_disc(u) || webvideo::is_page(u) || ends_with(lower(path.empty() ? u : path), VIDEO)) set_film(true);
     if (webvideo::is_page(u)) { ask_page(u); return; }
     engine->load(u, sub);
     if (exists(path)) gtk_recent_manager_add_item(gtk_recent_manager_get_default(), file_uri(path).c_str());

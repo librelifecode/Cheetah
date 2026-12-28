@@ -33,13 +33,15 @@ typedef struct Win {
     int small_w, small_h, small_kind;
 } Win;
 
-typedef enum { G_FADE, G_GENIE_OUT, G_GENIE_IN, G_SHEET_OUT } GhostKind;
+typedef enum { G_FADE, G_GENIE_OUT, G_GENIE_IN, G_SHEET_OUT, G_ZOOM } GhostKind;
 typedef struct {
     GhostKind kind;
     Window client, icon_win;
     Pixmap pix;
     Picture pict;
     Rect g, to, last;           /* last: area painted in the previous frame */
+    int ox, oy;                 /* G_ZOOM: where g begins inside the picture */
+    int pw, ph;                 /* G_ZOOM: the part of the picture that is g */
     gint64 start;
     double dur, opacity;        /* dur in microseconds */
     GSourceFunc done;
@@ -416,10 +418,97 @@ static void free_snap(Snap *s)
     g_free(s);
 }
 
+/* ---- zooming: the old picture grows or shrinks into the new place ---- */
+
+static void scale_picture(Picture p, double sx, double sy, double ox, double oy, const char *filter);
+static Picture alpha_picture(double a);
+
+static Ghost *zoom_ghost(Client *c)
+{
+    for (GList *l = c && ghosts ? ghosts : NULL; l; l = l->next) {
+        Ghost *g = l->data;
+        if (g->kind == G_ZOOM && g->client == c->win) return g;
+    }
+    return NULL;
+}
+
+static double ease(double t) { t = 1 - CLAMP(t, 0, 1); return 1 - t * t * t; }
+
+static Rect zoom_rect(Ghost *g, double t)
+{
+    Rect a = g->g, b = g->to;
+    double s = ease(t);
+    return (Rect){ (int)lround(a.x + (b.x - a.x) * s), (int)lround(a.y + (b.y - a.y) * s),
+                   MAX(1, (int)lround(a.w + (b.w - a.w) * s)), MAX(1, (int)lround(a.h + (b.h - a.h) * s)) };
+}
+
+static Rect zoom_bounds(Ghost *g)
+{
+    Rect a = g->g, b = g->to;
+    int e = 40;                                          /* room for the shadow */
+    int x0 = MIN(a.x, b.x) - e, y0 = MIN(a.y, b.y) - e;
+    int x1 = MAX(a.x + a.w, b.x + b.w) + e, y1 = MAX(a.y + a.h, b.y + b.h) + e;
+    return (Rect){ x0, y0, x1 - x0, y1 - y0 };
+}
+
+void comp_zoom_cancel(Client *c)
+{
+    Ghost *g = on ? zoom_ghost(c) : NULL;
+    if (g) free_ghost(g);
+}
+
+/* Call before the frame is moved or resized: keeps the picture of how it looks now. */
+void comp_zoom_begin(Client *c)
+{
+    Win *w = on && wm.cfg.animations ? find(c->frame) : NULL;
+    if (!w || !w->mapped) return;
+    Ghost *g = zoom_ghost(c);
+    if (g) {                                             /* zoomed again in mid-flight: go on from here */
+        gint64 now = g_get_monotonic_time();
+        damage_rect(g->last);
+        g->g = zoom_rect(g, (now - g->start) / g->dur);
+        g->start = now;
+        return;
+    }
+    Rect frame = w->g, seen = client_outer(c);
+    g = add_ghost(G_ZOOM, w, 220);
+    if (!g) return;
+    g->client = c->win;
+    g->g = g->to = seen;
+    g->ox = seen.x - frame.x;
+    g->oy = seen.y - frame.y;
+    g->pw = seen.w;
+    g->ph = seen.h;
+}
+
+/* Call once the new geometry has been asked for. */
+void comp_zoom_end(Client *c)
+{
+    Ghost *g = on ? zoom_ghost(c) : NULL;
+    if (!g) return;
+    g->to = client_outer(c);
+    if (!memcmp(&g->to, &g->g, sizeof g->to)) { free_ghost(g); return; }
+    g->last = zoom_bounds(g);
+    damage_rect(g->last);
+}
+
+static void paint_zoom(Ghost *g, Win *w, XserverRegion region, gint64 now)
+{
+    Rect r = zoom_rect(g, (now - g->start) / g->dur), keep = w->g;
+    XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, region);
+    if (w->shadow && w->opacity > 0.05) { w->g = r; paint_shadow(w, 0); w->g = keep; }
+    Picture mask = g->opacity < 1 ? alpha_picture(g->opacity) : None;
+    scale_picture(g->pict, (double)g->pw / r.w, (double)g->ph / r.h, g->ox, g->oy, FilterBilinear);
+    XRenderComposite(wm.dpy, PictOpOver, g->pict, mask, buf, 0, 0, 0, 0, r.x, r.y, r.w, r.h);
+    if (mask) XRenderFreePicture(wm.dpy, mask);
+    g->last = zoom_bounds(g);
+}
+
 void comp_minimize(Client *c, bool slow)
 {
     Win *w = on ? find(c->frame) : NULL;
     if (!w || !w->mapped) return;
+    comp_zoom_cancel(c);
     free_snap(take_snap(c->win));
     Ghost *g = add_ghost(G_GENIE_OUT, w, slow ? 4000 : 480);
     if (g) { g->client = g->icon_win = c->win; g->to = icon_rect(c->win, g->g); }
@@ -502,7 +591,7 @@ void comp_publish_thumbnail(Client *c)
     Rect g = { 0 };
     if (!on) return;
     for (GList *l = ghosts; l; l = l->next)
-        if (((Ghost *)l->data)->client == c->win) { src = ((Ghost *)l->data)->pict; g = ((Ghost *)l->data)->g; }
+        if (((Ghost *)l->data)->client == c->win && ((Ghost *)l->data)->kind != G_ZOOM) { src = ((Ghost *)l->data)->pict; g = ((Ghost *)l->data)->g; }
     if (!src) {
         Win *w = find(c->frame);
         if (w && w->mapped && ensure_pict(w)) { src = w->pict; g = w->g; }
@@ -603,7 +692,7 @@ static void paint_ghosts(bool genies, XserverRegion region, gint64 now)
     for (GList *l = ghosts; l; l = l->next) {
         Ghost *g = l->data;
         bool genie = g->kind == G_GENIE_OUT || g->kind == G_GENIE_IN;
-        if (genie != genies) continue;
+        if (genie != genies || g->kind == G_ZOOM) continue;     /* zooms are painted at their window's height */
         double t = CLAMP((now - g->start) / g->dur, 0, 1);
         XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, region);
         if (genie) {
@@ -629,7 +718,22 @@ static void step_ghosts(gint64 now)
         n = l->next;
         damage_rect(g->last);
         if (now - g->start < g->dur) continue;
-        if (g->kind == G_GENIE_OUT) {
+        if (g->kind == G_ZOOM) {
+            /* fade the stretched picture off the real window, which has redrawn itself by now */
+            g->kind = G_FADE;
+            g->start = now;
+            g->dur = 100000;
+            Pixmap pm = XCreatePixmap(wm.dpy, wm.root, g->to.w, g->to.h, 32);
+            Picture p = XRenderCreatePicture(wm.dpy, pm, argb32, 0, NULL);
+            scale_picture(g->pict, (double)g->pw / g->to.w, (double)g->ph / g->to.h, g->ox, g->oy, FilterBilinear);
+            XRenderComposite(wm.dpy, PictOpSrc, g->pict, None, p, 0, 0, 0, 0, 0, 0, g->to.w, g->to.h);
+            XRenderFreePicture(wm.dpy, g->pict);
+            XFreePixmap(wm.dpy, g->pix);
+            g->pict = p;
+            g->pix = pm;
+            g->g = g->to;
+            damage_rect(g->last);
+        } else if (g->kind == G_GENIE_OUT) {
             Snap *s = g_new0(Snap, 1);
             *s = (Snap){ g->client, g->pix, g->pict, g->g };
             scale_picture(g->pict, 1, 1, 0, 0, FilterNearest);
@@ -822,6 +926,7 @@ static void paint(void)
     for (GList *l = spread ? NULL : wins; l; l = l->next) {
         Win *w = l->data;
         w->clip = None;
+        if (zoom_ghost(w->client)) continue;             /* its picture on the way is painted instead */
         if (!w->mapped || w->input_only || w->opacity <= 0 || !touches(extents(w), bounds) || !ensure_pict(w)) continue;
         w->clip = XFixesCreateRegion(wm.dpy, NULL, 0);
         XFixesCopyRegion(wm.dpy, w->clip, region);
@@ -833,6 +938,8 @@ static void paint(void)
     for (GList *l = spread ? NULL : g_list_last(wins); l; l = l->prev) {
         Win *w = l->data;
         if (!genied && w->client && w->client->type == T_DOCK) { paint_ghosts(true, full, now); genied = true; }
+        Ghost *z = w->mapped ? zoom_ghost(w->client) : NULL;
+        if (z) paint_zoom(z, w, full, now);
         if (!w->clip) continue;
         paint_window(w, now);
         XFixesDestroyRegion(wm.dpy, w->clip);

@@ -324,6 +324,9 @@ void comp_configure_screen(void);
 void comp_refresh_frame(Client *c);        /* state changed: shadow, opacity */
 void comp_damage_all(void);
 void comp_minimize(Client *c, bool slow);  /* call before unmapping */
+void comp_zoom_begin(Client *c);           /* call before maximizing or tiling moves the frame, */
+void comp_zoom_end(Client *c);             /* and this after */
+void comp_zoom_cancel(Client *c);
 bool comp_restore(Client *c, GSourceFunc done, gpointer data);
 void comp_sheet_in(Client *c);
 void comp_sheet_out(Client *c);
