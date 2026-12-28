@@ -36,7 +36,7 @@ build build/obj:
 	mkdir -p $@
 
 build/obj/%.o: src/programs/%.cc $(wildcard src/programs/*.h) src/programs/defaults.inc Makefile | build/obj
-	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(HEADER_PKGS) $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
 
 .SECONDEXPANSION:
 $(PROGRAMS): build/cheetah-%: $$(foreach m,$$* $$(LIBS_$$*) $$(UI_LIBS),build/obj/$$(m).o)
@@ -57,7 +57,7 @@ NATIVE_TESTS := $(TEST_NAMES:%=build/test-%)
 include $(TEST_NAMES:%=tests/native/%.mk)
 
 build/obj/test-%.o: tests/native/%.cc tests/native/check.h $(wildcard src/programs/*.h) Makefile | build/obj
-	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(HEADER_PKGS) $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
 
 $(NATIVE_TESTS): build/test-%: build/obj/test-%.o $$(foreach m,$$(LIBS_test-$$*) $$(UI_LIBS),build/obj/$$(m).o)
 	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_test-$*)) -ldl

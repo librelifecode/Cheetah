@@ -4,6 +4,11 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## Next version
+
+- Calendar, Player, Stickies, Characters, Help Viewer, Sherlock and Expander are now compiled programs, so they start faster. Your events, notes, bookmarks and settings stay as they were.
+- Finder, Preferences has a "Show the sidebar" box.
+
 ## Version 1.4.7
 
 - The Finder has a sidebar with your disks, folders and favourites. Drag a folder onto it to make it a favourite; View, Show Sidebar hides it.
