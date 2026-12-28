@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.6-r1
+
+- New: Disk Usage shows what takes up the room on a disk. Look at your folders as rings, boxes or bubbles, coloured by folder or by kind of file, and click to go into one. Beside it are lists of the folder's contents, the largest files and the kinds of file. What you do not need can be moved to the Trash from there.
+
 ## Version 1.4.6-r1
 
 - Player has a setting, in Player, Preferences: Remember your place in videos. With it on, a video you open again goes on from where you left it. It is off until you turn it on.

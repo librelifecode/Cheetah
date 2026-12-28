@@ -27,6 +27,7 @@ Vec<std::pair<Str, Str>> ALIASES = {
     { "cheetah-dictionary", "accessories-dictionary gnome-dictionary" },
     { "cheetah-terminal", "utilities-terminal terminal org.gnome.Terminal" },
     { "cheetah-process-viewer", "utilities-system-monitor org.gnome.SystemMonitor" },
+    { "cheetah-disk-usage", "org.gnome.baobab baobab disk-usage-analyzer filelight drive-harddisk" },
     { "cheetah-help-viewer", "help-browser system-help" },
     { "cheetah-sherlock", "sherlock catfish system-search" },
     { "cheetah-stickies", "sticky-notes tomboy gnome-sticky-notes-applet" },

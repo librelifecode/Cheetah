@@ -26,6 +26,7 @@ APPS = [  # id, name, generic, command, icon, categories, keywords, mime, extra
     ("Calendar", "Calendar", "Calendar", "cheetah-calendar %U", "cheetah-calendar", "Office;Calendar;", "event;appointment;date;reminder;caldav;agenda;", "text/calendar;x-scheme-handler/webcal;x-scheme-handler/webcals;", ""),
     ("Dictionary", "Dictionary", "Dictionary", "cheetah-dictionary %u", "cheetah-dictionary", "Office;Dictionary;", "word;meaning;define;thesaurus;synonym;spelling;", "x-scheme-handler/dict;", ""),
     ("ProcessViewer", "Process Viewer", "Task Manager", "cheetah-process-viewer", "cheetah-process-viewer", "System;Monitor;", "task;cpu;memory;kill;", "", ""),
+    ("DiskUsage", "Disk Usage", "Disk Space Analyzer", "cheetah-disk-usage %f", "cheetah-disk-usage", "System;FileTools;", "disk;space;size;usage;storage;full;ncdu;treemap;", "", ""),
     ("Stickies", "Stickies", "Sticky Notes", "cheetah-stickies", "cheetah-stickies", "Utility;", "note;reminder;", "", ""),
     ("Sherlock", "Sherlock", "Find Files", "cheetah-sherlock", "cheetah-sherlock", "Utility;", "find;search;", "", "NEWWIN"),
     ("KeyCaps", "Key Caps", "Character Map", "cheetah-keycaps", "cheetah-keycaps", "Utility;", "unicode;symbol;accent;character;", "", ""),

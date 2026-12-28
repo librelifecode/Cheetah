@@ -11,7 +11,7 @@ CATEGORIES = [("Accessories", "applications-accessories", {"Utility"}), ("Develo
               ("Multimedia", "applications-multimedia", {"AudioVideo", "Audio", "Video"}), ("Office", "applications-office", {"Office"}),
               ("System", "applications-system", {"System", "Settings"}), ("Other", "applications-other", set())]
 
-UTILITIES = ("org.cheetah.Terminal.desktop", "org.cheetah.ProcessViewer.desktop", "org.gnome.Logs.desktop", "org.gnome.DiskUtility.desktop", "hardinfo2.desktop",
+UTILITIES = ("org.cheetah.Terminal.desktop", "org.cheetah.ProcessViewer.desktop", "org.cheetah.DiskUsage.desktop", "org.gnome.Logs.desktop", "org.gnome.DiskUtility.desktop", "hardinfo2.desktop",
              "org.gnome.Nettool.desktop", "gnome-nettool.desktop", "system-config-printer.desktop", "org.cheetah.Grab.desktop", "org.cheetah.KeyCaps.desktop",
              "org.cheetah.Expander.desktop")
 UTIL_CATS = {"System", "Settings", "Monitor", "TerminalEmulator", "HardwareSettings", "PackageManager", "FileTools", "Archiving"}

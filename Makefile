@@ -24,7 +24,7 @@ PROGRAMS := $(NAMES:%=build/cheetah-%)
 include $(NAMES:%=src/programs/%.mk)
 # The ones that Cheetah runs.  The other programs still run in Python, through the links to bin/cheetah-run;
 # to switch one over, add it here and remove its link.
-NATIVE   := finder photos preview process-viewer welcome
+NATIVE   := disk-usage finder photos preview process-viewer welcome
 BINARIES := $(addprefix cheetah-,wm tray lock $(NATIVE))
 
 .PHONY: all clean check install uninstall deb assets run programs programs-and-tests check-native
