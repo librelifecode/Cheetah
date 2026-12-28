@@ -4,7 +4,7 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
-## After version 1.4.6-r1
+## Version 1.4.7
 
 - The Finder has a sidebar with your disks, folders and favourites. Drag a folder onto it to make it a favourite; View, Show Sidebar hides it.
 - The Finder has tabs: Ctrl-T opens one, Ctrl-Tab goes to the next, Ctrl-W closes it. Add to Favourites has moved to Ctrl-Shift-T.
