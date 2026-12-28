@@ -113,9 +113,17 @@ class Doc(Window):
         self.set_language(lang.get_id() if lang else "")
         return True
 
+    def tell_document(self):
+        """On the window, for the session: it opens the document again at the next login."""
+        from .. import x11
+        w = self.get_window()
+        if not w: self.connect_after("realize", lambda *a: self.tell_document()); return
+        if self.path and hasattr(w, "get_xid"): x11.set_text(w.get_xid(), "_CHEETAH_DOCUMENT", os.path.abspath(self.path))
+
     def adopt(self, path):
         self.path = path
         self.set_title(os.path.basename(path))
+        self.tell_document()
         self.app.remember(path)
         if self.monitor: self.monitor.cancel()
         try:

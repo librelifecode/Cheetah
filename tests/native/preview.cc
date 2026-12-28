@@ -189,4 +189,24 @@ TEST(a_page_is_exported)                                                // the r
     CHECK(spin([&] { return exists(out); })); SAME(shape(read(out)), Shape(300, 150));
     v->destroy();
 }
+/* ---- markup ---- */
+static guint32 pixel(GdkPixbuf *pb, int x, int y) { const guchar *p = gdk_pixbuf_read_pixels(pb) + y * gdk_pixbuf_get_rowstride(pb) + x * gdk_pixbuf_get_n_channels(pb); return (guint32)p[0] << 16 | p[1] << 8 | p[2]; }
+
+TEST(marks_on_a_picture)
+{
+    auto white = plain(200, 100, 0xffffffff);
+    auto arrow = marks::marked(white, { marks::ARROW, 20, 50, 180, 50, { 1, 0, 0 }, 4, "" });
+    SAME(shape(arrow), Shape(200, 100)); CHECK(!gdk_pixbuf_get_has_alpha(arrow));
+    SAME(pixel(arrow, 60, 50), 0xff0000u); SAME(pixel(arrow, 170, 53), 0xff0000u);            // the line, and the head is wider than it
+    SAME(pixel(arrow, 60, 56), 0xffffffu); SAME(pixel(white, 60, 50), 0xffffffu);             // the picture it came from stays as it was
+    auto dark = plain(200, 100, 0x000000ff);
+    SAME(pixel(marks::marked(dark, { marks::HIGHLIGHT, 0, 0, 100, 100, { 1, 1, 0 }, 4, "" }), 50, 50), 0x000000u);      // ink stays readable
+    SAME(pixel(marks::marked(white, { marks::HIGHLIGHT, 100, 100, 0, 0, { 1, 1, 0 }, 4, "" }), 50, 50), 0xffff00u);     // dragged the other way round
+    auto text = marks::marked(white, { marks::TEXT, 10, 10, 10, 10, { 0, 0, 0 }, 4, "Hello" });
+    int inked = 0;
+    for (int y = 0; y < 100; y++) for (int x = 0; x < 200; x++) inked += pixel(text, x, y) == 0;
+    CHECK(inked > 40);
+    CHECK(gdk_pixbuf_get_has_alpha(marks::marked(plain(20, 20, 0xffffff00, true), { marks::ARROW, 2, 2, 18, 18, { 0, 0, 0 }, 2, "" })));
+}
+
 TESTS

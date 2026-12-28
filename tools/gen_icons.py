@@ -775,6 +775,7 @@ GELS = {
     "media-skip-forward": lambda i: i.path("M38 42 L60 62 L38 82z M60 42 L82 62 L60 82z M82 42 h8 v40 h-8z", W), "media-skip-backward": lambda i: i.path("M90 42 L68 62 L90 82z M68 42 L46 62 L68 82z M46 42 h-8 v40 h8z", W),
     "list-add": lambda i: i.path("M64 42 V82 M44 62 H84", stroke=W, sw=9), "view-list": lambda i: i.path("M42 46 H86 M42 62 H86 M42 78 H86", stroke=W, sw=8),
     "image-crop": lambda i: i.path("M50 34 V76 H92 M36 48 H78 V90", stroke=W, sw=7),
+    "edit-markup": lambda i: (i.path("M44 84 L49 66 L76 39 L89 52 L62 79 Z", W), i.path("M40 92 H88", stroke=W, sw=7)),
     "emblem-ok-aqua": lambda i: i.path("M42 62 L58 80 L88 44", stroke=W, sw=10),
 }
 for _n, _d in GELS.items(): ICONS["actions/" + _n] = gelled(_d)

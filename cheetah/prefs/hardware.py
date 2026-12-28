@@ -37,6 +37,10 @@ class Displays(Pane):
         self.bright = None
         d = next(iter(os.listdir("/sys/class/backlight")), None) if os.path.isdir("/sys/class/backlight") else None
         if d: self.row("Brightness:", self.brightness(d))
+        hours = [("%02d:%02d" % divmod(m, 60),) * 2 for m in range(0, 24 * 60, 30)]
+        self.row("Night Light:", self.radios("nightlight", "mode", (("off", "Off"), ("on", "On"), ("schedule", "By the clock"))))
+        self.row(None, label("From"), self.pop("nightlight", "from", hours), label("to"), self.pop("nightlight", "to", hours))
+        self.row("Colours:", self.pop("nightlight", "warmth", (("5000", "A little warmer"), ("4000", "Warmer"), ("3000", "Much warmer"))), note="Warmer colours are easier on the eyes in the evening. They do not show in screenshots.")
         self.pack_start(self.both, False, False, 0)
         self.ok = button("Apply", self.apply, default=True); self.back = button("Undo Changes", self.load)
         self.pack_start(hbox(self.mirror, None, button("Detect Displays", self.detect), self.back, self.ok), False, False, 0)

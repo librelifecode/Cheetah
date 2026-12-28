@@ -23,6 +23,7 @@ NOTE = {
     "spelling": "textedit, stickies: check while typing; language: such as en_GB, empty for the one you use",
     "grab": "folder: empty for screenshots in your Pictures folder, and the Desktop for movies; sound: none, computer, microphone or both",
     "welcome": "startup: open the welcome window when Cheetah starts; seen: the last update notes shown",
+    "nightlight": "mode: off, on or schedule; from, to: hours and minutes; warmth: colour temperature in kelvin, lower is warmer",
     "international": "locale names as 'locale -a' lists them, e.g. de_DE.UTF-8; empty keeps the system's",
 }
 print("# Settings for everyone on this computer. Each person's own choices, made in System\n# Preferences, are kept in ~/.config/cheetah/cheetah.conf and win over these.\n# Remove the '#' in front of a line to change it. Percentages, times and sizes are plain numbers.")

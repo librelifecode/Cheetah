@@ -1,2 +1,2 @@
 PKGS_preview :=
-LIBS_preview := viewer pictures model images appdb
+LIBS_preview := markup viewer pictures model images appdb

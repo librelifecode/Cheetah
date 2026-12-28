@@ -15,7 +15,7 @@ import time
 
 from gi.repository import Gio, GLib
 
-from . import VERSION, carry
+from . import VERSION, carry, reopen
 
 DRY = bool(os.environ.get("CHEETAH_DRY_RUN"))            # test sessions never sleep, restart or touch the login manager
 LOGIN = "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager"
@@ -161,6 +161,7 @@ class Session:
         self.wm = Part(self, "cheetah-wm", ["cheetah-wm"], ["cheetah-wm", "--no-effects"])
         self.shell, self.finder = Part(self, "cheetah-shell", ["cheetah-shell"]), Part(self, "cheetah-finder", ["cheetah-finder", "--desktop"])
         self.parts = [self.wm, self.shell, self.finder]
+        self.last = {} if self.before else self.remembered()
         self.wm.start(); self.when(self.wm_up, lambda: (self.shell.start(), self.finder.start(), self.when(self.shell_up, self.settled, 8)), 6)
         for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT): GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, s, self.leave)
         self.conf.watch(self.changed); self.power(); self.logind()
@@ -191,7 +192,7 @@ class Session:
 
     def settled(self):
         """The desktop is there. After a reload the programs are still running, so nothing else is started."""
-        if not self.before: self.welcome(); self.autostart(); return
+        if not self.before: self.welcome(); self.autostart(); self.reopen(); return
         old = self.before.get("version")
         if old == VERSION: self.notify("The desktop was reloaded", "Your programs were left running.", True)
         else:
@@ -215,6 +216,37 @@ class Session:
             return False
         for e in entries():
             if e.on: GLib.timeout_add(e.delay * 1000 + 10, go, e)
+
+    # --- what was open at logout
+    def remembered(self):
+        """Read what was open. The Finder finds its own part where it looks after a reload, so this is before it starts."""
+        d = reopen.take()
+        if not self.conf.get("session", "reopen"): return {}
+        if d.get("finder"): carry.put("finder", d["finder"])
+        return d
+
+    def reopen(self):
+        rows = self.last.get("windows") or []
+        if not rows: return
+        from .autostart import entries
+        skip = {e.id for e in entries() if e.on} if self.conf.get("session", "autostart") else set()
+        ctx = Gio.AppLaunchContext(); ctx.connect("launched", lambda c, a, d: "pid" in d.unpack() and self.children.append(d.unpack()["pid"]))
+        launched = set()
+        for app, files in reopen.starts(rows, skip):
+            try: Gio.DesktopAppInfo.new(app).launch_uris([Gio.File.new_for_path(f).get_uri() for f in files], ctx); launched.add(app)
+            except (GLib.Error, TypeError) as x: log("reopening", app + ":", getattr(x, "message", "not a program that is installed here"))
+        reopen.put_back(self.x11, reopen.Programs(), rows, launched)
+
+    def remember(self):
+        """Before the windows are asked to close."""
+        if not self.conf.get("session", "reopen"): reopen.forget(); return
+        finder = None
+        try:
+            busy = self.bus.call_sync("org.cheetah.Finder", "/org/cheetah/Finder", "org.cheetah.Part", "Keep", None, None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None).unpack()[0]
+            if not busy: finder = carry.take("finder")
+        except GLib.Error as e: log("the Finder windows are not remembered:", e.message)
+        try: reopen.save(dict(finder=finder, windows=reopen.windows(self.x11, reopen.Programs(), self.windows()[0])))
+        except OSError as e: log("reopening:", e)
 
     def resources(self):
         """For old X programs, which read the resource database."""
@@ -441,9 +473,10 @@ class Session:
         block = next((v for v in self.inhibitors.values() if v[3] & 1), None)
         if block: inv.return_dbus_error("org.cheetah.Session.Blocked", "%s is busy: %s" % (block[1] or "A program", block[2])); return
         self.ending = True; asked, questions, quiet = set(), set(), time.monotonic()
+        self.remember()
 
         def cancel(why):
-            self.ending = False; GLib.timeout_add_seconds(5, self.tick)
+            self.ending = False; GLib.timeout_add_seconds(5, self.tick); reopen.forget()
             inv.return_dbus_error("org.cheetah.Session.Cancelled", why); return False
 
         def ask():

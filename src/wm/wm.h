@@ -307,6 +307,11 @@ void input_init(void);
 void input_apply(void);
 bool input_event(XGenericEventCookie *c);
 
+/* night.c */
+void night_init(void);
+void night_apply(void);
+void night_finish(void);
+
 /* xsettings.c */
 void xsettings_init(void);
 void xsettings_update(void);

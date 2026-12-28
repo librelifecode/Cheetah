@@ -6,6 +6,7 @@ import shutil
 from ..ui import Gdk, Gio, GLib, Gtk, Pango, alert, button, hbox, label, scrolled, spawn, vbox, x11
 from .. import appdb
 from ..apps.sherlock import Search
+from ..config import conf
 from ..sums import work_out
 
 
@@ -246,7 +247,9 @@ def power(shell, mode, countdown=True):
     note = label("", "aqua-small")
     say = lambda: note.set_text("If you do nothing, the computer will %s automatically in %d seconds." % ({"shutdown": "shut down", "restart": "restart", "logout": "log out"}[mode], left[0]))
     if countdown: say()
-    d = alert(None, txt, "", btns, done, icon=icon, extra=note if countdown else None)
+    again = Gtk.CheckButton(label="Reopen windows when logging back in", active=conf.get("session", "reopen"))
+    again.connect("toggled", lambda b: conf.set("session", "reopen", b.get_active()))
+    d = alert(None, txt, "", btns, done, icon=icon, extra=vbox(note, again, spacing=6) if countdown else again)
     d.set_position(Gtk.WindowPosition.CENTER)
     d.set_keep_above(True)
     d.connect("key-press-event", lambda w, e: d.response(btns.index("Cancel") + 1) if e.keyval == Gdk.KEY_Escape else None)
