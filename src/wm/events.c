@@ -34,6 +34,7 @@ static void drag_update(void)
             double f = (double)(px - c->g.x) / MAX(1, c->g.w);
             int gy = py - c->g.y;
             client_zoom(c, false, false);
+            comp_zoom_cancel(c);                         /* it has to follow the pointer at once */
             wm.drag_g = (Rect){ px - (int)(f * c->g.w), py - gy, c->g.w, c->g.h };
             wm.drag_x = px; wm.drag_y = py;
             r = wm.drag_g;
