@@ -254,9 +254,25 @@ static void chain(GstBin *b, const Vec<GstElement *> &v)
 }
 static void ghost(GstBin *b, const char *name, GstElement *e) { auto p = own(gst_element_get_static_pad(e, name)); gst_element_add_pad(GST_ELEMENT(b), gst_ghost_pad_new(name, p)); }
 
+/* NVIDIA's decoders take about a second to load, in every program anew, before the first picture can be shown.
+ * So the others go first; these are still there for what nothing else can play. The registry knows the ranks
+ * without loading the plugin. */
+static void prefer_quick_decoders()
+{
+    GList *all = gst_registry_get_feature_list_by_plugin(gst_registry_get(), "nvcodec");
+    for (GList *l = all; l; l = l->next) {
+        auto *f = GST_PLUGIN_FEATURE(l->data);
+        if (!GST_IS_ELEMENT_FACTORY(f)) continue;
+        const char *kind = gst_element_factory_get_metadata(GST_ELEMENT_FACTORY(f), GST_ELEMENT_METADATA_KLASS);
+        if (kind && strstr(kind, "Decoder") && gst_plugin_feature_get_rank(f) > GST_RANK_MARGINAL) gst_plugin_feature_set_rank(f, GST_RANK_MARGINAL);
+    }
+    gst_plugin_feature_list_free(all);
+}
+
 Engine::Engine(Tell t) : shared(new Shared), teller(std::move(t))
 {
     gst_init(nullptr, nullptr);
+    prefer_quick_decoders();
     shared->e = this; gst_video_info_init(&info);
     build();
 }

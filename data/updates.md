@@ -8,6 +8,7 @@ only, and nothing before the first heading is shown.
 
 - Windows grow and shrink smoothly when you maximize, restore or snap them to a side.
 - Player goes straight to the video view when you open a video, without showing the music view first.
+- Videos open about a second sooner on computers with an NVIDIA card: the processor now decodes them where it can.
 
 ## Version 1.4.8
 
