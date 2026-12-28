@@ -243,6 +243,11 @@ entry.rename { min-height: 16px; padding: 0 3px; margin: 0; border-radius: 0; }
 actionbar > revealer > box, .bottom-bar { padding: 5px 8px; border-top: 1px solid #b9b9b9; background: none; }
 infobar, infobar > revealer > box { padding: 4px 8px; background-color: #fdf6c8; border-bottom: 1px solid #cbbf6c; }
 .sidebar, placessidebar list { background-color: #e6ebf2; } placessidebar row { padding: 3px 6px; }
+.finder-sidebar, .finder-sidebar list { background-color: #e6ebf2; } .finder-sidebar row { padding: 2px 8px; } .finder-sidebar row:hover { background-color: #dbe2ec; }
+.finder-sidebar row:selected { background-color: #3b8736; } .finder-sidebar .heading { font-size: 82%; font-weight: bold; color: #6b7686; padding-top: 6px; }
+.finder-sidebar row button { padding: 0; min-width: 16px; min-height: 16px; }
+.finder-tabs { border-bottom: 1px solid #a9a9a9; background-color: #d4d4d4; } .finder-tabs button { padding: 1px 6px; min-height: 16px; border-radius: 0; }
+.finder-tab { border-right: 1px solid #a9a9a9; } .finder-tab.on { background-color: #f6f6f6; }
 /* file pickers ask for flat symbolic icons here; show the icon theme's own drawings, clear of the label */
 placessidebar .sidebar-icon { -gtk-icon-style: regular; padding-right: 6px; }
 .path-bar button:not(.slider-button) image, pathbar button:not(.slider-button) image { -gtk-icon-style: regular; padding-right: 4px; }
@@ -390,6 +395,8 @@ toolbar, .toolbar { border-bottom-color: #161718; }
 actionbar > revealer > box, .bottom-bar { border-top-color: #47484c; }
 infobar, infobar > revealer > box { color: #f2e9b8; background-color: #4a4426; border-bottom-color: #6a5f2a; }
 .sidebar, placessidebar list { background-color: #25282d; }
+.finder-sidebar, .finder-sidebar list { background-color: #25282d; } .finder-sidebar row:hover { background-color: #30343a; } .finder-sidebar row:selected { background-color: #3b8736; } .finder-sidebar .heading { color: #8f99a8; }
+.finder-tabs { border-color: #161718; background-color: #26272a; } .finder-tab { border-color: #161718; } .finder-tab.on { background-color: #45464a; }
 paned > separator { background-color: #2c2d30; }
 paned.horizontal > separator, paned.vertical > separator { border-color: #161718; }
 calendar { color: #e6e6e8; background-color: #1e1f21; border-color: #47484c; }

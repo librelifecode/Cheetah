@@ -354,6 +354,7 @@ class Login(Pane):
         self.pack_start(hbox(button("Add…", self.add_app), button("Add Command…", self.add_command), self.rm, None), False, False, 0)
         self.line()
         self.pack_start(self.check("welcome", "startup", "Open the welcome window when Cheetah starts"), False, False, 0)
+        self.pack_start(self.check("session", "reopen", "Reopen windows when logging back in"), False, False, 0)
         self.pack_start(self.check("session", "confirm_logout", "Ask before logging out, restarting or shutting down"), False, False, 0)
         self.fill(); self.pick()
 

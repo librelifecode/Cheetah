@@ -3,6 +3,7 @@
  * PDF pages scroll one after another; their text can be searched, selected and copied. Pictures can be
  * turned, cropped, resized, adjusted and exported in another format. The sidebar shows the pages, or the
  * pictures in the folder. */
+#include "markup.h"
 #include "model.h"
 #include "pictures.h"
 #include "viewer.h"
@@ -51,7 +52,20 @@ struct Viewer : Window {
     std::set<int> todo;
     bool drawing = false;
     int watch = 0;
-    struct { BigButton prev, next, left, right, crop, desk, find; } b;
+    struct { BigButton prev, next, left, right, crop, desk, find, mark; } b;
+    /* markup: arrows, highlights and text */
+    marks::Tool tool = marks::NONE;
+    std::optional<marks::Mark> drawn;                      // being dragged out
+    GtkWidget *markbar = nullptr, *tools[3] = {}, *thickness = nullptr, *popover = nullptr;
+    Str inks[3] = { "#e02418", "#ffe838", "#e02418" };      // the colour of each tool: arrow, highlight, text
+    Vec<GtkWidget *> swatches;
+    bool setting = false;                                   // the buttons are being set, not clicked
+    void make_markbar();
+    void act_markup() { set_tool(tool ? marks::NONE : marks::ARROW); }
+    void set_tool(marks::Tool t);
+    marks::Mark new_mark(double x, double y);
+    void place_mark(const marks::Mark &m);
+    void ask_text(GdkEventButton *e);
     GtkWidget *findbar, *query, *found_label, *bar, *area, *sw, *thumbs, *thumb_sw, *side;
 
     Viewer(App *app, const Str &path);
@@ -69,6 +83,7 @@ struct Viewer : Window {
     void add_actions();
     bool load(const Str &p);
     void find_kin(const Str &folder);
+    void tell_document();
     void conf_changed();
     Keep<Picture> take_near(const Str &p);
     void look_ahead(const Str &was);
@@ -127,7 +142,7 @@ struct Viewer : Window {
     void step_back(Past &a, Past &b);
     void turned(GdkPixbufRotation r) { altered(own(gdk_pixbuf_rotate_simple(doc->pb, r))); }
     void act_black_white() { auto pb = own(gdk_pixbuf_copy(doc->pb)); gdk_pixbuf_saturate_and_pixelate(pb, pb, 0, false); altered(pb); }
-    void act_crop() { if (crop && sel) { do_crop(); return; } crop = !crop; sel.reset(); update(); redraw(); }
+    void act_crop() { if (crop && sel) { do_crop(); return; } set_tool(marks::NONE); crop = !crop; sel.reset(); update(); redraw(); }
     void do_crop();
     void act_adjust_size();
     void act_adjust_color();
@@ -160,7 +175,7 @@ struct Preview : DocApp {
                                   { "Next", "win.next" }, { "Previous", "win.previous" }, { "Go to Page…", "win.go-to-page", "<Primary>l" }, nullptr,
                                   { "Full Screen", "win.fullscreen", "<Primary><Shift>f" }, { "Slideshow", "win.slideshow", "<Primary><Alt>p" } } },
                  { "Image", Items{ { "Rotate Left", "win.rotate-left", "<Primary>Left" }, { "Rotate Right", "win.rotate-right", "<Primary>Right" }, nullptr, { "Flip Horizontal", "win.flip-h" }, { "Flip Vertical", "win.flip-v" }, nullptr,
-                                   { "Crop", "win.crop", "<Primary>k" }, { "Adjust Size…", "win.adjust-size" }, { "Adjust Color…", "win.adjust-color" }, { "Make Black and White", "win.black-white" }, nullptr,
+                                   { "Crop", "win.crop", "<Primary>k" }, { "Markup", "win.markup", "<Primary><Shift>a" }, { "Adjust Size…", "win.adjust-size" }, { "Adjust Color…", "win.adjust-color" }, { "Make Black and White", "win.black-white" }, nullptr,
                                    { "Set as Desktop Picture", "win.wallpaper" } } }, WINDOW, HELP };
     }
 
@@ -202,6 +217,7 @@ Viewer::Viewer(App *a, const Str &p) : Window(a, base_name(p), 640, 520), path(p
     t->space(false, true);
     b.left = t->tool("object-rotate-left", "Left", [this] { turned(GDK_PIXBUF_ROTATE_COUNTERCLOCKWISE); }); b.right = t->tool("object-rotate-right", "Right", [this] { turned(GDK_PIXBUF_ROTATE_CLOCKWISE); }); b.crop = t->tool("image-crop", "Crop", [this] { act_crop(); });
     b.desk = t->tool("pref-desktop", "Desktop", [this] { act_wallpaper(); }, 32, "Use this picture as the desktop picture");
+    b.mark = t->tool("edit-markup", "Markup", [this] { act_markup(); }, 32, "Draw arrows, highlights and text on the picture");
     t->space(true);
     b.find = t->tool("system-search", "Search", [this] { act_find(); }); gtk_widget_set_no_show_all(b.find, true);
     t->tool("view-list", "Sidebar", [this] { act_sidebar(); });
@@ -217,6 +233,7 @@ Viewer::Viewer(App *a, const Str &p) : Window(a, base_name(p), 640, 520), path(p
     gtk_container_add(GTK_CONTAINER(findbar), fb);
     pack(box, findbar);
 
+    make_markbar();
     bar = label("", "aqua-small", { .x = .5 }); style(bar, "finder-status");
     pack(box, bar);
     area = mk(GTK_TYPE_DRAWING_AREA, { { "can-focus", true } });
@@ -224,7 +241,13 @@ Viewer::Viewer(App *a, const Str &p) : Window(a, base_name(p), 640, 520), path(p
     on(area, "draw", [this](GtkWidget *, cairo_t *cr) { draw(cr); });
     on(area, "button-press-event", [this](GtkWidget *, GdkEventButton *e) { return press(e); });
     on(area, "motion-notify-event", [this](GtkWidget *, GdkEventMotion *e) { return motion(e); });
-    on(area, "button-release-event", [this] { grip.reset(); selecting = false; });
+    on(area, "button-release-event", [this] {
+        grip.reset(); selecting = false;
+        if (!drawn) return;
+        marks::Mark m = *drawn;
+        drawn.reset();
+        if (std::hypot(m.x1 - m.x0, m.y1 - m.y0) * zoom > 4) place_mark(m); else redraw();      // a mere click draws nothing
+    });
     on(area, "drag-data-get", [this](GtkWidget *, GdkDragContext *, GtkSelectionData *data) {
         Str file = drag_file();
         if (file.empty()) return;
@@ -253,6 +276,7 @@ Viewer::Viewer(App *a, const Str &p) : Window(a, base_name(p), 640, 520), path(p
     takes_files(area, [a](Strs v) { static_cast<Preview *>(a)->open_files(v); });
     on(w, "key-press-event", [this](GtkWidget *, GdkEventKey *e) { return keys(e); });
     if (!load(p)) return;
+    on(w, "realize", [this] { tell_document(); }, true);
     watch = conf.watch([this] { conf_changed(); });
     first_size();
     show_all();
@@ -268,7 +292,7 @@ void Viewer::add_actions()
     act("undo", [this] { step_back(past, future); }); act("redo", [this] { step_back(future, past); });
     act("rotate-left", [this] { turned(GDK_PIXBUF_ROTATE_COUNTERCLOCKWISE); }); act("rotate-right", [this] { turned(GDK_PIXBUF_ROTATE_CLOCKWISE); });
     act("flip-h", [this] { altered(own(gdk_pixbuf_flip(doc->pb, true))); }); act("flip-v", [this] { altered(own(gdk_pixbuf_flip(doc->pb, false))); });
-    act("black-white", [this] { act_black_white(); }); act("crop", [this] { act_crop(); }); act("adjust-size", [this] { act_adjust_size(); }); act("adjust-color", [this] { act_adjust_color(); });
+    act("markup", [this] { act_markup(); }); act("black-white", [this] { act_black_white(); }); act("crop", [this] { act_crop(); }); act("adjust-size", [this] { act_adjust_size(); }); act("adjust-color", [this] { act_adjust_color(); });
     act("save", [this] { act_save(); }); act("save-as", [this] { act_export(nullptr, true); }); act("export", [this] { act_export(); });
     act("wallpaper", [this] { act_wallpaper(); }); act("trash", [this] { act_trash(); }); act("print", [this] { act_print(); });
     act("reveal", [this] { if (!finder("ShowItems")) spawn({ "cheetah-finder", "--reveal", path }); }); act("info", [this] { finder("ShowItemProperties"); });
@@ -284,11 +308,11 @@ bool Viewer::load(const Str &p)
     } catch (const Trouble &e) { alert(gtk_widget_get_visible(widget()) ? w : nullptr, fmt("“%s” could not be opened.", base_name(p)), e.what()); return false; }
     stop(anim_id);
     Str was = path;
-    doc = fresh; path = p; page = 1; sel.reset(); crop = false; tsel.reset(); past.clear(); future.clear();
+    doc = fresh; path = p; page = 1; sel.reset(); crop = false; drawn.reset(); if (popover) gtk_widget_destroy(popover); if (fresh->pdf() || fresh->anim) set_tool(marks::NONE); tsel.reset(); past.clear(); future.clear();
     shown_zoom = 0;
     if (pdf() && doc->pages <= 400) paper().read_text([a = Ref<GtkWidget>(area)] { gtk_widget_queue_draw(a); });
     found.clear(); at_found = -1;
-    title(base_name(p)); static_cast<Preview *>(app)->remember(p); set_modified(false);
+    title(base_name(p)); static_cast<Preview *>(app)->remember(p); set_modified(false); tell_document();
     Str folder = dir_name(p);
     bool same = !kin.empty() && has(kin, p);
     if (!same) find_kin(folder.empty() ? "." : folder);
@@ -299,6 +323,15 @@ bool Viewer::load(const Str &p)
     if (finding()) { if (pdf()) search(); else close_find(); }
     update();
     return true;
+}
+
+/* On the window, for the session: it opens the document again at the next login. */
+void Viewer::tell_document()
+{
+    GdkWindow *g = gtk_widget_get_window(widget());
+    if (!g) return;                                                     // the realize handler calls again
+    Str full = take(g_canonicalize_filename(path.c_str(), nullptr));
+    gdk_property_change(g, gdk_atom_intern_static_string("_CHEETAH_DOCUMENT"), gdk_atom_intern_static_string("UTF8_STRING"), 8, GDK_PROP_MODE_REPLACE, (const guchar *)full.data(), (int)full.size());
 }
 
 /* The pictures beside this one, in the order in which the Finder shows them. */
@@ -379,9 +412,9 @@ void Viewer::update()
     if (!doc) return;
     bool p = pdf();
     gtk_widget_set_sensitive(b.prev, p ? page > 1 : kin.size() > 1); gtk_widget_set_sensitive(b.next, p ? page < doc->pages : kin.size() > 1);
-    for (auto *x : { &b.left, &b.right, &b.crop, &b.desk }) gtk_widget_set_sensitive(*x, !p);
+    for (auto *x : { &b.left, &b.right, &b.crop, &b.desk, &b.mark }) gtk_widget_set_sensitive(*x, !p);
     show(b.find, p);
-    for (auto *n : { "rotate-left", "rotate-right", "flip-h", "flip-v", "crop", "save", "save-as", "wallpaper", "adjust-size", "adjust-color", "black-white" }) enable(n, !p);
+    for (auto *n : { "rotate-left", "rotate-right", "flip-h", "flip-v", "crop", "save", "save-as", "wallpaper", "adjust-size", "adjust-color", "black-white", "markup" }) enable(n, !p);
     enable("undo", !past.empty()); enable("redo", !future.empty());
     for (auto *n : { "find", "find-next", "find-previous", "go-to-page" }) enable(n, p);
     Str z = fmt("%d%%", nearest(zoom * 100));
@@ -390,7 +423,8 @@ void Viewer::update()
         if (tsel) extra = fmt(" — %d words selected", tsel_count());
         else if (!found.empty()) extra = fmt(" — %d found", found.size());
         set_label(bar, fmt("Page %d of %d — %s%s", page, doc->pages, z, extra));
-    } else if (crop) set_label(bar, "Drag over the part to keep, then press Return. Escape cancels.");
+    } else if (tool) set_label(bar, tool == marks::TEXT ? "Click where the text should start. Escape ends markup." : tool == marks::HIGHLIGHT ? "Drag over what to highlight. Escape ends markup." : "Drag from the tail of the arrow to its point. Escape ends markup.");
+    else if (crop) set_label(bar, "Drag over the part to keep, then press Return. Escape cancels.");
     else {
         int64_t n = file_size(path);
         int at = place();
@@ -463,6 +497,7 @@ void Viewer::draw(cairo_t *cr)
     }
     cairo_save(cr); cairo_translate(cr, ox, oy); doc->paint(cr, page, zoom, [a = Ref<GtkWidget>(area)] { gtk_widget_queue_draw(a); }); cairo_restore(cr);
     if (pdf()) draw_marks(cr, ox, oy);
+    if (drawn) { cairo_save(cr); cairo_translate(cr, ox, oy); cairo_scale(cr, zoom, zoom); cairo_rectangle(cr, 0, 0, doc->size.w, doc->size.h); cairo_clip(cr); marks::paint(cr, *drawn); cairo_restore(cr); }
     if (crop && sel) {
         auto [x0, y0, x1, y1] = box_();
         double z = zoom;
@@ -622,6 +657,12 @@ bool Viewer::press(GdkEventButton *e)
     if (e->button == 3) { context_menu(e); return true; }
     if (e->button == 8 || e->button == 9) { turn(e->button == 8 ? -1 : 1); return true; }
     if (e->button != 1) return false;
+    if (tool && !pdf()) {
+        if (e->type != GDK_BUTTON_PRESS) return true;
+        if (tool == marks::TEXT) ask_text(e);
+        else { auto [x, y] = doc_point(e->x, e->y); drawn = new_mark(x, y); }
+        return true;
+    }
     if (pdf() && paper().words) {
         auto hit = word_at(doc_point(e->x, e->y));
         if (e->type == GDK_2BUTTON_PRESS && hit) { tsel = { *hit, *hit }; redraw(); update(); return true; }
@@ -686,6 +727,7 @@ bool Viewer::motion(GdkEventMotion *e)
         }
         return false;
     }
+    if (drawn) { auto [x, y] = doc_point(e->x, e->y); drawn->x1 = x; drawn->y1 = y; redraw(); return true; }
     if (selecting) {
         auto hit = word_at(doc_point(e->x, e->y), true);
         if (hit && tsel && *hit != tsel->second) { tsel->second = *hit; redraw(); update(); }
@@ -713,8 +755,10 @@ bool Viewer::keys(GdkEventKey *e)
     Str k = key_name(e->keyval);
     if (e->state & gtk_accelerator_get_default_mod_mask() & ~GDK_SHIFT_MASK) return false;
     if (gtk_widget_has_focus(query)) return false;
+    if (popover) return false;
     if (k == "Escape") {
-        if (crop) { crop = false; sel.reset(); update(); redraw(); }
+        if (tool) set_tool(marks::NONE);
+        else if (crop) { crop = false; sel.reset(); update(); redraw(); }
         else if (finding()) close_find();
         else if (tsel) { tsel.reset(); redraw(); update(); }
         else if (full) act_fullscreen();
@@ -893,6 +937,96 @@ void Viewer::step_back(Past &a, Past &b)
     if (a.empty()) return;
     auto last = a.back();
     a.pop_back(); b.emplace_back(doc->pb, modified); changed(last.first, last.second);
+}
+
+/* ---- markup ---- */
+void Viewer::make_markbar()
+{
+    markbar = mk(GTK_TYPE_REVEALER, { { "transition-type", GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN } });
+    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    static const char *const NAMES[] = { "Arrow", "Highlight", "Text" };
+    for (int k = 0; k < 3; k++) {
+        tools[k] = gtk_toggle_button_new_with_label(NAMES[k]);
+        on(tools[k], "clicked", [this, k] { if (setting) return; if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(tools[k]))) set_tool(marks::Tool(k + 1)); else if (tool == k + 1) set_tool(marks::Tool(k + 1)); });
+        pack(row, tools[k]);
+    }
+    GtkWidget *colours = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
+    margins(colours, 10, 10, -1, -1);
+    static const std::pair<const char *, const char *> INKS[] = { { "#e02418", "Red" }, { "#ffe838", "Yellow" }, { "#38b838", "Green" }, { "#2468e0", "Blue" }, { "#101010", "Black" }, { "#ffffff", "White" } };
+    for (auto &[ink, name] : INKS) {
+        GtkWidget *s = gtk_toggle_button_new(), *dot = gtk_drawing_area_new();
+        gtk_widget_set_size_request(dot, 14, 14);
+        on(dot, "draw", [ink = ink](GtkWidget *, cairo_t *cr) { rgb(cr, hex(ink)); cairo_arc(cr, 7, 7, 6.5, 0, 2 * G_PI); cairo_fill_preserve(cr); cairo_set_source_rgba(cr, 0, 0, 0, .45); cairo_set_line_width(cr, 1); cairo_stroke(cr); });
+        gtk_container_add(GTK_CONTAINER(s), dot);
+        gtk_widget_set_tooltip_text(s, name);
+        on(s, "clicked", [this, ink = ink] { if (setting) return; if (tool) inks[tool - 1] = ink; set_tool(tool); });
+        g_object_set_data(G_OBJECT(s), "ink", (gpointer)ink);
+        swatches.push_back(s);
+        pack(colours, s);
+    }
+    pack(row, colours);
+    thickness = combo();
+    add(thickness, "1", "Fine"); add(thickness, "2", "Medium"); add(thickness, "4", "Bold");
+    pick(thickness, "2");
+    pack(row, thickness);
+    pack_end(row, button("Done", [this] { set_tool(marks::NONE); }));
+    margins(row, 8, 8, 4, 4);
+    gtk_container_add(GTK_CONTAINER(markbar), row);
+    pack(box, markbar);
+}
+
+/* Also used to make the buttons show the tool and its colour again. */
+void Viewer::set_tool(marks::Tool t)
+{
+    if (setting || !markbar) return;
+    if (t && (!doc || pdf() || doc->anim)) { if (doc && doc->anim) say("Moving pictures cannot be marked."); t = marks::NONE; }
+    setting = true;
+    if (t) { crop = false; sel.reset(); }
+    tool = t; drawn.reset();
+    for (int k = 0; k < 3; k++) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tools[k]), t == k + 1);
+    for (auto *s : swatches) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(s), t && inks[t - 1] == (const char *)g_object_get_data(G_OBJECT(s), "ink"));
+    setting = false;
+    gtk_revealer_set_reveal_child(GTK_REVEALER(markbar), t != marks::NONE);
+    if (GdkWindow *g = gtk_widget_get_window(area)) {
+        auto c = own(t ? gdk_cursor_new_from_name(gtk_widget_get_display(widget()), t == marks::TEXT ? "text" : "crosshair") : nullptr);
+        gdk_window_set_cursor(g, c);
+    }
+    update(); redraw();
+}
+
+/* Sized for the picture, so that it looks the same on a small one and a large one. */
+marks::Mark Viewer::new_mark(double x, double y)
+{
+    double unit = MAX(1.5, MIN(doc->size.w, doc->size.h) / 200);
+    return { tool, x, y, x, y, hex(inks[tool - 1]), unit * atoi(picked(thickness).c_str()), "" };
+}
+
+void Viewer::place_mark(const marks::Mark &m)
+{
+    if (auto pb = marks::marked(doc->pb, m)) altered(pb); else say("This picture is too large to draw on.");
+}
+
+void Viewer::ask_text(GdkEventButton *e)
+{
+    if (popover) gtk_widget_destroy(popover);
+    auto [x, y] = doc_point(e->x, e->y);
+    marks::Mark m = new_mark(x, y);
+    popover = gtk_popover_new(area);
+    GdkRectangle at{ (int)e->x, (int)e->y, 1, 1 };
+    gtk_popover_set_pointing_to(GTK_POPOVER(popover), &at);
+    GtkWidget *entry = mk(GTK_TYPE_ENTRY, { { "placeholder-text", "Type, then press Return" }, { "width-chars", 26 } });
+    margins(entry, 6, 6, 6, 6);
+    gtk_container_add(GTK_CONTAINER(popover), entry);
+    on(entry, "activate", [this, m, entry] {
+        marks::Mark done = m;
+        done.text = entry_text(entry);
+        gtk_widget_destroy(popover);
+        if (!done.text.empty()) place_mark(done);
+    });
+    on(popover, "closed", [this](GtkWidget *p) { idle([me = Keep<Viewer>(this), p = Ref<GtkWidget>(p)] { if (me->popover == p.p) gtk_widget_destroy(me->popover); }); });
+    on(popover, "destroy", [this](GtkWidget *p) { if (popover == p) popover = nullptr; });
+    gtk_widget_show_all(popover);
+    gtk_widget_grab_focus(entry);
 }
 
 void Viewer::do_crop()

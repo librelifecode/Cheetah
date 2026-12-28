@@ -494,7 +494,7 @@ Column::Column(ColumnView *v, const Str &u) : view(v), uri(u)
 void Column::filled(model::Folder *f)
 {
     if (rows->gone || view->gone || rows->edited) return;
-    rows->put(model::ordered(f->shown(), view->host->sorting()));
+    rows->put(view->host->narrowed(f, model::ordered(f->shown(), view->host->sorting())));
     if (!want.empty() && rows->iters.count(want)) { Str u = std::exchange(want, ""); rows->select({ u }, true, false); }
     view->host->folder_changed(f);
 }

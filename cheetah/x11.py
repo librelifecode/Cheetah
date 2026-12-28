@@ -65,6 +65,12 @@ def set_longs(win, name, values, kind="CARDINAL"):
     with _trap(): _x.XChangeProperty(_dpy, win, atom(name), atom(kind), 32, 0, ctypes.cast(a, _P), len(values))
 
 
+def set_text(win, name, value):
+    if not _dpy or not win: return
+    b = value.encode("utf-8", "surrogateescape")
+    with _trap(): _x.XChangeProperty(_dpy, win, atom(name), atom("UTF8_STRING"), 8, 0, ctypes.cast(ctypes.c_char_p(b), _P), len(b))
+
+
 def delete(win, name):
     if _dpy:
         with _trap(): _x.XDeleteProperty(_dpy, win, atom(name))

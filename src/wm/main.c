@@ -249,6 +249,7 @@ int main(int argc, char **argv)
     if (was && client_visible(was)) client_activate(was, wm.last_time);
     if (!wm.focus) XSetInputFocus(wm.dpy, wm.root, RevertToPointerRoot, CurrentTime);
     config_watch();
+    night_init();
 
     XSource *xs = (XSource *)g_source_new(&xs_funcs, sizeof(XSource));
     xs->pfd.fd = ConnectionNumber(wm.dpy);
@@ -265,6 +266,7 @@ int main(int argc, char **argv)
     unsigned long last = wm.focus ? wm.focus->win : None;
     while (wm.stack) client_unmanage(wm.stack->data, false);
     comp_finish();
+    night_finish();
     XChangeProperty(wm.dpy, wm.root, A(_NET_ACTIVE_WINDOW), XA_WINDOW, 32, PropModeReplace, (unsigned char *)&last, 1);
     XSetInputFocus(wm.dpy, PointerRoot, RevertToPointerRoot, CurrentTime);
     XCloseDisplay(wm.dpy);

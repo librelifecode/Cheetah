@@ -88,12 +88,12 @@ It has its own settings there, and sleep, restart and network changes are only p
 |---|---|
 | xfwm4 | `cheetah-wm`: window manager and compositor with shadows, sheets, the genie effect, Exposé, workspaces, tiling, live resizing |
 | xfce4-panel | the menu bar, with the front program's menus, status items and tray icons; and the magnifying Dock |
-| xfdesktop, Thunar | the Finder: icons, lists and columns, Quick Look, Trash, undo, disks and servers, renaming many files; archives in ZIP, 7-Zip and tar (gzip, bzip2, xz, Zstandard), with passwords, and a look inside them; pictures converted to PNG, JPEG, WebP, TIFF and more from the menu |
+| xfdesktop, Thunar | the Finder: icons, lists and columns, a sidebar, tabs, a filter box, Quick Look, Trash, undo, disks and servers, renaming many files; archives in ZIP, 7-Zip and tar (gzip, bzip2, xz, Zstandard), with passwords, and a look inside them; pictures converted to PNG, JPEG, WebP, TIFF and more from the menu |
 | xfce4-settings | System Preferences, 24 panes, light or dark, from displays and sound to printers, Bluetooth, sharing and universal access, with search and a toolbar you arrange |
-| xfce4-session, light-locker | `cheetah-session` and `cheetah-lock`: login, autostart, idle, sleep, screen savers, lock screen |
+| xfce4-session, light-locker | `cheetah-session` and `cheetah-lock`: login, autostart, reopening windows, idle, sleep, screen savers, lock screen; night light in the window manager |
 | xfce4-notifyd, polkit agent | notifications and administrator password dialogs, built in |
 | appfinder, whiskermenu | Launchpad (F4, the Dock or a hot corner): every program in pages of big icons, with folders, search and several moved at once; Sherlock and the launcher (Super+Space) |
-| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, languages, subtitles, frame by frame), from your disks, from an address on the web, or from pages such as YouTube's through yt-dlp; Preview for pictures (desktop picture, size, colour, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
+| mousepad, terminal, ristretto, parole, a PDF viewer | TextEdit, Terminal; Player for music (playlists, gapless, shuffle, visualizer) and movies (full screen, languages, subtitles, frame by frame), from your disks, from an address on the web, or from pages such as YouTube's through yt-dlp; Preview for pictures (desktop picture, size, colour, markup with arrows, highlights and text, export to other formats) and PDF documents (every page in one scroll, thumbnails, search, copying text) |
 | taskmanager, screenshooter, xarchiver | Process Viewer, Grab (pictures and movies of the screen), Expander (expand, or browse an archive and take out only what you need) |
 | orage, gnome-calendar | Calendar: day, week and month, repeating events, reminders, CalDAV accounts (Nextcloud, Fastmail, iCloud, Posteo, your own), subscriptions and `.ics` files |
 | xfce4-dict | Dictionary: installed dictionaries and thesaurus, or a server such as dict.org if you allow it |

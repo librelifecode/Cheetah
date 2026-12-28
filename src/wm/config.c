@@ -111,6 +111,7 @@ static gboolean do_reload(gpointer data)
         return G_SOURCE_REMOVE;
     }
     xsettings_update();
+    night_apply();
     input_apply();
     keys_grab();
     if ((int)wm.desktop >= wm.cfg.workspaces) set_desktop(wm.cfg.workspaces - 1);

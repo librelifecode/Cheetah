@@ -519,7 +519,7 @@ Items Finding::context_menu(const List &l)
     auto any = [&](auto f) { return std::any_of(l.begin(), l.end(), f); };
     bool real = all([](auto &i) { return i->real(); });
     Items spec{ { "Open", "win.open" } };
-    if (n == 1 && l[0]->is_dir && !l[0]->app) spec.push_back({ "Open in New Window", "win.open-new" });
+    if (n == 1 && l[0]->is_dir && !l[0]->app) { if (!is_desktop()) spec.push_back({ "Open in New Tab", "win.open-tab" }); spec.push_back({ "Open in New Window", "win.open-new" }); }
     if (real && !any([](auto &i) { return i->is_dir; })) if (auto m = open_with_menu(l)) spec.push_back({ "Open With", G_MENU_MODEL(m.p) });
     spec = spec + Items{ nullptr, { "Quick Look", "win.quick-look" }, { "Show Info", "win.info" } };
     if (any([](auto &i) { return i->mount || i->volume; })) { if (any([](auto &i) { return (bool)i->mount; })) spec.push_back({ "Eject", "win.eject" }); return spec; }

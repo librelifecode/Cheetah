@@ -91,6 +91,7 @@ ALIASES = {
     "pref-windows": "preferences-system-windows",
     "dialog-warning-aqua": "dialog-warning",
     "edit-delete-aqua": "user-trash edit-clear",
+    "edit-markup": "accessories-text-editor document-edit gtk-edit",
     "changes-prevent-aqua": "dialog-password",
     # the programs Debian adds
     "org.gnome.Logs": "gnome-logs logviewer utilities-log-viewer",
