@@ -37,6 +37,7 @@ struct Viewer : Window {
     std::optional<std::pair<Hit, Hit>> tsel;
     guint slides = 0, anim_id = 0;
     Strs kin;
+    Strs given;                                                         // the order Photos shows its pictures in, if it opened this one
     model::Sorting sorted_by;
     Vec<Found> found;
     int at_found = -1;
@@ -68,7 +69,8 @@ struct Viewer : Window {
     void ask_text(GdkEventButton *e);
     GtkWidget *findbar, *query, *found_label, *bar, *area, *sw, *thumbs, *thumb_sw, *side;
 
-    Viewer(App *app, const Str &path);
+    Viewer(App *app, const Str &path, const Strs &given = {});
+    void follow(const Strs &order);
     void destroyed() override { stop(anim_id); stop(slides); conf.unwatch(watch); doc = nullptr; todo.clear(); }
     bool pdf() const { return doc && doc->pdf(); }
     Pdf &paper() const { return static_cast<Pdf &>(*doc); }
@@ -192,22 +194,33 @@ struct Preview : DocApp {
         gtk_window_present(GTK_WINDOW(d));
     }
 
-    void open_files(const Strs &paths, const Strs & = {}) override
+    /* The pictures in the order Photos shows them, from the file it names with --order=. */
+    static Strs order_from(const Strs &options)
     {
+        for (auto &o : options) if (o.starts_with("--order=")) {
+            try { Strs out; for (auto &p : split(read_file(o.substr(8)), View("\0", 1))) if (!p.empty()) out.push_back(p); return out; }
+            catch (const Trouble &) {}
+        }
+        return {};
+    }
+
+    void open_files(const Strs &paths, const Strs &options = {}) override
+    {
+        Strs order = order_from(options);
         for (size_t i = 0; i < paths.size() && i < 20; i++) {
             if (is_dir(paths[i])) continue;
             Viewer *w = nullptr;
             for (auto *x : own_windows()) if (auto *v = dynamic_cast<Viewer *>(x); v && v->path == paths[i]) { w = v; break; }
             if (!w) {
-                w = new Viewer(this, paths[i]);
+                w = new Viewer(this, paths[i], order);
                 if (!w->doc) { w->destroy(); continue; }
-            }
+            } else w->follow(order);
             gtk_window_present_with_time(w->w, gtk_get_current_event_time());
         }
     }
 };
 
-Viewer::Viewer(App *a, const Str &p) : Window(a, base_name(p), 640, 520), path(p)
+Viewer::Viewer(App *a, const Str &p, const Strs &order) : Window(a, base_name(p), 640, 520), path(p), given(order)
 {
     add_actions();
     Toolbar *t = add_toolbar();
@@ -334,13 +347,25 @@ void Viewer::tell_document()
     gdk_property_change(g, gdk_atom_intern_static_string("_CHEETAH_DOCUMENT"), gdk_atom_intern_static_string("UTF8_STRING"), 8, GDK_PROP_MODE_REPLACE, (const guchar *)full.data(), (int)full.size());
 }
 
-/* The pictures beside this one, in the order in which the Finder shows them. */
+/* The pictures beside this one: as Photos showed them, or else its folder in the order in which the Finder shows it. */
 void Viewer::find_kin(const Str &folder)
 {
+    if (has(given, path)) { kin = given; return; }
+    given.clear();
     auto &kinds = pictures::readable_types();
     sorted_by = model::sorting();
     try { kin = model::files_in(folder, [&](const Str &n) { return !n.starts_with(".") && kinds.contains(guess(n)); }); }
     catch (const Trouble &) { kin = { path }; }
+}
+
+/* Opened again, from Photos or from somewhere else: previous and next go by where it came from. */
+void Viewer::follow(const Strs &order)
+{
+    if (!doc || pdf() || order == given) return;
+    given = order;
+    Str folder = dir_name(path);
+    find_kin(folder.empty() ? "." : folder);
+    fill_thumbs(); look_ahead(path); update();
 }
 
 /* The Finder sorts differently now, and so do we. */
