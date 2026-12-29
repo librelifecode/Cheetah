@@ -4,7 +4,7 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
-## After version 1.4.9
+## Version 1.5.0
 
 - Signal, Chrome, VS Code and other programs like them can use your keyring again. Log out and back in after updating.
 - Cheetah Help no longer opens as a blank white page on computers with some graphics drivers, such as NVIDIA's.
