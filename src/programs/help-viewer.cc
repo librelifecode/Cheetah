@@ -19,6 +19,9 @@ namespace wk {
 WEBKIT(DECLARE)
 static bool load()
 {
+    // WebKit's DMA-BUF renderer leaves the window blank with some graphics drivers, NVIDIA's among them.
+    // A page of text gains nothing from it, so it is off unless the variable is already set.
+    g_setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", false);
     void *h = dlopen("libwebkit2gtk-4.1.so.0", RTLD_NOW | RTLD_GLOBAL);
     if (!h) return false;
 #define FIND(f) if (!(f = (decltype(f))dlsym(h, #f))) return false;
