@@ -1,4 +1,4 @@
-/* Compositor: XRender painting, drop shadows, genie, sheets and fades.
+/* Compositor: XRender painting, drop shadows, genie, sheets, fades and closing windows.
  *
  * All children of the root are redirected and painted into a back buffer that
  * is copied to the composite overlay window. libXpresent, if it can be loaded,
@@ -33,10 +33,13 @@ typedef struct Win {
     int small_w, small_h, small_kind;
 } Win;
 
-typedef enum { G_FADE, G_GENIE_OUT, G_GENIE_IN, G_SHEET_OUT, G_ZOOM } GhostKind;
+typedef enum { G_FADE, G_GENIE_OUT, G_GENIE_IN, G_SHEET_OUT, G_ZOOM, G_CLOSE } GhostKind;
 typedef struct {
     GhostKind kind;
     Window client, icon_win;
+    Window under;               /* G_CLOSE: the frame it was behind, None when it was in front */
+    int shadow;                 /* G_CLOSE: its shadow, fades with it */
+    bool painted;               /* G_CLOSE: drawn in this frame already */
     Pixmap pix;
     Picture pict;
     Rect g, to, last;           /* last: area painted in the previous frame */
@@ -212,7 +215,7 @@ static void shadows_init(void)
     }
 }
 
-static void paint_shadow(Win *w, int oy)
+static void paint_shadow_with(Win *w, int oy, Picture ink)
 {
     Shadow *s = &shadows[w->shadow];
     int e = s->e, c = 2 * e, x = w->g.x - e, y = w->g.y - e + s->dy + oy, W = w->g.w + 2 * e, H = w->g.h + 2 * e;
@@ -224,11 +227,11 @@ static void paint_shadow(Win *w, int oy)
             g_free(px);
             w->small_w = w->g.w; w->small_h = w->g.h; w->small_kind = w->shadow;
         }
-        XRenderComposite(wm.dpy, PictOpOver, black, w->small_pict, buf, 0, 0, 0, 0, x, y, W, H);
+        XRenderComposite(wm.dpy, PictOpOver, ink, w->small_pict, buf, 0, 0, 0, 0, x, y, W, H);
         return;
     }
     int far = 2 * e + 1;                               /* where the far corners start in the tile */
-#define PART(m, mx, my, dx, dy_, pw, ph) XRenderComposite(wm.dpy, PictOpOver, black, m, buf, 0, 0, mx, my, dx, dy_, pw, ph)
+#define PART(m, mx, my, dx, dy_, pw, ph) XRenderComposite(wm.dpy, PictOpOver, ink, m, buf, 0, 0, mx, my, dx, dy_, pw, ph)
     PART(s->corner, 0, 0, x, y, c, c);
     PART(s->corner, far, 0, x + W - c, y, c, c);
     PART(s->corner, 0, far, x, y + H - c, c, c);
@@ -243,6 +246,8 @@ static void paint_shadow(Win *w, int oy)
     }
 #undef PART
 }
+
+static void paint_shadow(Win *w, int oy) { paint_shadow_with(w, oy, black); }
 
 /* ---- window records -------------------------------------------------------------- */
 
@@ -422,6 +427,8 @@ static void free_snap(Snap *s)
 
 static void scale_picture(Picture p, double sx, double sy, double ox, double oy, const char *filter);
 static Picture alpha_picture(double a);
+static double smooth(double t);
+static XserverRegion rects_region(Rect *r, int n);
 
 static Ghost *zoom_ghost(Client *c)
 {
@@ -563,6 +570,91 @@ void comp_sheet_out(Client *c)
     if (w && w->mapped) add_ghost(G_SHEET_OUT, w, 200);
 }
 
+/* ---- closing: the last picture of the window leaves in the way that was chosen ---- */
+
+/* Call while the frame is still there. */
+void comp_close(Client *c)
+{
+    const char *how = wm.cfg.close_effect;
+    Win *w = on && wm.cfg.animations && strcmp(how, "none") ? find(c->frame) : NULL;
+    if (!w || !w->mapped || expose_showing()) return;
+    if (c->type != T_NORMAL && c->type != T_DIALOG && c->type != T_UTILITY) return;
+    comp_zoom_cancel(c);
+    Window under = None;                               /* the nearest window above it keeps covering it */
+    for (GList *l = g_list_find(wins, w)->prev; l && !under; l = l->prev) {
+        Win *a = l->data;
+        if (a->mapped && a->client) under = a->id;
+    }
+    int shadow = w->shadow;
+    Ghost *g = add_ghost(G_CLOSE, w, !strcmp(how, "off") ? 320 : !strcmp(how, "fall") ? 300 : !strcmp(how, "shrink") ? 220 : 180);
+    if (!g) return;
+    g->under = under;
+    g->shadow = shadow;
+    w->mapped = false;                                 /* nothing more to paint there */
+}
+
+/* Where the picture is at time t (0 to 1), and how solid. */
+static Rect close_rect(Ghost *g, double t, double *alpha)
+{
+    const char *how = wm.cfg.close_effect;
+    Rect r = g->g;
+    double w = r.w, h = r.h, down = 0;
+    t = CLAMP(t, 0, 1);
+    *alpha = 1 - t;
+    if (!strcmp(how, "shrink")) {
+        double k = 1 - 0.4 * ease(t);
+        w *= k; h *= k;
+    } else if (!strcmp(how, "fall")) {                 /* drops faster and faster */
+        double k = 1 - 0.12 * t;
+        w *= k; h *= k;
+        down = MAX(120, r.h * 0.5) * t * t;
+        *alpha = 1 - t * t;
+    } else if (!strcmp(how, "off")) {                  /* an old television: to a line, then to nothing */
+        if (t < 0.6) { h = MAX(3, h * (1 - ease(t / 0.6))); *alpha = 1; }
+        else { double u = (t - 0.6) / 0.4; h = 3; w *= 1 - smooth(u); *alpha = 1 - u * u; }
+    }
+    return (Rect){ (int)lround(r.x + (r.w - w) / 2), (int)lround(r.y + (r.h - h) / 2 + down),
+                   MAX(1, (int)lround(w)), MAX(1, (int)lround(h)) };
+}
+
+static void paint_close(Ghost *g, XserverRegion region, gint64 now)
+{
+    double alpha;
+    Rect r = close_rect(g, (now - g->start) / g->dur, &alpha);
+    alpha *= g->opacity;
+    XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, region);
+    Picture m = alpha_picture(alpha);
+    if (g->shadow && r.w >= 2 * shadows[g->shadow].e && r.h >= 2 * shadows[g->shadow].e) {
+        Win as = { .g = r, .shadow = g->shadow };      /* large enough to need no picture of its own */
+        int q = 7;                                     /* not under the window: it would show through */
+        Rect hole[2] = { { r.x + q, r.y + 1, r.w - 2 * q, r.h - 2 }, { r.x + 1, r.y + q, r.w - 2, r.h - 2 * q } };
+        XserverRegion h = rects_region(hole, 2), around = XFixesCreateRegion(wm.dpy, NULL, 0);
+        XFixesSubtractRegion(wm.dpy, around, region, h);
+        XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, around);
+        paint_shadow_with(&as, 0, m);
+        XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, region);
+        XFixesDestroyRegion(wm.dpy, h);
+        XFixesDestroyRegion(wm.dpy, around);
+    }
+    scale_picture(g->pict, (double)g->g.w / r.w, (double)g->g.h / r.h, 0, 0, FilterBilinear);
+    XRenderComposite(wm.dpy, PictOpOver, g->pict, m, buf, 0, 0, 0, 0, r.x, r.y, r.w, r.h);
+    XRenderFreePicture(wm.dpy, m);
+    int e = 40;                                        /* room for the shadow */
+    int x0 = MIN(g->g.x, r.x) - e, y0 = MIN(g->g.y, r.y) - e;
+    int x1 = MAX(g->g.x + g->g.w, r.x + r.w) + e, y1 = MAX(g->g.y + g->g.h, r.y + r.h) + e;
+    g->last = (Rect){ x0, y0, x1 - x0, y1 - y0 };
+    g->painted = true;
+}
+
+/* Those that were behind the window id; None for all that have not been drawn. */
+static void paint_closing(Window id, XserverRegion region, gint64 now)
+{
+    for (GList *l = ghosts; l; l = l->next) {
+        Ghost *g = l->data;
+        if (g->kind == G_CLOSE && !g->painted && (!id || g->under == id)) paint_close(g, region, now);
+    }
+}
+
 void comp_forget_client(Client *c)
 {
     if (!on) return;
@@ -692,7 +784,7 @@ static void paint_ghosts(bool genies, XserverRegion region, gint64 now)
     for (GList *l = ghosts; l; l = l->next) {
         Ghost *g = l->data;
         bool genie = g->kind == G_GENIE_OUT || g->kind == G_GENIE_IN;
-        if (genie != genies || g->kind == G_ZOOM) continue;     /* zooms are painted at their window's height */
+        if (genie != genies || g->kind == G_ZOOM || g->kind == G_CLOSE) continue;     /* painted at their window's height */
         double t = CLAMP((now - g->start) / g->dur, 0, 1);
         XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, region);
         if (genie) {
@@ -935,9 +1027,11 @@ static void paint(void)
     if (!spread) paint_root(region);
     /* back to front: paint it */
     bool genied = !ghosts;
+    for (GList *l = ghosts; l; l = l->next) ((Ghost *)l->data)->painted = false;
     for (GList *l = spread ? NULL : g_list_last(wins); l; l = l->prev) {
         Win *w = l->data;
         if (!genied && w->client && w->client->type == T_DOCK) { paint_ghosts(true, full, now); genied = true; }
+        if (ghosts && w->mapped) paint_closing(w->id, full, now);
         Ghost *z = w->mapped ? zoom_ghost(w->client) : NULL;
         if (z) paint_zoom(z, w, full, now);
         if (!w->clip) continue;
@@ -947,6 +1041,7 @@ static void paint(void)
     }
     if (!genied) paint_ghosts(true, full, now);
     if (ghosts) paint_ghosts(false, full, now);
+    if (ghosts) paint_closing(None, full, now);
     if (has_preview) {
         XFixesSetPictureClipRegion(wm.dpy, buf, 0, 0, full);
         Rect r = preview;

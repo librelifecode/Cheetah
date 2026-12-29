@@ -879,10 +879,21 @@ struct Photos : Window {
         gtk_widget_show_all(d);
     }
 
+    /* What Preview's previous and next go through: the pictures on screen, in their order. */
+    Str write_order()
+    {
+        Str list, file = path_join(g_get_user_runtime_dir(), "cheetah-photos-order");
+        for (auto &k : keys) if (!photolib::is_movie(k)) { list += lib->path(k); list += '\0'; }
+        try { replace_file(file, list); } catch (const Trouble &) { return ""; }
+        return file;
+    }
+
     void open_item(const Str &k)
     {
         if (device) { gtk_icon_view_unselect_all(GTK_ICON_VIEW(grid)); select_path(paths.at(k)); import_device(true); return; }
-        if (!spawn({ photolib::is_movie(k) ? "cheetah-player" : "cheetah-preview", lib->path(k) })) alert(this, fmt("“%s” could not be opened.", base_name(k)));
+        Strs argv{ photolib::is_movie(k) ? "cheetah-player" : "cheetah-preview", lib->path(k) };
+        if (!photolib::is_movie(k)) if (Str order = write_order(); !order.empty()) argv.insert(argv.begin() + 1, "--order=" + order);
+        if (!spawn(argv)) alert(this, fmt("“%s” could not be opened.", base_name(k)));
     }
     void open() { Strs m = mine(); for (size_t n = 0; n < m.size() && n < 10; n++) open_item(m[n]); }
 

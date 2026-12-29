@@ -345,7 +345,7 @@ class UniversalAccess(Pane):
             f = lambda: b.set_active(conf.get("appearance", "theme") == "HighContrast"); f(); self.syncs.append(f)
             b.connect("toggled", lambda b: self.put("appearance", "theme", "HighContrast" if b.get_active() else ""))
             self.row("Contrast:", b)
-        self.row("Motion:", self.check("appearance", "animations", "Reduce motion: no zooming, sliding or genie", invert=True))
+        self.row("Motion:", self.check("appearance", "animations", "Reduce motion: no zooming, sliding, genie or closing effects", invert=True))
         if not hc: box.pack_start(label("High contrast needs the gnome-themes-extra package.", "aqua-small"), False, False, 0)
 
     def hearing(self, box):

@@ -244,6 +244,7 @@ class Dock(Pane):
         self.line(); self.form()
         self.row("Position on screen:", self.radios("dock", "position", [("left", "Left"), ("bottom", "Bottom"), ("right", "Right")]))
         self.row("Minimize using:", self.pop("windows", "minimize_effect", [("genie", "Genie Effect"), ("scale", "Scale Effect"), ("none", "No Effect")]))
+        self.row("Close windows with:", self.pop("windows", "close_effect", [("fade", "Fade Out"), ("shrink", "Shrink"), ("fall", "Fall Away"), ("off", "Switch Off"), ("none", "No Effect")]))
         self.row(None, vbox(self.check("dock", "every_display", "Show the Dock on every display"), self.check("dock", "autohide", "Automatically hide and show the Dock"), self.check("dock", "bounce", "Bounce icons when opening programs"),
                             self.check("dock", "minimize_into_app", "Minimize windows into their program's icon"), self.check("dock", "indicators", "Show a mark under open programs"), spacing=4))
         self.pack_start(label("Drag programs, files and folders to the Dock to keep them there. Drag them off to remove them.", "aqua-small", x=.5, wrap=True, max_width_chars=70, justify=Gtk.Justification.CENTER), False, False, 0)

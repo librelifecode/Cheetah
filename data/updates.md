@@ -4,6 +4,13 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.9
+
+- Signal, Chrome, VS Code and other programs like them can use your keyring again. Log out and back in after updating.
+- Cheetah Help no longer opens as a blank white page on computers with some graphics drivers, such as NVIDIA's.
+- A picture opened from Photos: Previous and Next in Preview, and the Left and Right keys, now go through the pictures in the order Photos shows them.
+- Windows now have an animation when they close. Choose Fade Out, Shrink, Fall Away, Switch Off or No Effect in System Preferences, Dock, "Close windows with".
+
 ## Version 1.4.9
 
 - Windows grow and shrink smoothly when you maximize, restore or snap them to a side.

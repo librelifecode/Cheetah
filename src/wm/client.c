@@ -246,6 +246,17 @@ void client_read_icon(Client *c)
 
 /* ---- geometry --------------------------------------------------------- */
 
+/* What the server fills newly uncovered parts of a frame with. With the compositor it is asked for only
+ * around the frame's own moves: otherwise, when a program closes its window, the server would paint over
+ * the last picture of it before the closing animation could take it. */
+static void frame_background(Client *c, bool paint)
+{
+    if ((c->decorated || c->sheet) && (paint || !wm.composited))
+        XSetWindowBackground(wm.dpy, c->frame, wm.argb_visual ? 0x48000000 : 0x8c8c8c);
+    else
+        XSetWindowBackgroundPixmap(wm.dpy, c->frame, None);
+}
+
 void client_update_extents(Client *c)
 {
     c->decorated = c->want_decor && !c->has_csd && !c->fullscreen && !c->sheet;
@@ -258,12 +269,7 @@ void client_update_extents(Client *c)
     }
     long v[4] = { c->fl, c->fr, c->ft, c->fb };
     set_card(c->win, A(_NET_FRAME_EXTENTS), XA_CARDINAL, v, 4);
-    if (c->frame) {
-        if (c->decorated || c->sheet)
-            XSetWindowBackground(wm.dpy, c->frame, wm.argb_visual ? 0x48000000 : 0x8c8c8c);
-        else
-            XSetWindowBackgroundPixmap(wm.dpy, c->frame, None);
-    }
+    if (c->frame) frame_background(c, false);
 }
 
 /* The visible rectangle: frame in, client-side shadow out. */
@@ -313,9 +319,11 @@ void client_apply_geometry(Client *c)
 {
     int fw = c->g.w + c->fl + c->fr, fh = c->shaded ? c->ft : c->g.h + c->ft + c->fb;
     int fx = c->g.x - c->fl, fy = c->g.y - c->ft;
+    frame_background(c, true);
     XMoveResizeWindow(wm.dpy, c->frame, fx, fy, fw, fh);
     XMoveResizeWindow(wm.dpy, c->win, c->fl, c->ft, c->g.w, c->g.h);
     XMoveResizeWindow(wm.dpy, c->halo, fx - HALO, fy - HALO, fw + 2 * HALO, fh + 2 * HALO);
+    frame_background(c, false);
     bool halo = c->mapped && c->can_resize && c->decorated && !(c->max_v && c->max_h) && !c->shaded;
     if (halo) XMapWindow(wm.dpy, c->halo); else XUnmapWindow(wm.dpy, c->halo);
     if (c->decorated && fw != c->title_pw) frame_draw(c);
@@ -675,7 +683,9 @@ static void show_or_hide(Client *c)
     if (vis) {
         XMapWindow(wm.dpy, c->win);
         client_apply_geometry(c);
+        frame_background(c, true);
         XMapWindow(wm.dpy, c->frame);
+        frame_background(c, false);
         set_wm_state(c, NormalState);
     } else {
         XUnmapWindow(wm.dpy, c->halo);
@@ -1149,6 +1159,7 @@ void client_unmanage(Client *c, bool withdrawn)
     expose_forget(c);
     bool focused = wm.focus == c, strut = c->has_strut;
     if (c->sheet && c->mapped) comp_sheet_out(c);
+    else if (withdrawn && c->mapped) comp_close(c);
     wm.clients = g_list_remove(wm.clients, c);
     wm.stack = g_list_remove(wm.stack, c);
     if (focused) wm.focus = NULL;

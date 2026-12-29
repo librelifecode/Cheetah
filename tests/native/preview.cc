@@ -173,6 +173,25 @@ TEST(neighbours_go_the_way_the_finder_sorts)
     v->destroy();
     conf.set("finder", "sort", "name");
 }
+TEST(neighbours_go_the_way_photos_shows_them)
+{
+    Str one = path_join(TMP, "2024"), two = path_join(TMP, "2025");
+    make_dirs(one); make_dirs(two);
+    Str a = png(plain(20, 20, 0xff0000ff), path_join(one, "a.png")), b = png(plain(20, 20, 0x00ff00ff), path_join(two, "b.png")), c = png(plain(20, 20, 0x0000ffff), path_join(one, "c.png"));
+    Str list = path_join(TMP, "order");
+    write_file(list, c + '\0' + b + '\0' + a + '\0');
+    program().open_files({ b }, { "--order=" + list });
+    Viewer *v = nullptr;
+    for (auto *x : program().own_windows()) if (auto *y = dynamic_cast<Viewer *>(x); y && y->path == b) v = y;
+    CHECK(v); if (!v) return;
+    Keep<Viewer> keep(v);
+    v->turn(1); SAME(v->path, a); v->turn(1); SAME(v->path, c); v->turn(-1); v->turn(-1); SAME(v->path, b);
+    conf.set("finder", "sort_reversed", true); spin([] { return false; }, .5); SAME(v->place(), 1);      // the Finder's sorting leaves it be
+    conf.set("finder", "sort_reversed", false); spin([] { return false; }, .5);
+    program().open_files({ b });                                        // opened again from elsewhere: its folder
+    SAME((int)v->kin.size(), 1);
+    v->destroy();
+}
 TEST(a_page_is_exported)                                                // the resolution is still known once the sheet is gone
 {
     if (which("pdftoppm").empty()) SKIP("poppler-utils is not installed");
