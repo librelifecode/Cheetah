@@ -75,7 +75,7 @@ void config_load(void)
     g_free(p);
 
     Config *c = &wm.cfg;
-    g_free(c->minimize_effect); g_free(c->double_click); g_free(c->font);
+    g_free(c->minimize_effect); g_free(c->close_effect); g_free(c->double_click); g_free(c->font);
     c->compositing = cfg_bool(merged, "windows", "compositing", true);
     c->shadows = cfg_bool(merged, "windows", "shadows", true);
     c->sheets = cfg_bool(merged, "windows", "sheets", true);
@@ -91,6 +91,7 @@ void config_load(void)
     c->pinstripes = cfg_bool(merged, "appearance", "pinstripes", true);
     c->dark = cfg_bool(merged, "appearance", "dark", false);
     c->minimize_effect = cfg_str(merged, "windows", "minimize_effect", "genie");
+    c->close_effect = cfg_str(merged, "windows", "close_effect", "fade");
     c->double_click = cfg_str(merged, "windows", "double_click", "minimize");
     c->font = cfg_str(merged, "appearance", "font", "Lucida Grande,DejaVu Sans 9");
     c->workspaces = CLAMP(cfg_int(merged, "windows", "workspaces", 4), 1, 16);

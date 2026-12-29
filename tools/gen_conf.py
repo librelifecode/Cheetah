@@ -7,7 +7,7 @@ from cheetah.accents import ACCENTS  # noqa: E402
 from cheetah.config import DEFAULTS  # noqa: E402
 
 NOTE = {
-    "appearance": "accent: " + ", ".join(list(ACCENTS)[:-1]) + " or " + list(ACCENTS)[-1] + "; pinstripes: the fine lines on windows, menus and the Dock", "windows": "focus: click or sloppy; minimize_effect: genie, scale or none; double_click: minimize, zoom, shade or none",
+    "appearance": "accent: " + ", ".join(list(ACCENTS)[:-1]) + " or " + list(ACCENTS)[-1] + "; pinstripes: the fine lines on windows, menus and the Dock", "windows": "focus: click or sloppy; minimize_effect: genie, scale or none; close_effect: fade, shrink, fall, off or none; double_click: minimize, zoom, shade or none",
     "desktop": "mode: fill, fit, stretch, center, tile or span; wallpaper: empty for the one that goes with the accent; folder: where your pictures are, empty for none", "dock": "items: .desktop names and folders, separated by ';'; position: bottom, left or right",
     "keyboard": "layout: empty keeps the system's keyboard", "power": "minutes, 0 for never; lid: suspend, lock or nothing; button, the power button: ask, sleep, shutdown or nothing", "screensaver": "style: paws, stars, waves, clock or blank",
     "notifications": "position: top-right, top-left, bottom-right or bottom-left; muted: program names separated by ';'",

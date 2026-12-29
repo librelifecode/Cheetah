@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.9
+
+- Windows now have an animation when they close. Choose Fade Out, Shrink, Fall Away, Switch Off or No Effect in System Preferences, Dock, "Close windows with".
+
 ## Version 1.4.9
 
 - Windows grow and shrink smoothly when you maximize, restore or snap them to a side.
