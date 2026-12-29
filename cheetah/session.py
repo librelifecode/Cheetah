@@ -34,7 +34,9 @@ def data_dirs():
 def environment():
     """Before anything connects to the display or the bus."""
     e = os.environ
-    e["XDG_CURRENT_DESKTOP"], e["XDG_SESSION_DESKTOP"], e["DESKTOP_SESSION"] = "Cheetah", "cheetah", "cheetah"
+    # Cheetah comes first; XFCE after it is for Chromium and Electron programs (Signal, Chrome, VS Code), which only
+    # use the keyring under a desktop they know by name, and otherwise fall back to keeping their key in plain text
+    e["XDG_CURRENT_DESKTOP"], e["XDG_SESSION_DESKTOP"], e["DESKTOP_SESSION"] = "Cheetah:XFCE", "cheetah", "cheetah"
     e["GTK_OVERLAY_SCROLLING"] = "0"
     from .config import conf                                  # language and formats chosen in System Preferences
     lang, fmt = conf.get("international", "language"), conf.get("international", "formats")

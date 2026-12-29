@@ -5,4 +5,4 @@ Exec=/usr/bin/cheetah-session
 TryExec=/usr/bin/cheetah-session
 Icon=cheetah
 Type=Application
-DesktopNames=Cheetah
+DesktopNames=Cheetah;XFCE;
