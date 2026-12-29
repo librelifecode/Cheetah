@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.9
+
+- Signal, Chrome, VS Code and other programs like them can use your keyring again. Log out and back in after updating.
+
 ## Version 1.4.9
 
 - Windows grow and shrink smoothly when you maximize, restore or snap them to a side.
