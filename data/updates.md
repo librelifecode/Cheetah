@@ -7,6 +7,7 @@ only, and nothing before the first heading is shown.
 ## After version 1.4.9
 
 - Signal, Chrome, VS Code and other programs like them can use your keyring again. Log out and back in after updating.
+- Cheetah Help no longer opens as a blank white page on computers with some graphics drivers, such as NVIDIA's.
 
 ## Version 1.4.9
 
