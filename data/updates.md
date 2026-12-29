@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.4.9
+
+- A picture opened from Photos: Previous and Next in Preview, and the Left and Right keys, now go through the pictures in the order Photos shows them.
+
 ## Version 1.4.9
 
 - Windows grow and shrink smoothly when you maximize, restore or snap them to a side.
