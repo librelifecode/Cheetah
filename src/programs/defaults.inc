@@ -21,6 +21,7 @@
 { "windows", "snap", "true" },
 { "windows", "focus", "click" },
 { "windows", "minimize_effect", "genie" },
+{ "windows", "close_effect", "fade" },
 { "windows", "double_click", "minimize" },
 { "windows", "workspaces", "4" },
 { "windows", "mouse_modifier", "Super" },

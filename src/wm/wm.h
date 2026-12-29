@@ -91,6 +91,7 @@ typedef struct {
     bool compositing, shadows, sheets, snap, sloppy, graphite, pinstripes, dark, animations;
     const Accent *accent;
     char *minimize_effect;   /* genie | scale | none */
+    char *close_effect;      /* fade | shrink | fall | off | none */
     char *double_click;      /* minimize | shade | zoom | none */
     char *font;
     int workspaces;
@@ -330,6 +331,7 @@ void comp_zoom_cancel(Client *c);
 bool comp_restore(Client *c, GSourceFunc done, gpointer data);
 void comp_sheet_in(Client *c);
 void comp_sheet_out(Client *c);
+void comp_close(Client *c);                /* call while the frame is still there */
 void comp_publish_thumbnail(Client *c);
 void comp_forget_client(Client *c);
 void comp_snap_preview(const Rect *r);     /* NULL hides it */

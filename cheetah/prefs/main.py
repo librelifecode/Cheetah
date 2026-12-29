@@ -17,7 +17,7 @@ PANES = {c.ident: c for _, cs in GROUPS for c in cs}
 ALIAS = {"wallpaper": "desktop", "background": "desktop", "appearance": "general", "power": "energy", "date": "datetime", "autostart": "login", "users": "accounts",
          "language": "international", "region": "international", "accessibility": "access", "universal-access": "access", "print": "printers", "notify": "notifications"}
 KEYWORDS = {"general": "appearance accent colour blue purple pink red orange green teal graphite lines stripes pinstripes dark mode light night look color theme icons font text size smoothing scroll bar recent items",
-            "desktop": "wallpaper background picture photo folder icons rotate", "dock": "magnification size position hide minimize genie bounce every display monitor",
+            "desktop": "wallpaper background picture photo folder icons rotate", "dock": "magnification size position hide minimize genie close closing window animation effect fade shrink bounce every display monitor",
             "menubar": "clock time date battery volume network workspaces global menu clipboard history copy paste notifications bell every display monitor", "screensaver": "saver lock password idle hot corners",
             "login": "startup autostart login items open at login", "displays": "night light warm colours evening blue monitor screen resolution rotation brightness mirror refresh size scale scaling hidpi retina larger every display second",
             "energy": "power button sleep battery lid suspend shut down display", "keyboard": "layout repeat caps lock language input num lock",
