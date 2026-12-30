@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.5.0
+
+- System Preferences is now a compiled program, so it opens faster and uses less memory. Your settings stay as they were.
+
 ## Version 1.5.0
 
 - Signal, Chrome, VS Code and other programs like them can use your keyring again. Log out and back in after updating.
