@@ -54,3 +54,8 @@ python3 -c 'import gi; gi.require_version("Gdk", "3.0"); from gi.repository impo
 ps -u tester -o args > /out/processes.txt
 END
 su tester -c 'sh /tmp/desktop.sh' || true
+# into the job's own log too, which is readable where the files kept beside it are not
+tail -n 200 /out/session.log /out/processes.txt /out/packages.txt
+set +x
+echo '--- desktop.png, base64 ---'; base64 /out/desktop.png; echo '--- end of desktop.png ---'
+grep -q cheetah.shell /out/processes.txt || { echo 'The menu bar and Dock (cheetah-shell) are not running' >&2; exit 1; }
