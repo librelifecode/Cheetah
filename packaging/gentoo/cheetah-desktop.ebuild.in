@@ -15,6 +15,7 @@ SLOT="0"
 KEYWORDS="~amd64"
 IUSE="+recommended systemd"
 REQUIRED_USE="${PYTHON_REQUIRED_USE}"
+# systemd? : Console reads the systemd journal
 # the tests need the source tree, a display and a session bus
 RESTRICT="test"
 
@@ -30,7 +31,6 @@ RDEPEND="${PYTHON_DEPS}
 @RDEPEND@
 	recommended? (
 @RECOMMENDED@
-		# Console reads the systemd journal
 		systemd? ( gnome-extra/gnome-logs )
 	)
 "
