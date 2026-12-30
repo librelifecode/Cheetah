@@ -61,7 +61,10 @@ struct International : Pane {
         for (int n = 0; n < 4; n++) { gtk_grid_attach(GTK_GRID(g), label(what[n], "aqua-small", { .x = 1 }), 0, n, 1, 1); gtk_grid_attach(GTK_GRID(g), ex[n], 1, n, 1, 1); }
         GtkWidget *f = gtk_frame_new(" Examples "); gtk_container_add(GTK_CONTAINER(f), g); margins(g, 12, 12, 6, 8);
         add(f);
-        if (found.size() < 2) add(note("Only a few languages are installed. An administrator can add more with “sudo dpkg-reconfigure locales”.", 70));
+        if (found.size() < 2) {
+            Str how = which("emerge").empty() ? "with “sudo dpkg-reconfigure locales”" : "by editing /etc/locale.gen and running “sudo locale-gen”";
+            add(note("Only a few languages are installed. An administrator can add more " + how + ".", 70));
+        }
         add(hbox({ small("Takes effect the next time you log in."), nullptr, button("Keyboard Layouts…", [this] { after(0, [w = Keep<Prefs>(win)] { if (!w->gone) w->open_pane("keyboard"); }); }),
                    button("Log Out…", [] { spawn({ "cheetah-ctl", "logout" }); }) }));
         sample();
@@ -518,13 +521,17 @@ struct Sharing : Pane {
         GtkTreeIter first;
         if (gtk_tree_model_get_iter_first(GTK_TREE_MODEL(store.p), &first)) gtk_tree_selection_select_iter(sel, &first);
     }
+    // Debian calls the service "ssh", Gentoo "sshd"; without systemd it is OpenRC's to run
+    static Str ssh_name() { return which("emerge").empty() ? "ssh" : "sshd"; }
     void fill()
     {
         gtk_list_store_clear(store); possible.clear();
         auto add_row = [this](const char *key, const char *title, bool on, const Str &text, bool can) {
             gtk_list_store_insert_with_values(store, nullptr, -1, 0, (gboolean)on, 1, title, 2, text.c_str(), 3, key, -1); possible[key] = can;
         };
-        bool ssh = exists("/usr/sbin/sshd"), on_ssh = ssh && strip(asked({ "systemctl", "is-active", "ssh" })) == "active";
+        bool ssh = exists("/usr/sbin/sshd"), on_ssh = false;
+        if (ssh) on_ssh = is_dir("/run/systemd/system") ? strip(asked({ "systemctl", "is-active", ssh_name() })) == "active"
+                                                        : asked({ "rc-service", ssh_name(), "status" }).find("started") != Str::npos;
         add_row("ssh", "Remote Login", on_ssh, ssh ? "Lets people with an account here log in from other computers with “ssh " + env("USER", "you") + "@" + host_name() + ".local”."
                                                     : "Install the openssh-server package to allow logging in from other computers.", ssh);
         cups = which("cupsctl");
@@ -537,8 +544,11 @@ struct Sharing : Pane {
         Str k = cell_text(m, &i, 3);
         bool want = !cell_flag(m, &i, 0);
         if (!possible[k]) return;
-        Strs cmd = k == "ssh" ? Strs{ "pkexec", "systemctl", want ? "enable" : "disable", "--now", "ssh" }          // polkit asks for an administrator
-                              : Strs{ "pkexec", cups, want ? "--share-printers" : "--no-share-printers" };
+        Str n = ssh_name();
+        Strs remote = is_dir("/run/systemd/system") ? Strs{ "pkexec", "systemctl", want ? "enable" : "disable", "--now", n }
+                                                    : Strs{ "pkexec", "sh", "-c", want ? "rc-update add " + n + " default; rc-service " + n + " start"
+                                                                                       : "rc-update del " + n + " default; rc-service " + n + " stop" };
+        Strs cmd = k == "ssh" ? remote : Strs{ "pkexec", cups, want ? "--share-printers" : "--no-share-printers" };          // polkit asks for an administrator
         Str row = take(gtk_tree_model_get_string_from_iter(m, &i));
         system(cmd, [me = Keep<Sharing>(this)](int s, Str, Str e) {
             if (me->gone) return;

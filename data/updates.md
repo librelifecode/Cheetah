@@ -7,6 +7,7 @@ only, and nothing before the first heading is shown.
 ## After version 1.5.0
 
 - System Preferences is now a compiled program, so it opens faster and uses less memory. Your settings stay as they were.
+- Cheetah can now be installed on Gentoo, from its own overlay. It is updated with every Debian update. The README says how to add it.
 
 ## Version 1.5.0
 

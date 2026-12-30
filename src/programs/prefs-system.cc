@@ -503,14 +503,22 @@ struct Software : Pane {
         for (auto *c : { "gnome-software", "plasma-discover", "synaptic-pkexec" }) if (!which(c).empty()) { more = c; break; }
         Kids k;
         if (!more.empty()) k.push_back(button("Get More Programs…", [more] { spawn({ more }); }));
-        k.push_back(nullptr); k.push_back(button("Check Now", [] { terminal(admin() + " apt update; echo; read -p 'Press Return to close.' x"); }));
-        k.push_back(button("Install…", [] { terminal(admin() + " apt update && " + admin() + " apt upgrade; echo; read -p 'Press Return to close.' x"); }, true));
+        k.push_back(nullptr); k.push_back(button("Check Now", [] {
+            Str c = which("emerge").empty() ? admin() + " apt update" : admin() + " emaint sync -a && emerge --pretend --update --deep --newuse @world";
+            terminal(c + "; echo; read -p 'Press Return to close.' x");
+        }));
+        k.push_back(button("Install…", [] {
+            Str c = which("emerge").empty() ? admin() + " apt update && " + admin() + " apt upgrade"
+                                            : admin() + " emaint sync -a && " + admin() + " emerge --ask --update --deep --newuse @world";
+            terminal(c + "; echo; read -p 'Press Return to close.' x");
+        }, true));
         add(hbox(k));
         add(small("Both buttons open a Terminal window, where an administrator's password is needed."));
         look();
     }
     void look()
     {
+        if (!which("emerge").empty()) { set_label(head, "Check Now looks for updates in a Terminal window."); return; }
         if (which("apt").empty()) { set_label(head, "This computer does not use Debian packages."); return; }
         run_async({ "apt", "list", "--upgradable" }, [me = Keep<Software>(this)](int, Str out, Str) {
             if (me->gone) return;
