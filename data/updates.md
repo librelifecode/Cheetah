@@ -8,6 +8,7 @@ only, and nothing before the first heading is shown.
 
 - Calculator, TextEdit, Terminal and Grab open about twice as fast and use less memory.
 - TextEdit: the Escape key now closes the find bar.
+- System Preferences is now a compiled program, so it opens faster and uses less memory. Your settings stay as they were.
 
 ## Version 1.5.0
 

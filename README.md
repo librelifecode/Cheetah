@@ -199,8 +199,8 @@ When reporting a problem, say which Debian version you use and include what thos
     src/tray/        host for old-style tray icons (C)
     src/lock/        lock screen and screen savers (C)
     src/programs/    Finder, Photos, Preview, Player, Calendar, Stickies, Expander, Sherlock, Characters,
-                     Help Viewer, Process Viewer, Disk Usage, Welcome, Calculator, TextEdit, Terminal and Grab
-                     (C++ and GTK 3)
+                     Help Viewer, Process Viewer, Disk Usage, Welcome, Calculator, TextEdit, Terminal, Grab
+                     and System Preferences (C++ and GTK 3)
     cheetah/         everything else (Python and GTK 3), and the Python originals of those, parts of which the menu bar still uses
       shell/           menu bar, Dock, notifications, dialogs
       finder/ prefs/ apps/
