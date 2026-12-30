@@ -327,6 +327,7 @@ class Software(Pane):
         self.look()
 
     def look(self):
+        if shutil.which("emerge"): self.head.set_text("Check Now looks for updates in a Terminal window."); return
         if not shutil.which("apt"): self.head.set_text("This computer does not use Debian packages."); return
 
         def got(st, out, err):
@@ -340,6 +341,10 @@ class Software(Pane):
         times = [os.path.getmtime(p) for p in ("/var/lib/apt/periodic/update-success-stamp", "/var/lib/apt/lists/partial", "/var/lib/apt/lists") if os.path.exists(p)]
         if times: self.when.set_text("Last checked: " + time.strftime("%A, %e %B, %H:%M", time.localtime(max(times))))
 
-    def check_now(self): self.term(admin() + " apt update")
-    def install(self): self.term("%s apt update && %s apt upgrade" % (admin(), admin()))
+    def check_now(self):
+        if shutil.which("emerge"): self.term("%s emaint sync -a && emerge --pretend --update --deep --newuse @world" % admin())
+        else: self.term(admin() + " apt update")
+    def install(self):
+        if shutil.which("emerge"): self.term("%s emaint sync -a && %s emerge --ask --update --deep --newuse @world" % (admin(), admin()))
+        else: self.term("%s apt update && %s apt upgrade" % (admin(), admin()))
     def term(self, c): spawn("cheetah-terminal", "--new-window", "-e", c + "; echo; read -p 'Press Return to close.' x")

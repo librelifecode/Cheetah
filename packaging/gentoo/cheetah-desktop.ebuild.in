@@ -1,0 +1,64 @@
+# Written by tools/make-gentoo.sh of Cheetah. Change that, not this.
+EAPI=8
+
+PYTHON_COMPAT=( python3_{12..14} )
+inherit git-r3 python-single-r1 toolchain-funcs xdg
+
+DESCRIPTION="Light desktop for X11 with the look and feel of Aqua"
+HOMEPAGE="https://github.com/librelifecode/Cheetah"
+EGIT_REPO_URI="@REPO@"
+# the very commit that the Debian package of this version was built from
+EGIT_COMMIT="@COMMIT@"
+
+LICENSE="MIT"
+SLOT="0"
+KEYWORDS="~amd64"
+IUSE="+recommended systemd"
+REQUIRED_USE="${PYTHON_REQUIRED_USE}"
+# the tests need the source tree, a display and a session bus
+RESTRICT="test"
+
+DEPEND="
+@DEPEND@
+"
+RDEPEND="${PYTHON_DEPS}
+	$(python_gen_cond_dep '
+		dev-python/pygobject:3[cairo,${PYTHON_USEDEP}]
+		dev-python/pycairo[${PYTHON_USEDEP}]
+		dev-python/python-dateutil[${PYTHON_USEDEP}]
+	')
+@RDEPEND@
+	recommended? (
+@RECOMMENDED@
+		# Console reads the systemd journal
+		systemd? ( gnome-extra/gnome-logs )
+	)
+"
+BDEPEND="virtual/pkgconfig"
+
+pkg_setup() {
+	python-single-r1_pkg_setup
+}
+
+src_compile() {
+	emake CC="$(tc-getCC)" CXX="$(tc-getCXX)"
+}
+
+src_install() {
+	emake CC="$(tc-getCC)" CXX="$(tc-getCXX)" DESTDIR="${D}" PREFIX="${EPREFIX}/usr" install
+
+	# run the Python programs with the Python whose modules were installed for them
+	sed -i "s|^exec python3 |exec ${PYTHON} |" "${ED}"/usr/bin/cheetah-run || die
+	python_optimize "${ED}"/usr/lib/cheetah
+
+	# the lock screen's rules, written for Gentoo's PAM
+	insinto /etc/pam.d
+	newins "${FILESDIR}"/cheetah-lock.pam cheetah-lock
+}
+
+pkg_postinst() {
+	xdg_pkg_postinst
+	elog "Choose Cheetah on the login screen. Without one, put 'exec cheetah-session' in ~/.xinitrc."
+	elog "Without systemd, sleep, restart and shut down need sys-auth/elogind running:"
+	elog "    rc-update add elogind boot"
+}

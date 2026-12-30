@@ -1,6 +1,6 @@
 # Cheetah
 
-A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
+A small, complete desktop for Debian and Gentoo, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 50,000 lines of C, C++ and Python you can read.
 
 **Version 1.5.0, beta.** Expect rough edges. It is installed beside your present desktop, so you can
@@ -38,7 +38,7 @@ project's licence. This project has nothing to do with Apple.
 
 ## Install
 
-You need Debian 13 (trixie) or newer, using an X11 session.
+You need Debian 13 (trixie) or newer, or [Gentoo](#gentoo), using an X11 session.
 
 ### From the Debian repository (recommended, 64-bit Intel and AMD)
 
@@ -76,6 +76,24 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
+
+### Gentoo
+
+Cheetah has its own overlay, published with every update from the same source as the Debian package.
+With `dev-vcs/git` installed, add it once, as root:
+
+    mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
+    printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = https://librelifecode.github.io/Cheetah/gentoo.git\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
+    echo 'x11-wm/cheetah-desktop ~amd64' > /etc/portage/package.accept_keywords/cheetah
+
+Then:
+
+    emaint sync -r cheetah
+    emerge --ask --autounmask --autounmask-continue x11-wm/cheetah-desktop
+
+Updates arrive with `emaint sync -a` and your usual `emerge -uDN @world`. The `recommended` USE flag,
+on by default, brings what the Debian package recommends; turn it off for a smaller install.
+Without systemd, run `elogind` for sleep, restart and shut down.
 
 ### Try it first
 
@@ -214,7 +232,9 @@ Say what is new for the people who use it in `data/updates.md`; the welcome wind
 `make assets` draws the artwork again. Icons are drawn in `tools/gen_icons.py`; please don't add any
 from elsewhere.
 
-GitHub builds the package on every push to `main` and publishes it to the Debian repository; pushing an
+GitHub builds the package on every push to `main` and publishes it to the Debian repository and, as an
+ebuild of the same commit, to the Gentoo overlay (`tools/make-gentoo.sh`; a new Debian dependency needs
+its Gentoo name in `packaging/gentoo/depends`); pushing an
 annotated `v*` tag also makes a release, with the tag's message as its notes.
 
 ## Licence

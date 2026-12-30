@@ -1,5 +1,5 @@
-# Builds the .deb on every update. A push to main also publishes the web page and the
-# Debian repository; a v* tag also makes a GitHub release with the package attached.
+# Builds the .deb on every update and tries the Gentoo ebuild. A push to main also publishes
+# the web page, the Debian repository and the Gentoo overlay; a v* tag also makes a GitHub release with the package attached.
 name: build
 
 on:
@@ -58,6 +58,20 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           path: public
+
+  # the same version on Gentoo: install the overlay and check the result. Ready-built packages
+  # come from Gentoo's own server, so it mostly compiles Cheetah.
+  gentoo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install on Gentoo
+        run: |
+          docker create -v /var/db/repos/gentoo --name portage gentoo/portage:latest /bin/true
+          docker run --rm --cap-add SYS_PTRACE --volumes-from portage -v "$PWD:/src:ro" \
+            -e CHEETAH_COMMIT="$(git rev-parse HEAD)" gentoo/stage3:latest sh /src/tools/test-gentoo.sh
 
   pages:
     if: github.ref == 'refs/heads/main'

@@ -1,0 +1,116 @@
+# The Gentoo name of everything the Debian package asks for. tools/make-gentoo.sh writes the ebuild's
+# dependencies from packaging/control.in (to run) and .github/workflows/build.yml (the -dev packages, to
+# build), through this list, and stops at a name that is not here. So a new Debian dependency goes here
+# in the same change; tests/test_gentoo.py checks it. "-" means Gentoo needs nothing, or has nothing.
+#
+# Debian name                     Gentoo
+libx11-dev                        x11-libs/libX11
+libxext-dev                       x11-libs/libXext
+libxrender-dev                    x11-libs/libXrender
+libxcomposite-dev                 x11-libs/libXcomposite
+libxdamage-dev                    x11-libs/libXdamage
+libxfixes-dev                     x11-libs/libXfixes
+libxrandr-dev                     x11-libs/libXrandr
+libxi-dev                         x11-libs/libXi
+libcairo2-dev                     x11-libs/cairo[X,glib]
+libpango1.0-dev                   x11-libs/pango[X,introspection]
+libglib2.0-dev                    dev-libs/glib:2
+libgtk-3-dev                      x11-libs/gtk+:3[X,introspection]
+libgtksourceview-4-dev            x11-libs/gtksourceview:4[introspection]
+libgstreamer1.0-dev               media-libs/gstreamer:1.0[introspection]
+libgstreamer-plugins-base1.0-dev  media-libs/gst-plugins-base:1.0[introspection]
+libsoup-3.0-dev                   net-libs/libsoup:3.0
+libxml2-dev                       dev-libs/libxml2
+libwnck-3-dev                     x11-libs/libwnck:3[introspection]
+libicu-dev                        dev-libs/icu
+libwebkit2gtk-4.1-dev             net-libs/webkit-gtk:4.1[introspection]
+zlib1g-dev                        virtual/zlib
+libbz2-dev                        app-arch/bzip2
+liblzma-dev                       app-arch/xz-utils
+
+# to run
+libpam0g                          sys-libs/pam
+libpam-runtime                    -
+libxss1                           x11-libs/libXScrnSaver
+libxtst6                          x11-libs/libXtst
+# Python and its modules are written out in the ebuild, to follow the one Python it is built for
+python3                           -
+python3-gi                        -
+python3-gi-cairo                  -
+python3-cairo                     -
+python3-dateutil                  -
+gir1.2-gtk-3.0                    x11-libs/gtk+:3[introspection]
+gir1.2-wnck-3.0                   x11-libs/libwnck:3[introspection]
+gir1.2-vte-2.91                   x11-libs/vte:2.91[introspection]
+gir1.2-gtksource-4                x11-libs/gtksourceview:4[introspection]
+gir1.2-gstreamer-1.0              media-libs/gstreamer:1.0[introspection]
+gir1.2-gst-plugins-base-1.0       media-libs/gst-plugins-base:1.0[introspection]
+gstreamer1.0-plugins-base         media-plugins/gst-plugins-meta:1.0
+gstreamer1.0-x                    media-libs/gst-plugins-base:1.0[X,pango]
+gir1.2-pango-1.0                  x11-libs/pango[introspection]
+gir1.2-gdkpixbuf-2.0              x11-libs/gdk-pixbuf:2[introspection,jpeg,tiff]
+dbus-x11                          sys-apps/dbus[X]
+xserver-xorg-core                 x11-base/xorg-server
+x11-xserver-utils                 x11-apps/xrandr x11-apps/xset x11-apps/xrdb x11-apps/xsetroot
+x11-xkb-utils                     x11-apps/setxkbmap
+xdg-utils                         x11-misc/xdg-utils
+xdg-user-dirs                     x11-misc/xdg-user-dirs
+shared-mime-info                  x11-misc/shared-mime-info
+desktop-file-utils                dev-util/desktop-file-utils
+fonts-dejavu-core                 media-fonts/dejavu
+hicolor-icon-theme                x11-themes/hicolor-icon-theme
+
+# recommended
+gvfs                              gnome-base/gvfs[udisks]
+gvfs-backends                     -
+gvfs-fuse                         gnome-base/gvfs[fuse]
+udisks2                           sys-fs/udisks:2
+polkitd                           sys-auth/polkit
+pkexec                            sys-auth/polkit
+network-manager                   net-misc/networkmanager
+upower                            sys-power/upower
+pulseaudio-utils                  media-libs/libpulse
+pipewire-pulse                    media-video/pipewire
+gstreamer1.0-plugins-good         media-libs/gst-plugins-good:1.0 media-plugins/gst-plugins-ximagesrc:1.0 media-plugins/gst-plugins-v4l2:1.0 media-plugins/gst-plugins-pulse:1.0 media-plugins/gst-plugins-vpx:1.0
+gstreamer1.0-libav                media-plugins/gst-plugins-libav:1.0
+gstreamer1.0-plugins-ugly         media-libs/gst-plugins-ugly:1.0
+libmpv2                           media-video/mpv[libmpv]
+yt-dlp                            net-misc/yt-dlp
+# yt-dlp brings its own JavaScript engine on Gentoo
+quickjs                           -
+gir1.2-secret-1                   app-crypt/libsecret[introspection]
+gnome-keyring                     gnome-base/gnome-keyring
+dict-wn                           app-dicts/dictd-wn app-text/dictd
+mythes-en-us                      app-text/mythes
+libenchant-2-2                    app-text/enchant:2
+hunspell-en-us                    app-dicts/myspell-en
+iso-codes                         app-text/iso-codes
+fonts-noto-color-emoji            media-fonts/noto-emoji
+gir1.2-webkit2-4.1                net-libs/webkit-gtk:4.1[introspection]
+poppler-utils                     app-text/poppler[cairo,introspection,utils]
+tumbler                           xfce-base/tumbler
+zip                               app-arch/zip
+unzip                             app-arch/unzip
+tar                               app-arch/tar
+bzip2                             app-arch/bzip2
+xz-utils                          app-arch/xz-utils
+zstd                              app-arch/zstd
+7zip                              app-arch/7zip
+webp-pixbuf-loader                gui-libs/gdk-pixbuf-loader-webp
+cups-client                       net-print/cups
+appmenu-gtk3-module               x11-misc/appmenu-gtk-module
+xdg-desktop-portal-gtk            sys-apps/xdg-desktop-portal-gtk
+adwaita-icon-theme                x11-themes/adwaita-icon-theme
+lightdm                           x11-misc/lightdm
+gnome-disk-utility                sys-apps/gnome-disk-utility
+# needs systemd: written out in the ebuild
+gnome-logs                        -
+hardinfo2                         app-admin/hardinfo
+gnome-nettool                     net-analyzer/gnome-nettool
+# not in Gentoo's repository
+system-config-printer             -
+simple-scan                       media-gfx/simple-scan
+gnome-chess                       games-board/gnome-chess
+gnome-contacts                    gnome-extra/gnome-contacts
+blueman                           net-wireless/blueman
+xkbset                            -
