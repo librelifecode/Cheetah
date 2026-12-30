@@ -39,7 +39,7 @@ std::pair<double, double> surface_size(cairo_surface_t *s)
 
 /* ---- thumbnails ---- */
 constexpr int64_t LIMIT = 80 << 20;
-using Key = std::pair<Str, int64_t>;                                    // address and time of change
+using Key = std::tuple<Str, int64_t, int64_t>;                          // address, time of change and size: a download can grow within one second
 static std::map<Key, Vec<std::pair<Keep<Thing>, std::function<void()>>>> &busy = *new std::map<Key, Vec<std::pair<Keep<Thing>, std::function<void()>>>>;
 static std::set<Key> &failed = *new std::set<Key>;                      // both are for the main loop alone
 static std::map<Str, Str> &external = *new std::map<Str, Str>;
@@ -87,11 +87,24 @@ bool can_thumbnail(const Thing *item)
     return external.contains(item->ctype) || item->ctype == "application/pdf";
 }
 
-static Ref<GdkPixbuf> valid_one(const Str &file, int64_t mtime)
+/* The size and time of a file as they are now, to tell whether it changed while we read it. */
+static std::tuple<int64_t, int64_t, int64_t> state_of(const Str &path)
+{
+    struct stat s{};
+    if (stat(path.c_str(), &s)) return { -1, -1, -1 };
+    return { s.st_size, s.st_mtim.tv_sec, s.st_mtim.tv_nsec };
+}
+
+/* A thumbnail already on disk, if it is of the file as it is.  Versions of Cheetah up to 1.5.1 wrote no size and could keep
+ * a picture of half a download, so theirs are made again; other programs may leave the size out. */
+static Ref<GdkPixbuf> valid_one(const Str &file, int64_t mtime, int64_t size)
 {
     auto pb = own(gdk_pixbuf_new_from_file(file.c_str(), nullptr));
     const char *t = pb ? gdk_pixbuf_get_option(pb, "tEXt::Thumb::MTime") : nullptr;
-    return t && std::to_string(mtime) == t ? pb : nullptr;
+    if (!t || std::to_string(mtime) != t) return nullptr;
+    if (const char *n = gdk_pixbuf_get_option(pb, "tEXt::Thumb::Size")) return std::to_string(size) == n ? pb : nullptr;
+    const char *by = gdk_pixbuf_get_option(pb, "tEXt::Software");
+    return by && Str(by).starts_with("Cheetah ") ? nullptr : pb;
 }
 
 static Ref<GdkPixbuf> by_program(const Str &uri, const Str &path, const Str &ctype)
@@ -111,9 +124,11 @@ static Ref<GdkPixbuf> by_program(const Str &uri, const Str &path, const Str &cty
 
 static Ref<GdkPixbuf> make(const Str &uri, const Str &path, int64_t mtime, const Str &ctype)
 {
+    auto before = state_of(path);
+    int64_t size = std::get<0>(before);
     for (auto *kind : { "large", "x-large" }) {
         Str c = cached(uri, kind);
-        if (exists(c)) if (auto pb = valid_one(c, mtime)) return pb;
+        if (exists(c)) if (auto pb = valid_one(c, mtime, size)) return pb;
     }
     if (path.starts_with(thumbs())) return own(gdk_pixbuf_new_from_file(path.c_str(), nullptr));
     Ref<GdkPixbuf> pb;
@@ -124,12 +139,12 @@ static Ref<GdkPixbuf> make(const Str &uri, const Str &path, int64_t mtime, const
         pb = own(MAX(w, h) > 256 ? gdk_pixbuf_new_from_file_at_size(path.c_str(), 256, 256, nullptr) : gdk_pixbuf_new_from_file(path.c_str(), nullptr));
         if (pb) pb = own(gdk_pixbuf_apply_embedded_orientation(pb));
     } else pb = by_program(uri, path, ctype);
-    if (!pb) return nullptr;
+    if (!pb || state_of(path) != before) return pb;                   // still being written: show it, but do not keep it
     Str out = cached(uri), folder = dir_name(out);
     make_dirs(dir_name(folder));
     if (mkdir(folder.c_str(), 0700) && !is_dir(folder)) return nullptr;
-    Str tmp = fmt("%s.%d-%d", out, (int)getpid(), (int64_t)(intptr_t)g_thread_self()), when = std::to_string(mtime);
-    const char *keys[] = { "tEXt::Thumb::URI", "tEXt::Thumb::MTime", "tEXt::Software", nullptr }, *values[] = { uri.c_str(), when.c_str(), "Cheetah " VERSION_TEXT, nullptr };
+    Str tmp = fmt("%s.%d-%d", out, (int)getpid(), (int64_t)(intptr_t)g_thread_self()), when = std::to_string(mtime), bytes = std::to_string(size);
+    const char *keys[] = { "tEXt::Thumb::URI", "tEXt::Thumb::MTime", "tEXt::Thumb::Size", "tEXt::Software", nullptr }, *values[] = { uri.c_str(), when.c_str(), bytes.c_str(), "Cheetah " VERSION_TEXT, nullptr };
     if (!gdk_pixbuf_savev(pb, tmp.c_str(), "png", (char **)keys, (char **)values, nullptr) || chmod(tmp.c_str(), 0600) || rename(tmp.c_str(), out.c_str())) return nullptr;
     return pb;
 }
@@ -148,7 +163,7 @@ static void work(gpointer data, gpointer)
 {
     auto *j = (Job *)data;
     Ref<GdkPixbuf> pb;
-    try { pb = make(j->key.first, j->path, j->key.second, j->ctype); } catch (const Trouble &) {}
+    try { pb = make(std::get<0>(j->key), j->path, std::get<1>(j->key), j->ctype); } catch (const Trouble &) {}
     idle([key = j->key, pb] { made(key, pb); });
     delete j;
 }
@@ -168,7 +183,7 @@ Ref<GdkPixbuf> thumbnail(Thing *item, int, std::function<void()> ready)
     auto &c = *item->cache;
     if (c.looked) return c.thumb;
     if (!can_thumbnail(item)) { c.looked = true; c.thumb = nullptr; return nullptr; }
-    Key key{ item->uri, item->mtime };
+    Key key{ item->uri, item->mtime, item->size };
     if (failed.contains(key)) return nullptr;
     bool first = !busy.contains(key);
     busy[key].emplace_back(item, std::move(ready));

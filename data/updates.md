@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.5.1
+
+- Desktop and Finder thumbnails of downloaded pictures no longer stay half grey. Ones that were already broken are made again by themselves.
+
 ## Version 1.5.1
 
 - Calculator, TextEdit, Terminal and Grab open about twice as fast and use less memory.
