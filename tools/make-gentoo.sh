@@ -11,6 +11,20 @@ src=$here/packaging/gentoo
 repo=${CHEETAH_REPO:-https://github.com/librelifecode/Cheetah.git}
 commit=${CHEETAH_COMMIT:-$(git -C "$here" rev-parse HEAD 2>/dev/null || echo HEAD)}
 version=$(sed -n 's/^VERSION := *//p' "$here/Makefile")
+# Commits after the version's tag are an update for apt (build-deb.sh: 1.5.0+r4), so for Portage
+# too: 1.5.0-r4. A version that has a revision of its own counts on from it (1.4.6-r1 to 1.4.6-r1004).
+for tag in "v$version-beta" "v$version"; do
+    if git -C "$here" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+        since=$(git -C "$here" rev-list --count "$tag..HEAD")
+        if [ "$since" != 0 ]; then
+            case $version in
+                *-r*) version=${version%-r*}-r$((${version##*-r} * 1000 + since)) ;;
+                *) version=$version-r$since ;;
+            esac
+        fi
+        break
+    fi
+done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
