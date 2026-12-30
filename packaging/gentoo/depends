@@ -24,6 +24,7 @@ libxml2-dev                       dev-libs/libxml2
 libwnck-3-dev                     x11-libs/libwnck:3[introspection]
 libicu-dev                        dev-libs/icu
 libwebkit2gtk-4.1-dev             net-libs/webkit-gtk:4.1[introspection]
+libvte-2.91-dev                   x11-libs/vte:2.91[introspection]
 zlib1g-dev                        virtual/zlib
 libbz2-dev                        app-arch/bzip2
 liblzma-dev                       app-arch/xz-utils
