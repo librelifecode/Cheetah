@@ -40,7 +40,7 @@ build/obj/%.o: src/programs/%.cc $(wildcard src/programs/*.h) src/programs/defau
 
 .SECONDEXPANSION:
 $(PROGRAMS): build/cheetah-%: $$(foreach m,$$* $$(LIBS_$$*) $$(UI_LIBS),build/obj/$$(m).o)
-	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_$*)) -ldl
+	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_$*)) $(SYSLIBS_$*) -ldl
 
 build/cheetah-wm: $(WM_SRC) src/wm/wm.h src/accent.h | build
 	$(CC) $(CFLAGS) $(shell pkg-config --cflags $(WM_PKGS)) -o $@ $(WM_SRC) $(LDFLAGS) $(shell pkg-config --libs $(WM_PKGS)) -ldl -lm
@@ -60,7 +60,7 @@ build/obj/test-%.o: tests/native/%.cc tests/native/check.h $(wildcard src/progra
 	$(CXX) $(CXXFLAGS) $(shell pkg-config --cflags $(UI_PKGS) $(sort $(HEADER_PKGS) $(foreach n,$(NAMES),$(PKGS_$(n))))) -c -o $@ $<
 
 $(NATIVE_TESTS): build/test-%: build/obj/test-%.o $$(foreach m,$$(LIBS_test-$$*) $$(UI_LIBS),build/obj/$$(m).o)
-	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_test-$*)) -ldl
+	$(CXX) $(CXXFLAGS) -o $@ $^ -Wl,--gc-sections -Wl,--as-needed $(LDFLAGS) $(shell pkg-config --libs $(UI_PKGS) $(PKGS_test-$*)) $(SYSLIBS_test-$*) -ldl
 
 programs-and-tests: all $(NATIVE_TESTS)             # everything make check runs, for make -j
 
