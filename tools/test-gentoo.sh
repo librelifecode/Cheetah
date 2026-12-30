@@ -15,7 +15,7 @@ CHEETAH_REPO=file:///src sh /src/tools/make-gentoo.sh /tmp/web/gentoo.git
 (cd /tmp/web && exec python3 -m http.server 8000 >/dev/null 2>&1) &
 sleep 2
 mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
-printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = http://127.0.0.1:8000/gentoo.git\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
+printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = http://127.0.0.1:8000/gentoo.git\nclone-depth = 0\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
 echo 'x11-wm/cheetah-desktop ~amd64' > /etc/portage/package.accept_keywords/cheetah
 emaint sync -r cheetah
 emerge --usepkg --autounmask=y --autounmask-continue=y x11-wm/cheetah-desktop

@@ -83,7 +83,7 @@ Cheetah has its own overlay, published with every update from the same source as
 With `dev-vcs/git` installed, add it once, as root:
 
     mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
-    printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = https://librelifecode.github.io/Cheetah/gentoo.git\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
+    printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = https://librelifecode.github.io/Cheetah/gentoo.git\nclone-depth = 0\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
     echo 'x11-wm/cheetah-desktop ~amd64' > /etc/portage/package.accept_keywords/cheetah
 
 Then:
