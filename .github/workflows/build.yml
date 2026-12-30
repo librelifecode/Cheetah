@@ -69,9 +69,15 @@ jobs:
           fetch-depth: 0
       - name: Install on Gentoo
         run: |
+          mkdir out
           docker create -v /var/db/repos/gentoo --name portage gentoo/portage:latest /bin/true
-          docker run --rm --cap-add SYS_PTRACE --volumes-from portage -v "$PWD:/src:ro" \
+          docker run --rm --cap-add SYS_PTRACE --volumes-from portage -v "$PWD:/src:ro" -v "$PWD/out:/out" \
             -e CHEETAH_COMMIT="$(git rev-parse HEAD)" gentoo/stage3:latest sh /src/tools/test-gentoo.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gentoo-desktop
+          path: out
 
   pages:
     if: github.ref == 'refs/heads/main'

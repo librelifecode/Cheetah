@@ -111,6 +111,9 @@ class History:
 
         def targets(board, sel):
             if turn != self.turn or not sel: return
+            # Only ever on a real list. With nothing on the clipboard, or nobody to answer, get_targets
+            # leaves its count unset, and with PyGObject 3.58 (Gentoo's) that crashes the whole shell.
+            if sel.get_length() <= 0 or sel.get_format() != 32 or sel.get_data_type().name() != "ATOM": return
             ok, atoms = sel.get_targets()
             have = [a.name() for a in atoms] if ok and atoms else []
             if any(s in have for s in SECRET): return
