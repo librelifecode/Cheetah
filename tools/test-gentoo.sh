@@ -36,3 +36,21 @@ cheetah-wm --version
 useradd -m tester
 su tester -c 'cheetah-lock --check'
 grep -q "^exec /usr/bin/python" /usr/bin/cheetah-run
+
+# the desktop itself, on a virtual screen: a picture of it and all that it said go to /out
+[ -d /out ] || exit 0
+echo 'x11-base/xorg-server xvfb' >> /etc/portage/package.use/cheetah-test
+emerge --usepkg --autounmask=y --autounmask-continue=y x11-base/xorg-server
+ls -d /var/db/pkg/gnome-base/librsvg-* /var/db/pkg/media-libs/glycin* /var/db/pkg/x11-libs/gdk-pixbuf-* > /out/packages.txt 2>&1 || true
+chmod 777 /out
+cat > /tmp/desktop.sh <<'END'
+export HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run CHEETAH_DRY_RUN=1 DISPLAY=:9
+mkdir -p -m 700 $XDG_RUNTIME_DIR
+Xvfb :9 -screen 0 1280x800x24 >/out/xvfb.log 2>&1 &
+sleep 3
+dbus-run-session -- cheetah-session >/out/session.log 2>&1 &
+sleep 40
+python3 -c 'import gi; gi.require_version("Gdk", "3.0"); from gi.repository import Gdk; w = Gdk.get_default_root_window(); Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height()).savev("/out/desktop.png", "png", [], [])'
+ps -u tester -o args > /out/processes.txt
+END
+su tester -c 'sh /tmp/desktop.sh' || true
