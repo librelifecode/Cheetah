@@ -71,7 +71,7 @@ void xsettings_update(void)
     static int have_module = -1;
     if (have_module < 0) {
         have_module = 0;
-        const char *dirs[] = { "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib/i386-linux-gnu", "/usr/lib/arm-linux-gnueabihf", "/usr/lib" };
+        const char *dirs[] = { "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib/i386-linux-gnu", "/usr/lib/arm-linux-gnueabihf", "/usr/lib64", "/usr/lib" };
         for (unsigned i = 0; i < G_N_ELEMENTS(dirs) && !have_module; i++) {
             char *p = g_build_filename(dirs[i], "gtk-3.0/modules/libappmenu-gtk-module.so", NULL);
             have_module = g_file_test(p, G_FILE_TEST_EXISTS);

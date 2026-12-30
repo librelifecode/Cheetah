@@ -1,0 +1,3 @@
+# Used by the Cheetah lock screen to check your own password.
+auth		include		system-auth
+account		include		system-auth

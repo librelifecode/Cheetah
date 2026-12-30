@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<use>
+		<flag name="recommended">Everything the Debian package recommends: disks, network, codecs, printing and the tools behind Disk Utility, Console and the others</flag>
+	</use>
+</pkgmetadata>

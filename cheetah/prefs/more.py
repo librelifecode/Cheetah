@@ -50,7 +50,8 @@ class International(Pane):
         f = Gtk.Frame(label=" Examples "); f.add(g); g.set_margin_top(6); g.set_margin_bottom(8); g.set_margin_start(12); g.set_margin_end(12)
         self.pack_start(f, False, False, 0)
         if len(rows) < 2:
-            self.pack_start(label("Only a few languages are installed. An administrator can add more with “sudo dpkg-reconfigure locales”.", "aqua-small", wrap=True, max_width_chars=70), False, False, 0)
+            how = "by editing /etc/locale.gen and running “sudo locale-gen”" if shutil.which("emerge") else "with “sudo dpkg-reconfigure locales”"
+            self.pack_start(label("Only a few languages are installed. An administrator can add more %s." % how, "aqua-small", wrap=True, max_width_chars=70), False, False, 0)
         self.pack_start(hbox(label("Takes effect the next time you log in.", "aqua-small"), None, button("Keyboard Layouts…", lambda: self.win.open_pane("keyboard")),
                              button("Log Out…", lambda: spawn("cheetah-ctl", "logout"))), False, False, 0)
         self.sample()
@@ -401,7 +402,11 @@ class Sharing(Pane):
 
     def services(self):
         ssh = os.path.exists("/usr/sbin/sshd")
-        on_ssh = output("systemctl", "is-active", "ssh").strip() == "active" if ssh else False
+        # Debian calls the service "ssh", Gentoo "sshd"; without systemd it is OpenRC's to run
+        ssh_name, systemd = "sshd" if shutil.which("emerge") else "ssh", os.path.isdir("/run/systemd/system")
+        if not ssh: on_ssh = False
+        elif systemd: on_ssh = output("systemctl", "is-active", ssh_name).strip() == "active"
+        else: on_ssh = "started" in output("rc-service", ssh_name, "status")
         cups = GLib.find_program_in_path("cupsctl") or next((p for p in ("/usr/sbin/cupsctl", "/sbin/cupsctl") if os.path.exists(p)), None)
         shared = "_share_printers=1" in output(cups) if cups else False
         out = [("ssh", "Remote Login", on_ssh, ("Lets people with an account here log in from other computers with “ssh %s@%s.local”." % (os.environ.get("USER", "you"), socket.gethostname()))
@@ -422,7 +427,10 @@ class Sharing(Pane):
     def toggled(self, r, path):
         row = self.store[path]; k, want = row[3], not row[0]
         if not self.rows.get(k): return
-        cmd = {"ssh": ["pkexec", "systemctl", "enable" if want else "disable", "--now", "ssh"],          # polkit asks for an administrator
+        name = "sshd" if shutil.which("emerge") else "ssh"
+        if os.path.isdir("/run/systemd/system"): ssh = ["pkexec", "systemctl", "enable" if want else "disable", "--now", name]
+        else: ssh = ["pkexec", "sh", "-c", ("rc-update add %s default; rc-service %s start" if want else "rc-update del %s default; rc-service %s stop") % (name, name)]
+        cmd = {"ssh": ssh,                                                                                # polkit asks for an administrator
                "printers": ["pkexec", self.cups, "--share-printers" if want else "--no-share-printers"]}[k]
         system(cmd, lambda s, o, e: self.fill() if not s else alert(self.win, "That could not be changed.", e.strip() or "An administrator's password is needed."))
         if DRY: row[0] = want

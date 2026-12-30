@@ -216,8 +216,9 @@ def reload_trouble(said):
             "What you can do:\n"
             "1. If an update is still being installed, wait until it is done and reload again.\n"
             "2. If not, install Cheetah once more with this command in Terminal, then reload:\n"
-            "     sudo apt install --reinstall cheetah-desktop\n"
-            "3. Do not log out before a reload has worked: the desktop may not start again.") % why
+            "     %s\n"
+            "3. Do not log out before a reload has worked: the desktop may not start again.") % (why,
+            "sudo emerge --oneshot cheetah-desktop" if shutil.which("emerge") else "sudo apt install --reinstall cheetah-desktop")
 
 
 def reload_failed(shell, said):
