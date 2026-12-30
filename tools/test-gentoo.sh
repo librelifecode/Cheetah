@@ -18,6 +18,9 @@ mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
 printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = http://127.0.0.1:8000/gentoo.git\nclone-depth = 0\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
 echo 'x11-wm/cheetah-desktop ~amd64' > /etc/portage/package.accept_keywords/cheetah
 emaint sync -r cheetah
+# Gentoo's ready-built WebKit has this on; without it, it is compiled here, which takes hours
+mkdir -p /etc/portage/package.use
+echo 'net-libs/webkit-gtk:4.1 keyring' > /etc/portage/package.use/cheetah-test
 emerge --usepkg --autounmask=y --autounmask-continue=y x11-wm/cheetah-desktop
 
 # an update: a new commit on the published repository arrives with the next sync
