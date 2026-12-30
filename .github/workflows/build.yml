@@ -1,5 +1,5 @@
-# Builds the .deb on every update. A push to main also publishes the web page and the
-# Debian repository; a v* tag also makes a GitHub release with the package attached.
+# Builds the .deb on every update and tries the Gentoo ebuild. A push to main also publishes
+# the web page, the Debian repository and the Gentoo overlay; a v* tag also makes a GitHub release with the package attached.
 name: build
 
 on:
@@ -23,7 +23,7 @@ jobs:
           apt-get install -y --no-install-recommends build-essential pkg-config desktop-file-utils \
             libx11-dev libxext-dev libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev \
             libxrandr-dev libxi-dev libcairo2-dev libpango1.0-dev libglib2.0-dev \
-            libgtk-3-dev libgtksourceview-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgtk-3-dev libgtksourceview-4-dev libvte-2.91-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libsoup-3.0-dev libxml2-dev libwnck-3-dev libicu-dev libwebkit2gtk-4.1-dev zlib1g-dev libbz2-dev liblzma-dev \
             xvfb xauth dbus zip unzip bzip2 xz-utils zstd 7zip gvfs gvfs-daemons libglib2.0-bin \
             apt-utils gnupg
@@ -58,6 +58,20 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           path: public
+
+  # the same version on Gentoo: install the overlay and check the result. Ready-built packages
+  # come from Gentoo's own server, so it mostly compiles Cheetah.
+  gentoo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install on Gentoo
+        run: |
+          docker create -v /var/db/repos/gentoo --name portage gentoo/portage:latest /bin/true
+          docker run --rm --cap-add SYS_PTRACE --volumes-from portage -v "$PWD:/src:ro" \
+            -e CHEETAH_COMMIT="$(git rev-parse HEAD)" gentoo/stage3:latest sh /src/tools/test-gentoo.sh
 
   pages:
     if: github.ref == 'refs/heads/main'

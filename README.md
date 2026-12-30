@@ -1,9 +1,9 @@
 # Cheetah
 
-A small, complete desktop for Debian, with the look and feel of the first Mac OS X.
+A small, complete desktop for Debian and Gentoo, with the look and feel of the first Mac OS X.
 It covers what Xfce covers, runs on X11, and is about 50,000 lines of C, C++ and Python you can read.
 
-**Version 1.5.0, beta.** Expect rough edges. It is installed beside your present desktop, so you can
+**Version 1.5.1, beta.** Expect rough edges. It is installed beside your present desktop, so you can
 go back to that one at any time.
 
 [Install](#install) · [What is in it](#what-is-in-it) · [Keys](#keys) · [Settings](#settings) ·
@@ -38,7 +38,7 @@ project's licence. This project has nothing to do with Apple.
 
 ## Install
 
-You need Debian 13 (trixie) or newer, using an X11 session.
+You need Debian 13 (trixie) or newer, or [Gentoo](#gentoo), using an X11 session.
 
 ### From the Debian repository (recommended, 64-bit Intel and AMD)
 
@@ -54,10 +54,10 @@ The [web page](https://librelifecode.github.io/Cheetah/) has the same steps.
 
 ### From the release package (64-bit Intel and AMD)
 
-Download `cheetah-desktop_1.5.0_amd64.deb` from the
+Download `cheetah-desktop_1.5.1_amd64.deb` from the
 [releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
 
-    sudo apt install ./cheetah-desktop_1.5.0_amd64.deb
+    sudo apt install ./cheetah-desktop_1.5.1_amd64.deb
 
 Log out and choose **Cheetah** on the login screen. Your present desktop stays installed and
 untouched; choose it again there whenever you like.
@@ -68,14 +68,32 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
 
     sudo apt install build-essential pkg-config desktop-file-utils libx11-dev libxext-dev \
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
-      libcairo2-dev libpango1.0-dev libglib2.0-dev libgtk-3-dev libgtksourceview-4-dev \
+      libcairo2-dev libpango1.0-dev libglib2.0-dev libgtk-3-dev libgtksourceview-4-dev libvte-2.91-dev \
       libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsoup-3.0-dev zlib1g-dev libbz2-dev liblzma-dev \
       libxml2-dev libwnck-3-dev libicu-dev libwebkit2gtk-4.1-dev
     make deb
-    sudo apt install ./dist/cheetah-desktop_1.5.0_*.deb
+    sudo apt install ./dist/cheetah-desktop_1.5.1_*.deb
 
 `make install PREFIX=/usr/local` and `make uninstall` work too, but do not install the
 [programs it needs](packaging/control.in).
+
+### Gentoo
+
+Cheetah has its own overlay, published with every update from the same source as the Debian package.
+With `dev-vcs/git` installed, add it once, as root:
+
+    mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
+    printf '[cheetah]\nlocation = /var/db/repos/cheetah\nsync-type = git\nsync-uri = https://librelifecode.github.io/Cheetah/gentoo.git\nclone-depth = 0\nsync-depth = 0\n' > /etc/portage/repos.conf/cheetah.conf
+    echo 'x11-wm/cheetah-desktop ~amd64' > /etc/portage/package.accept_keywords/cheetah
+
+Then:
+
+    emaint sync -r cheetah
+    emerge --ask --autounmask --autounmask-continue x11-wm/cheetah-desktop
+
+Updates arrive with `emaint sync -a` and your usual `emerge -uDN @world`. The `recommended` USE flag,
+on by default, brings what the Debian package recommends; turn it off for a smaller install.
+Without systemd, run `elogind` for sleep, restart and shut down.
 
 ### Try it first
 
@@ -199,7 +217,8 @@ When reporting a problem, say which Debian version you use and include what thos
     src/tray/        host for old-style tray icons (C)
     src/lock/        lock screen and screen savers (C)
     src/programs/    Finder, Photos, Preview, Player, Calendar, Stickies, Expander, Sherlock, Characters,
-                     Help Viewer, Process Viewer, Disk Usage and Welcome (C++ and GTK 3)
+                     Help Viewer, Process Viewer, Disk Usage, Welcome, Calculator, TextEdit, Terminal, Grab
+                     and System Preferences (C++ and GTK 3)
     cheetah/         everything else (Python and GTK 3), and the Python originals of those, parts of which the menu bar still uses
       shell/           menu bar, Dock, notifications, dialogs
       finder/ prefs/ apps/
@@ -214,7 +233,9 @@ Say what is new for the people who use it in `data/updates.md`; the welcome wind
 `make assets` draws the artwork again. Icons are drawn in `tools/gen_icons.py`; please don't add any
 from elsewhere.
 
-GitHub builds the package on every push to `main` and publishes it to the Debian repository; pushing an
+GitHub builds the package on every push to `main` and publishes it to the Debian repository and, as an
+ebuild of the same commit, to the Gentoo overlay (`tools/make-gentoo.sh`; a new Debian dependency needs
+its Gentoo name in `packaging/gentoo/depends`); pushing an
 annotated `v*` tag also makes a release, with the tag's message as its notes.
 
 ## Licence

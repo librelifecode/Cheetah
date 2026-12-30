@@ -24,3 +24,5 @@ gpg --batch --yes --armor --detach-sign -o "$dist/Release.gpg" "$dist/Release"
 gpg --batch --export > "$repo/cheetah.gpg"
 cp site/index.html site/ad.webm "$out/"
 cp docs/screenshot.png docs/screenshot-dark.png docs/ad-poster.jpg "$out/"
+# the Gentoo overlay, of the same version and from the same commit
+sh tools/make-gentoo.sh "$out/gentoo.git" https://librelifecode.github.io/Cheetah/gentoo.git

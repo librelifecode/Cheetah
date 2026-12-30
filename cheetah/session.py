@@ -61,7 +61,7 @@ def environment():
         if any(os.path.exists(os.path.join(p, n)) for n in ("cheetah-run", "cheetah-wm")) and p not in e["PATH"].split(":"): e["PATH"] = p + ":" + e["PATH"]
     # GTK 2 and 3 programs hand their menus to the menu bar through this module, where it is installed
     import glob
-    if glob.glob("/usr/lib/*/gtk-3.0/modules/libappmenu-gtk-module.so"):
+    if glob.glob("/usr/lib/*/gtk-3.0/modules/libappmenu-gtk-module.so") or glob.glob("/usr/lib64/gtk-3.0/modules/libappmenu-gtk-module.so"):
         m = [x for x in e.get("GTK_MODULES", "").split(":") if x]
         if "appmenu-gtk-module" not in m: e["GTK_MODULES"] = ":".join(m + ["appmenu-gtk-module"])
     if not e.get("DBUS_SESSION_BUS_ADDRESS") and not os.path.exists("%s/bus" % e.get("XDG_RUNTIME_DIR", "/nonexistent")) and shutil.which("dbus-run-session"):

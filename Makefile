@@ -1,7 +1,7 @@
 # Cheetah desktop environment
 PREFIX  ?= /usr
 DESTDIR ?=
-VERSION := 1.5.0
+VERSION := 1.5.1
 CC      ?= gcc
 CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
@@ -24,7 +24,7 @@ PROGRAMS := $(NAMES:%=build/cheetah-%)
 include $(NAMES:%=src/programs/%.mk)
 # The ones that Cheetah runs.  The other programs still run in Python, through the links to bin/cheetah-run;
 # to switch one over, add it here and remove its link.
-NATIVE   := calendar characters disk-usage expander finder help-viewer photos player preview process-viewer sherlock stickies welcome
+NATIVE   := calculator calendar characters disk-usage expander finder grab help-viewer photos player preferences preview process-viewer sherlock stickies terminal textedit welcome
 BINARIES := $(addprefix cheetah-,wm tray lock $(NATIVE))
 
 .PHONY: all clean check install uninstall deb assets run programs programs-and-tests check-native
