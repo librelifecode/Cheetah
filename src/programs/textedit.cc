@@ -44,6 +44,7 @@ struct Doc : Window {
     bool blank() { return path.empty() && !gtk_text_buffer_get_modified(buf) && gtk_text_buffer_get_char_count(buf) == 0; }
     bool load(const Str &path);
     void adopt_path(const Str &path);
+    void tell_document();
     void outside_change();
     void write(const Str &path, std::function<void()> then = nullptr, const char *etag = nullptr);
     void save(std::function<void()> then = nullptr);
@@ -114,6 +115,7 @@ Doc::Doc(TextEdit *a, const Str &p) : Window(a, "Untitled", 640, 460)
     spell = spelling::install(this, view, "textedit", [this](GtkTextIter *i) { return prose(i); });
     spell->prepare = [this](GtkTextIter *i, GtkTextIter *j) { gtk_source_buffer_ensure_highlight(source, i, j); };
     watch = conf.watch([this] { set_font(); });
+    on(w, "realize", [this] { tell_document(); });
     if (!p.empty()) load(p);
     update();
     show_all(); gtk_widget_hide(finder);
@@ -198,6 +200,7 @@ void Doc::adopt_path(const Str &given)
     Str p = given;                                                      // it may be our own path
     path = p;
     title(base_name(p));
+    tell_document();
     static_cast<TextEdit *>(app)->remember(p);
     if (monitor) g_file_monitor_cancel(monitor);
     monitor = own(g_file_monitor_file(own(g_file_new_for_path(p.c_str())), G_FILE_MONITOR_NONE, nullptr, nullptr));
@@ -205,6 +208,15 @@ void Doc::adopt_path(const Str &given)
         if (k == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT || k == G_FILE_MONITOR_EVENT_CREATED) after(150, [me = Keep<Doc>(this)] { me->outside_change(); });
     });
     update();
+}
+
+/* On the window, for the session: it opens the document again at the next login. */
+void Doc::tell_document()
+{
+    GdkWindow *g = gtk_widget_get_window(widget());
+    if (!g || path.empty()) return;                                     // the realize handler calls again
+    Str full = take(g_canonicalize_filename(path.c_str(), nullptr));
+    gdk_property_change(g, gdk_atom_intern_static_string("_CHEETAH_DOCUMENT"), gdk_atom_intern_static_string("UTF8_STRING"), 8, GDK_PROP_MODE_REPLACE, (const guchar *)full.data(), (int)full.size());
 }
 
 /* Another program wrote the file. Follow it if nothing would be lost. */
@@ -309,6 +321,7 @@ GtkWidget *Doc::make_find()
     on(search, "notify::occurrences-count", [this] { if (!gone) count_found(); });
     f = mk(GTK_TYPE_SEARCH_ENTRY, { { "placeholder-text", "Find" }, { "width-chars", 20 } }); r = mk(GTK_TYPE_ENTRY, { { "placeholder-text", "Replace with" }, { "width-chars", 18 } });
     on(f, "changed", [this] { gtk_source_search_settings_set_search_text(settings, or_null(entry_text(f))); find(true, false); }); on(f, "activate", [this] { find(true); });
+    on(f, "stop-search", [this] { end_find(); });                        // the search field keeps Escape for itself
     on(r, "activate", [this] { replace(); });
     found = label("", "aqua-small", { .width = 14 });
     finder = hbox({ f, button("Previous", [this] { find(false); }), button("Next", [this] { find(true); }), found, nullptr, r, button("Replace", [this] { replace(); }), button("All", [this] { replace_all(); }) }, { .spacing = 6 });

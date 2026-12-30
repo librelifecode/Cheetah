@@ -68,7 +68,7 @@ To remove Cheetah: `sudo apt remove cheetah-desktop`.
 
     sudo apt install build-essential pkg-config desktop-file-utils libx11-dev libxext-dev \
       libxrender-dev libxcomposite-dev libxdamage-dev libxfixes-dev libxrandr-dev libxi-dev \
-      libcairo2-dev libpango1.0-dev libglib2.0-dev libgtk-3-dev libgtksourceview-4-dev \
+      libcairo2-dev libpango1.0-dev libglib2.0-dev libgtk-3-dev libgtksourceview-4-dev libvte-2.91-dev \
       libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsoup-3.0-dev zlib1g-dev libbz2-dev liblzma-dev \
       libxml2-dev libwnck-3-dev libicu-dev libwebkit2gtk-4.1-dev
     make deb
@@ -199,7 +199,8 @@ When reporting a problem, say which Debian version you use and include what thos
     src/tray/        host for old-style tray icons (C)
     src/lock/        lock screen and screen savers (C)
     src/programs/    Finder, Photos, Preview, Player, Calendar, Stickies, Expander, Sherlock, Characters,
-                     Help Viewer, Process Viewer, Disk Usage and Welcome (C++ and GTK 3)
+                     Help Viewer, Process Viewer, Disk Usage, Welcome, Calculator, TextEdit, Terminal and Grab
+                     (C++ and GTK 3)
     cheetah/         everything else (Python and GTK 3), and the Python originals of those, parts of which the menu bar still uses
       shell/           menu bar, Dock, notifications, dialogs
       finder/ prefs/ apps/
