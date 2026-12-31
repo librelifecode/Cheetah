@@ -54,6 +54,7 @@ struct Store {
     bool busy = false, again = false;
     Vec<Problem> problems;
     explicit Store(const Str &where = "");
+    ~Store() { flush(); }                                   // and no timer finds it gone: see alive
     void load();
     void start();                                           // the first calendar, for somebody who has none
     void save();
@@ -76,6 +77,7 @@ struct Store {
 private:
     std::map<std::tuple<int64_t, int64_t, bool>, Vec<ical::OccP>> cache;
     guint saver = 0;
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);   // what waits for later looks here first
     void sync_feed(const CalP &cal);
     void sync_account(const Account &a, caldav::Client &client, Vec<Problem> &out);
     void pull(const CalP &cal, caldav::Client &client);
