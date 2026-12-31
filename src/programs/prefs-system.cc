@@ -1,4 +1,5 @@
 /* Windows, Shortcuts, Default Programs, Date & Time, My Account and Software Update. */
+#include "grabfolder.h"
 #include "preferences.h"
 
 #include <ctime>
@@ -86,19 +87,9 @@ struct Shortcuts : Pane {
         for (auto &x : standard) if (x.first == a) { x.second = k; return; }
         standard.emplace_back(a, k);
     }
-    /* where pictures of the screen go, as cheetah/apps/grab.py has it */
-    static Str shots_folder()
-    {
-        Str chosen = expand_home(conf.text("grab", "folder"));
-        if (!chosen.empty()) return chosen;
-        const char *p = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);
-        Str pics = p ? p : "";
-        if (pics.empty() || real_path(pics) == real_path(home())) pics = path_join(home(), "Pictures");
-        return path_join(pics, "screenshots");
-    }
     void show_shots()
     {
-        Str p = shots_folder(), h = home();
+        Str p = folder_for(), h = home();
         set_label(shots, p.starts_with(h + "/") ? "~" + p.substr(h.size()) : p); gtk_widget_set_tooltip_text(shots, p.c_str());
     }
     void ask_shots()
