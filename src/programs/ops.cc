@@ -380,6 +380,7 @@ static bool transfer(Job *job, GFile *src, File dst, bool move, bool many, bool 
         if (!merge) { Err e; g_file_make_directory(dst, job->cancel, &e); e.raise(); }
         each_child(src, "standard::name", job->cancel, [&](GFileInfo *i) { kids.push_back(g_file_info_get_name(i)); });
     } catch (const Trouble &e) { return failed(job, src, e, many); }
+    std::sort(kids.begin(), kids.end());                     // the order a folder lists them in is chance: ask about them by name
     if (top) { if (merge) job->arrived.push_back(dst); else job->came(src, dst); }
     bool ok = true;
     for (auto &n : kids) ok = transfer(job, child(src, n), child(dst, n), move, true, merge && top) && ok;

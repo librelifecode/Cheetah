@@ -6,6 +6,7 @@ only, and nothing before the first heading is shown.
 
 ## After version 1.5.1
 
+- Finder: when merging folders, it now asks about items that are already there in name order.
 - Calendar and the programs that read dates: fixed a memory mistake when looking up a time zone.
 - Each mouse, trackpad and TrackPoint can have its own tracking speed. System Preferences, Mouse, shows a slider for each one when more than one is connected.
 - Buttons in question dialogs, such as the one asking to blank a disc, are round at both ends again. Some had one end cut off square.
