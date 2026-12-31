@@ -127,7 +127,12 @@ Note::Note(Stickies *a, const Json &data) : app(a), d(data)
     adopt(GTK_WINDOW(mk(GTK_TYPE_APPLICATION_WINDOW, { { "application", a->App::app }, { "title", "Note" }, { "decorated", false } })));
     int W = (int)d["w"].whole(240), H = (int)d["h"].whole(200);
     gtk_window_set_default_size(w, W, H);
-    if (d.has("x")) gtk_window_move(w, (int)d["x"].whole(), (int)d["y"].whole());
+    if (d.has("x")) {
+        gtk_window_move(w, (int)d["x"].whole(), (int)d["y"].whole());
+        gtk_widget_realize(widget());
+        gdk_display_sync(gdk_display_get_default());
+        x11::set_longs(xid(), "_CHEETAH_KEEP_PLACE", { 1 });      // a note stays on the screen it was left on
+    }
     buf = gtk_text_buffer_new(nullptr);
     gtk_text_buffer_set_text(buf, d["text"].text().c_str(), -1);
     view = mk(GTK_TYPE_TEXT_VIEW, { { "buffer", buf }, { "wrap-mode", GTK_WRAP_WORD_CHAR }, { "left-margin", 6 }, { "right-margin", 6 }, { "top-margin", 4 }, { "bottom-margin", 6 } });

@@ -412,6 +412,31 @@ Rect workarea_for(Client *c) { return monitor_workarea(monitor_for(c)); }
 
 /* ---- placement -------------------------------------------------------- */
 
+static Monitor *main_monitor(void)
+{
+    for (int i = 0; i < wm.nmon; i++)
+        if (wm.mon[i].primary) return &wm.mon[i];
+    return &wm.mon[0];
+}
+
+/* With "new windows open on the main screen", a program that asks for a place on another one (most
+ * remember where they were last) is given the same place on the main one.  Not its further windows
+ * on a screen where it already has one, nor full screen windows, such as a slide show on a
+ * projector, nor what Cheetah's own programs put back where it was. */
+static void bring_to_main(Client *c)
+{
+    Monitor *to = main_monitor(), *from = monitor_for(c);
+    unsigned long keep = 0;
+    if (!wm.cfg.new_on_main || from == to || c->parent || c->type != T_NORMAL || c->fullscreen ||
+        get_card(c->win, A(_CHEETAH_KEEP_PLACE), XA_CARDINAL, &keep)) return;
+    for (GList *l = wm.clients; l; l = l->next) {
+        Client *q = l->data;
+        if (q->type != T_DESKTOP && q->type != T_DOCK && client_same_app(q, c) && monitor_for(q) == from) return;
+    }
+    c->g.x += to->r.x - from->r.x;
+    c->g.y += to->r.y - from->r.y;
+}
+
 static long overlap(Rect a, Rect b)
 {
     int w = MIN(a.x + a.w, b.x + b.w) - MAX(a.x, b.x), h = MIN(a.y + a.h, b.y + b.h) - MAX(a.y, b.y);
@@ -425,7 +450,8 @@ static void place(Client *c)
     int px = 0, py = 0, wx, wy;
     unsigned mask;
     XQueryPointer(wm.dpy, wm.root, &r, &ch, &px, &py, &wx, &wy, &mask);
-    Monitor *m = c->parent ? monitor_for(c->parent) : monitor_at(px, py);
+    Monitor *m = c->parent && !(wm.cfg.new_on_main && c->parent->type == T_DESKTOP) ? monitor_for(c->parent)
+               : wm.cfg.new_on_main ? main_monitor() : monitor_at(px, py);
     Rect wa = monitor_workarea(m), o = client_outer(c);
 
     if (c->can_resize) {                            /* never larger than the screen */
@@ -1099,6 +1125,7 @@ void client_manage(Window w, bool existing)
     else if (existing) client_apply_gravity(c, a.x, a.y);
     else if ((c->hints.flags & USPosition) || ((c->hints.flags & PPosition) && (a.x || a.y) && !c->parent)) {
         client_apply_gravity(c, a.x, a.y);
+        bring_to_main(c);
         Rect wa = workarea_for(c), o = client_outer(c);
         o.x = CLAMP(o.x, wa.x - o.w + 60, wa.x + wa.w - 60);
         o.y = CLAMP(o.y, wa.y, wa.y + wa.h - TITLE_H);

@@ -92,6 +92,7 @@ typedef struct {
     const Accent *accent;
     char *minimize_effect;   /* genie | scale | none */
     char *close_effect;      /* fade | shrink | fall | off | none */
+    bool new_on_main;        /* new windows open on the main screen, not the pointer's */
     char *double_click;      /* minimize | shade | zoom | none */
     char *font;
     int workspaces;
@@ -172,7 +173,7 @@ extern WM wm;
     X(_NET_WM_BYPASS_COMPOSITOR) X(_NET_WM_OPAQUE_REGION) X(_NET_STARTUP_ID) \
     X(_MOTIF_WM_HINTS) X(_GTK_FRAME_EXTENTS) X(_GTK_SHOW_WINDOW_MENU) X(_GTK_WORKAREAS) \
     X(_XROOTPMAP_ID) X(_XSETTINGS_SETTINGS) \
-    X(_CHEETAH_THUMBNAIL) X(_CHEETAH_HIDE_APP) X(_CHEETAH_APP_HIDDEN) X(_CHEETAH_MODIFIED) \
+    X(_CHEETAH_THUMBNAIL) X(_CHEETAH_HIDE_APP) X(_CHEETAH_APP_HIDDEN) X(_CHEETAH_MODIFIED) X(_CHEETAH_KEEP_PLACE) \
     X(_CHEETAH_TOOLBAR_PILL) X(_CHEETAH_NO_SHADOW) X(_CHEETAH_FRAME) X(_CHEETAH_EXPOSE)
 #define X(n) A_##n,
 enum { ATOMS A_COUNT };

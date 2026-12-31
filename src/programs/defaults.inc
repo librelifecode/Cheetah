@@ -20,6 +20,7 @@
 { "windows", "sheets", "true" },
 { "windows", "snap", "true" },
 { "windows", "focus", "click" },
+{ "windows", "new_windows", "pointer" },
 { "windows", "minimize_effect", "genie" },
 { "windows", "close_effect", "fade" },
 { "windows", "double_click", "minimize" },
