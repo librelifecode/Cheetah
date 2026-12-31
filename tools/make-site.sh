@@ -1,19 +1,25 @@
 #!/bin/sh
 # Writes the web page and a signed Debian repository into the folder given.
-# Needs apt-utils and gnupg, the package in dist/, and the signing key in APT_SIGNING_KEY.
+# Needs apt-utils and gnupg, a package for each processor in dist/, and the signing key in APT_SIGNING_KEY.
 set -e
 out=${1:?usage: make-site.sh FOLDER}
 [ -n "$APT_SIGNING_KEY" ] || { echo "APT_SIGNING_KEY is not set" >&2; exit 1; }
 rm -rf "$out"
 repo=$out/apt
 dist=$repo/dists/beta
-mkdir -p "$repo/pool/main" "$dist/main/binary-amd64"
+arches="amd64 arm64"
+mkdir -p "$repo/pool/main"
 cp dist/*.deb "$repo/pool/main/"
-(cd "$repo" && apt-ftparchive packages pool > dists/beta/main/binary-amd64/Packages)
-gzip -9nk "$dist/main/binary-amd64/Packages"
+for arch in $arches; do
+    packages=dists/beta/main/binary-$arch/Packages
+    mkdir -p "$dist/main/binary-$arch"
+    (cd "$repo" && apt-ftparchive --arch "$arch" packages pool > "$packages")
+    [ -s "$repo/$packages" ] || { echo "no $arch package in dist/" >&2; exit 1; }
+    gzip -9nk "$repo/$packages"
+done
 apt-ftparchive -o APT::FTPArchive::Release::Origin=Cheetah -o APT::FTPArchive::Release::Label=Cheetah \
     -o APT::FTPArchive::Release::Suite=beta -o APT::FTPArchive::Release::Codename=beta \
-    -o APT::FTPArchive::Release::Components=main -o APT::FTPArchive::Release::Architectures=amd64 \
+    -o APT::FTPArchive::Release::Components=main -o "APT::FTPArchive::Release::Architectures=$arches" \
     release "$dist" > "$out/Release.tmp"
 mv "$out/Release.tmp" "$dist/Release"
 GNUPGHOME=$(mktemp -d); export GNUPGHOME

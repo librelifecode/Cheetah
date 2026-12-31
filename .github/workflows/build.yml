@@ -1,4 +1,4 @@
-# Builds the .deb on every update and tries the Gentoo ebuild. A push to main also publishes
+# Builds the .deb for amd64 and arm64 (Raspberry Pi) on every update and tries the Gentoo ebuild. A push to main also publishes
 # the web page, the Debian repository and the Gentoo overlay; a v* tag also makes a GitHub release with the package attached.
 name: build
 
@@ -13,7 +13,13 @@ permissions:
 
 jobs:
   deb:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }      # Raspberry Pi 3 and newer, 64-bit
+    runs-on: ${{ matrix.runner }}
     container: debian:trixie
     steps:
       - name: Install what is needed
@@ -25,8 +31,7 @@ jobs:
             libxrandr-dev libxi-dev libcairo2-dev libpango1.0-dev libglib2.0-dev \
             libgtk-3-dev libgtksourceview-4-dev libvte-2.91-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libsoup-3.0-dev libxml2-dev libwnck-3-dev libicu-dev libwebkit2gtk-4.1-dev zlib1g-dev libbz2-dev liblzma-dev \
-            xvfb xauth dbus zip unzip bzip2 xz-utils zstd 7zip gvfs gvfs-daemons libglib2.0-bin \
-            apt-utils gnupg
+            xvfb xauth dbus zip unzip bzip2 xz-utils zstd 7zip gvfs gvfs-daemons libglib2.0-bin
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -47,15 +52,35 @@ jobs:
           sh tools/build-deb.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: deb
+          name: deb-${{ matrix.arch }}
           path: dist/*.deb
+
+  # one Debian repository and web page for both processors, published only when both built
+  site:
+    if: github.ref == 'refs/heads/main'
+    needs: deb
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install what is needed
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates apt-utils gnupg
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deb-*
+          path: dist
+          merge-multiple: true
       - name: Make the Debian repository and web page
-        if: github.ref == 'refs/heads/main'
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
-        run: sh tools/make-site.sh public
+        run: |
+          git config --global --add safe.directory "$PWD"
+          sh tools/make-site.sh public
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
         with:
           path: public
 
@@ -81,7 +106,7 @@ jobs:
 
   pages:
     if: github.ref == 'refs/heads/main'
-    needs: deb
+    needs: site
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -108,8 +133,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          name: deb
+          pattern: deb-*
           path: dist
+          merge-multiple: true
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

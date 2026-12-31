@@ -40,22 +40,36 @@ project's licence. This project has nothing to do with Apple.
 
 You need Debian 13 (trixie) or newer, or [Gentoo](#gentoo), using an X11 session.
 
-### From the Debian repository (recommended, 64-bit Intel and AMD)
+### From the Debian repository (recommended, 64-bit Intel, AMD and ARM)
 
 Add the repository once:
 
     sudo install -d -m 755 /etc/apt/keyrings
     sudo wget -O /etc/apt/keyrings/cheetah.gpg https://librelifecode.github.io/Cheetah/apt/cheetah.gpg
-    printf 'Types: deb\nURIs: https://librelifecode.github.io/Cheetah/apt\nSuites: beta\nComponents: main\nArchitectures: amd64\nSigned-By: /etc/apt/keyrings/cheetah.gpg\n' | sudo tee /etc/apt/sources.list.d/cheetah.sources
+    printf 'Types: deb\nURIs: https://librelifecode.github.io/Cheetah/apt\nSuites: beta\nComponents: main\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/cheetah.gpg\n' "$(dpkg --print-architecture)" | sudo tee /etc/apt/sources.list.d/cheetah.sources
 
 Then `sudo apt update && sudo apt install cheetah-desktop`. Updates arrive with your usual `apt upgrade`;
 choose Reload Desktop in the paw menu afterwards, and there is no need to log out.
 The [web page](https://librelifecode.github.io/Cheetah/) has the same steps.
 
-### From the release package (64-bit Intel and AMD)
+### Raspberry Pi
+
+Cheetah runs on a Raspberry Pi 3 or newer with the 64-bit Raspberry Pi OS based on Debian 13 (trixie).
+Add the repository and install it as above. Raspberry Pi OS uses Wayland and Cheetah needs X11, so then:
+
+1. Run `sudo raspi-config`, choose Advanced Options, Wayland, then X11, and finish.
+2. Make Cheetah the session that starts, and restart:
+
+       sudo sed -i -E 's/^#?(user-session|autologin-session)=.*/\1=cheetah/' /etc/lightdm/lightdm.conf
+       sudo reboot
+
+To go back to the Raspberry Pi desktop, choose X11 or Labwc in `raspi-config` again and restart.
+
+### From the release package (64-bit Intel, AMD and ARM)
 
 Download `cheetah-desktop_1.5.2_amd64.deb` from the
-[releases page](https://github.com/librelifecode/Cheetah/releases), then, in the folder it is in:
+[releases page](https://github.com/librelifecode/Cheetah/releases) (for ARM the file ends in `_arm64.deb`, in releases
+after 1.5.2), then, in the folder it is in:
 
     sudo apt install ./cheetah-desktop_1.5.2_amd64.deb
 

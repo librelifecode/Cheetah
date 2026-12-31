@@ -4,6 +4,10 @@ The welcome window shows these under What's New, the first one on top. Add a hea
 with ## for each update, above the others, and a line that starts with - for each change. Plain text
 only, and nothing before the first heading is shown.
 
+## After version 1.5.2
+
+- Cheetah is now built for 64-bit ARM computers too, such as the Raspberry Pi 5, and comes from the same Debian repository. The README says how to set it up.
+
 ## Version 1.5.2
 
 - Each mouse, trackpad and TrackPoint can have its own tracking speed. System Preferences, Mouse, shows a slider for each one when more than one is connected.
