@@ -31,6 +31,7 @@ for g, d in DEFAULTS.items():
     print("\n[%s]" % g)
     if g in NOTE: print("# " + NOTE[g])
     for k, v in d.items(): print("#%s=%s" % (k, str(v).lower() if isinstance(v, bool) else v))
+print("\n# A tracking speed for one mouse, touchpad or TrackPoint, by the name 'xinput list' shows, -1.0 to 1.0.\n# Any other uses speed under [mouse].\n[mouse_speed]\n#TPPS/2 IBM TrackPoint=0.5")
 print("\n# Key combinations, several separated by ';'. An empty value switches one off.\n[shortcuts]")
 out = subprocess.run([os.path.join(root, "build", "cheetah-wm"), "--shortcuts"], capture_output=True, text=True).stdout
 for l in out.splitlines(): print("#" + l)

@@ -1,7 +1,9 @@
 /* Mouse, touchpad and keyboard settings, applied at login, on change and when a
  * device is plugged in. Only settings that are in the file are touched, except
- * key repeat and tap-to-click, which have defaults of their own. */
+ * key repeat and tap-to-click, which have defaults of their own.  A device
+ * listed under [mouse_speed] has its own tracking speed instead of [mouse]'s. */
 #include "wm.h"
+#include "../pointer.h"
 #include <X11/keysym.h>
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
@@ -52,7 +54,12 @@ static void pointers(void)
         if (d[i].use != XISlavePointer || strstr(d[i].name, "XTEST")) continue;
         int id = d[i].deviceid;
         bool libinput = put(id, "libinput Tapping Enabled", false, tap);
-        if (given("speed")) libinput |= put(id, "libinput Accel Speed", true, speed);
+        char key[256];
+        pointer_key(d[i].name, key, sizeof key);
+        char *own = cfg_str(k, "mouse_speed", key, "");
+        if (*own) libinput |= put(id, "libinput Accel Speed", true, CLAMP(g_ascii_strtod(own, NULL), -1, 1));
+        else if (given("speed")) libinput |= put(id, "libinput Accel Speed", true, speed);
+        g_free(own);
         if (given("natural")) put(id, "libinput Natural Scrolling Enabled", false, natural);
         if (given("left_handed") && !put(id, "libinput Left Handed Enabled", false, left)) {
             unsigned char map[32];

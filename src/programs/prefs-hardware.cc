@@ -2,6 +2,7 @@
 #include "preferences.h"
 #include "audio.h"
 #include "displays.h"
+#include "pointers.h"
 
 namespace prefs {
 using displays::Output;
@@ -495,11 +496,60 @@ struct Mouse : Pane {
     bool lit = false;
     guint32 last = 0;
     GtkWidget *test;
+    gulong plugged[2] = { 0, 0 };
+    guint again = 0;
+
+    /* one slider for each device when there are several, otherwise one for all */
+    void speeds()
+    {
+        auto all = pointers::list();
+        if (all.empty() || (all.size() == 1 && !conf.raw("mouse_speed", all[0].key.c_str()))) {
+            row("Tracking speed:", { slide("mouse", "speed", -1.0, 1.0, .05, { .left = "Slow", .right = "Fast", .marks = { 0 } }).box });
+            return;
+        }
+        int at = 0;
+        for (auto &p : all) {
+            row((p.kind + " speed:").c_str(), { vbox({ speed_of(p.key), note(p.name, 60) }, { .spacing = 1 }) });
+            while (!gtk_grid_get_child_at(GTK_GRID(grid), 0, at)) at++;
+            gtk_widget_set_margin_top(gtk_grid_get_child_at(GTK_GRID(grid), 0, at++), 4);   /* level with the slider, not the name under it */
+        }
+    }
+    /* a device that has no speed of its own yet shows the one for all */
+    GtkWidget *speed_of(const Str &key)
+    {
+        GtkWidget *s = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, -1.0, 1.0, .05);
+        gtk_scale_set_draw_value(GTK_SCALE(s), false); size(s, 230, -1);
+        gtk_scale_add_mark(GTK_SCALE(s), 0, GTK_POS_BOTTOM, nullptr);
+        bool first = true;
+        follow(s, [this, s, key, first]() mutable {
+            if (first || !waiting("mouse_speed", key.c_str()))
+                gtk_range_set_value(GTK_RANGE(s), conf.real("mouse_speed", key.c_str(), conf.real("mouse", "speed")));
+            first = false;
+        });
+        on(s, "value-changed", [this, s, key] { put_soon("mouse_speed", key.c_str(), real_text(std::nearbyint(gtk_range_get_value(GTK_RANGE(s)) * 1000) / 1000)); });
+        return hbox({ small("Slow"), s, small("Fast") }, { .spacing = 6 });
+    }
+    /* something was plugged in or pulled out: draw the pane again, once it has settled */
+    static void devices_changed(GdkSeat *, GdkDevice *, gpointer d)
+    {
+        auto *me = (Mouse *)d;
+        if (me->again) ::stop(me->again);
+        me->again = after(800, [me] { me->again = 0; me->win->open_pane("mouse", true); });
+    }
+    void closed() override
+    {
+        GdkSeat *seat = gdk_display_get_default_seat(gdk_display_get_default());
+        for (gulong id : plugged) if (id) g_signal_handler_disconnect(seat, id);
+        if (again) ::stop(again);
+    }
 
     void build() override
     {
+        GdkSeat *seat = gdk_display_get_default_seat(gdk_display_get_default());
+        plugged[0] = g_signal_connect(seat, "device-added", G_CALLBACK(devices_changed), this);
+        plugged[1] = g_signal_connect(seat, "device-removed", G_CALLBACK(devices_changed), this);
         form();
-        row("Tracking speed:", { slide("mouse", "speed", -1.0, 1.0, .05, { .left = "Slow", .right = "Fast", .marks = { 0 } }).box });
+        speeds();
         GtkWidget *s = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, -900, -150, 25); gtk_scale_set_draw_value(GTK_SCALE(s), false); size(s, 230, -1);
         bool first = true;
         follow(s, [this, s, first]() mutable { if (first || !waiting("mouse", "double_click")) gtk_range_set_value(GTK_RANGE(s), -conf.whole("mouse", "double_click")); first = false; });
