@@ -177,7 +177,7 @@ void Store::start() { if (calendars.empty()) add_named("Home"); }
 
 void Store::save()
 {
-    saver = 0;
+    ::stop(saver);                                          // also when called before its time
     make_dirs(dir, 0700);
     Vec<Json> as, cs;
     for (auto &a : accounts) as.push_back(*a);
@@ -305,26 +305,27 @@ template <class F> static void there(F f)
 void Store::push()
 {
     bool any = std::any_of(calendars.begin(), calendars.end(), [](const CalP &c) { return c->waiting(); });
-    if (any && g_main_depth() > 0) after(800, [this] { sync(); });
+    if (any && g_main_depth() > 0) after(800, [this, here = std::weak_ptr(alive)] { if (!here.expired()) sync(); });
 }
 
 void Store::sync(std::function<void()> done, bool ask)
 {
     if (busy) {
         again = true;
-        if (done) after(300, [this, done] { if (busy) return true; done(); return false; });
+        if (done) after(300, [this, done, here = std::weak_ptr(alive)] { if (here.expired()) return false; if (busy) return true; done(); return false; });
         return;
     }
     busy = true; again = false;
     { auto all = listeners; for (auto *f : all) (*f)(); }
-    thread([this, done, ask] {
+    thread([this, done, ask, here = std::weak_ptr(alive)] {
         Vec<Problem> found;
         try { found = sync_now(ask); }
         catch (const std::exception &e) {                    // whatever it was, the program must not wait for ever
             g_printerr("calendar: %s\n", e.what());
             found = { { "Calendar", fmt("Something went wrong: %s.", Str(e.what())) } };
         }
-        idle_([this, done, found] {
+        idle_([this, done, found, here] {
+            if (here.expired()) return false;
             busy = false; problems = found;
             changed();
             if (done) done();

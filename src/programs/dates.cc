@@ -279,7 +279,8 @@ ZoneP system_zone(const Str &key)
     auto i = known.find(key);
     if (i != known.end()) return i->second;
     ZoneP z;
-    if (!key.empty() && key[0] != '/' && !has(key, View("\0", 1)) && length(norm_path(key)) == length(key) && norm_path(key) != ".." && !g_str_has_prefix(norm_path(key).c_str(), "../"))
+    Str plain = norm_path(key);                                 // kept: g_str_has_prefix is a macro that holds on to the text
+    if (!key.empty() && key[0] != '/' && !has(key, View("\0", 1)) && length(plain) == length(key) && plain != ".." && !g_str_has_prefix(plain.c_str(), "../"))
         for (auto *d : { "/usr/share/zoneinfo", "/usr/lib/zoneinfo", "/usr/share/lib/zoneinfo", "/etc/zoneinfo" }) {
             if (!is_file(path_join(d, key))) continue;
             auto f = std::make_shared<ZoneFile>();
