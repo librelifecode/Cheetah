@@ -7,6 +7,7 @@ only, and nothing before the first heading is shown.
 ## After version 1.5.2
 
 - Cheetah is now built for 64-bit ARM computers too, such as the Raspberry Pi 5, and comes from the same Debian repository. The README says how to set it up.
+- New windows can open on your main screen whichever screen the pointer is on: System Preferences, Windows, Open new windows on. This also covers programs that remember being on another screen.
 
 ## Version 1.5.2
 

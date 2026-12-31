@@ -84,6 +84,9 @@ void config_load(void)
     char *f = cfg_str(merged, "windows", "focus", "click");
     c->sloppy = !strcmp(f, "sloppy");
     g_free(f);
+    f = cfg_str(merged, "windows", "new_windows", "pointer");
+    c->new_on_main = !strcmp(f, "main");
+    g_free(f);
     f = cfg_str(merged, "appearance", "accent", "blue");
     c->accent = accent_find(f);
     c->graphite = !strcmp(c->accent->name, "graphite");

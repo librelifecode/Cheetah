@@ -157,6 +157,8 @@ void FinderWindow::put_back(const Json &d)                  // Before it is show
     if (d["maximized"].truth()) gtk_window_maximize(w);
     if (d["minimized"].truth()) gtk_window_iconify(w);
     gtk_widget_realize(widget());
+    gdk_display_sync(gdk_display_get_default());              // x11 has its own connection, which must find the window
+    x11::set_longs(xid(), "_CHEETAH_KEEP_PLACE", { 1 });      // not to the main screen with the new windows
     if (d["desktop"].number()) x11::set_longs(xid(), "_NET_WM_DESKTOP", { (unsigned long)d["desktop"].whole() });
     select_later(texts(d["selected"]));
     auto &kept = d["tabs"].list;

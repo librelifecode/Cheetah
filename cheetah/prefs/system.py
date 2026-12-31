@@ -38,6 +38,7 @@ class Windows(Pane):
         self.form()
         self.row("Double-clicking a title bar:", self.pop("windows", "double_click", [("minimize", "Minimizes the window"), ("zoom", "Zooms the window"), ("shade", "Rolls the window up"), ("none", "Does nothing")]))
         self.row("Bring windows forward:", self.pop("windows", "focus", [("click", "When I click them"), ("sloppy", "When the pointer is over them")]))
+        self.row("Open new windows on:", self.pop("windows", "new_windows", [("pointer", "The screen with the pointer"), ("main", "The main screen")]), note="The main screen is the one chosen in Displays.")
         self.row("Move and resize with:", self.pop("windows", "mouse_modifier", [("Super", "Super and drag"), ("Alt", "Alt and drag"), ("None", "Title bar and edges only")]))
         self.row(None, vbox(self.check("windows", "snap", "Fill half the screen when dragged to an edge"), self.check("windows", "sheets", "Attach dialogs to their windows as sheets"), spacing=4))
         self.line(); self.form()

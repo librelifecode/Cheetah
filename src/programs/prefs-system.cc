@@ -19,6 +19,7 @@ struct Windows : Pane {
         form();
         row("Double-clicking a title bar:", { pop("windows", "double_click", { { "minimize", "Minimizes the window" }, { "zoom", "Zooms the window" }, { "shade", "Rolls the window up" }, { "none", "Does nothing" } }) });
         row("Bring windows forward:", { pop("windows", "focus", { { "click", "When I click them" }, { "sloppy", "When the pointer is over them" } }) });
+        row("Open new windows on:", { pop("windows", "new_windows", { { "pointer", "The screen with the pointer" }, { "main", "The main screen" } }) }, "The main screen is the one chosen in Displays.");
         row("Move and resize with:", { pop("windows", "mouse_modifier", { { "Super", "Super and drag" }, { "Alt", "Alt and drag" }, { "None", "Title bar and edges only" } }) });
         row(nullptr, { vbox({ check("windows", "snap", "Fill half the screen when dragged to an edge"), check("windows", "sheets", "Attach dialogs to their windows as sheets") }, { .spacing = 4 }) });
         line(); form();
