@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The player's engine, and the parts of Preview, Sherlock and Process Viewer that work without a window. Needs a display (any)."""
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -38,6 +39,30 @@ def touch(p, text=""):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f: f.write(text)
     return p
+
+
+class ScreenshotsFolder(unittest.TestCase):
+    GRAB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "cheetah-grab")
+
+    def tidy(self, *files):
+        """A home with these files in Pictures, after Grab has tidied it: what is in Pictures then."""
+        home = tempfile.mkdtemp(dir=TMP.name); pics = home + "/Pictures"; os.makedirs(pics)
+        for f in files: touch(pics + "/" + f, f)
+        env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=home + "/.config", CHEETAH_CONFIG=home + "/cheetah.conf")
+        subprocess.run([self.GRAB, "--tidy-folder"], env=env, check=True, timeout=30)
+        found = {}
+        for d, _, names in os.walk(pics):
+            for n in names:
+                with open(d + "/" + n) as f: found[os.path.relpath(d + "/" + n, pics)] = f.read()
+        return found
+
+    def test_old_folder_is_renamed(self):
+        self.assertEqual(self.tidy("screenshots/Picture 1.png"), {"Screenshots/Picture 1.png": "screenshots/Picture 1.png"})
+
+    def test_both_folders_are_joined_without_losing_a_picture(self):
+        self.assertEqual(self.tidy("screenshots/Picture 1.png", "screenshots/Picture 2.png", "Screenshots/Picture 1.png"),
+                         {"Screenshots/Picture 1.png": "Screenshots/Picture 1.png", "Screenshots/Picture 1 (2).png": "screenshots/Picture 1.png",
+                          "Screenshots/Picture 2.png": "screenshots/Picture 2.png"})
 
 
 class Lists(unittest.TestCase):

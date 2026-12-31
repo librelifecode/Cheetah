@@ -160,6 +160,8 @@ class Session:
             from . import iconthemes
             iconthemes.refresh()                                   # before any program looks for its icons
         except Exception as e: log("icon themes:", e)
+        try: Gio.Subprocess.new(["cheetah-grab", "--tidy-folder"], Gio.SubprocessFlags.NONE)   # screenshots is now Screenshots
+        except GLib.Error as e: log("cheetah-grab:", e.message)
         self.wm = Part(self, "cheetah-wm", ["cheetah-wm"], ["cheetah-wm", "--no-effects"])
         self.shell, self.finder = Part(self, "cheetah-shell", ["cheetah-shell"]), Part(self, "cheetah-finder", ["cheetah-finder", "--desktop"])
         self.parts = [self.wm, self.shell, self.finder]
