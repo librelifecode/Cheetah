@@ -6,6 +6,7 @@ only, and nothing before the first heading is shown.
 
 ## After version 1.5.1
 
+- Desktop and Finder thumbnails of downloaded pictures no longer stay half grey. Ones that were already broken are made again by themselves.
 - Gentoo: the Dock and menu bar could be missing, because the clipboard history crashed the program that draws them. Fixed.
 
 ## Version 1.5.1

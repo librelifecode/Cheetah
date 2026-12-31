@@ -89,7 +89,7 @@ def thumbnail(item, size, ready):
     runs later on the main loop once it has been made."""
     if "thumb" in item.cache: return item.cache["thumb"]
     if not can_thumbnail(item): item.cache["thumb"] = None; return None
-    key = (item.uri, item.mtime)
+    key = (item.uri, item.mtime, item.size)      # a download can grow within one second
     with _lock:
         if key in _failed: return None
         if key in _busy: _busy[key].append((item, ready)); return None
@@ -105,19 +105,31 @@ def thumbnail(item, size, ready):
     return None
 
 
-def _valid(file, mtime):
-    try:
-        pb = GdkPixbuf.Pixbuf.new_from_file(file)
-        return pb if pb.get_option("tEXt::Thumb::MTime") == str(mtime) else None
+def _state(path):
+    """The size and time of a file as they are now, to tell whether it changed while we read it."""
+    try: s = os.stat(path)
+    except OSError: return -1, -1
+    return s.st_size, s.st_mtime_ns
+
+
+def _valid(file, mtime, size):
+    """A thumbnail already on disk, if it is of the file as it is. Versions of Cheetah up to 1.5.1 wrote no
+    size and could keep a picture of half a download, so theirs are made again; others may leave it out."""
+    try: pb = GdkPixbuf.Pixbuf.new_from_file(file)
     except GLib.Error: return None
+    if pb.get_option("tEXt::Thumb::MTime") != str(mtime): return None
+    kept = pb.get_option("tEXt::Thumb::Size")
+    if kept is not None: return pb if kept == str(size) else None
+    return None if (pb.get_option("tEXt::Software") or "").startswith("Cheetah ") else pb
 
 
 def _make(uri, path, mtime, ctype):
     try:
+        before = _state(path)
         for kind in ("large", "x-large"):
             c = _cache(uri, kind)
             if os.path.exists(c):
-                pb = _valid(c, mtime)
+                pb = _valid(c, mtime, before[0])
                 if pb: return pb
         if path.startswith(os.path.join(GLib.get_user_cache_dir(), "thumbnails")): return GdkPixbuf.Pixbuf.new_from_file(path)
         pb = None
@@ -127,11 +139,11 @@ def _make(uri, path, mtime, ctype):
             pb = GdkPixbuf.Pixbuf.new_from_file_at_size(path, 256, 256) if max(w, h) > 256 else GdkPixbuf.Pixbuf.new_from_file(path)
             pb = pb.apply_embedded_orientation()
         else: pb = _run(uri, path, ctype)
-        if pb is None: return None
+        if pb is None or _state(path) != before: return pb     # still being written: show it, but do not keep it
         out = _cache(uri)
         os.makedirs(os.path.dirname(out), mode=0o700, exist_ok=True)
         tmp = "%s.%d-%d" % (out, os.getpid(), threading.get_ident())
-        pb.savev(tmp, "png", ["tEXt::Thumb::URI", "tEXt::Thumb::MTime", "tEXt::Software"], [uri, str(mtime), "Cheetah " + VERSION])
+        pb.savev(tmp, "png", ["tEXt::Thumb::URI", "tEXt::Thumb::MTime", "tEXt::Thumb::Size", "tEXt::Software"], [uri, str(mtime), str(before[0]), "Cheetah " + VERSION])
         os.chmod(tmp, 0o600)
         os.replace(tmp, out)
         return pb

@@ -1,5 +1,7 @@
 /* The Finder without its windows: places on the desktop, and what Quick Look makes of files. */
 #include "check.h"
+#include <unistd.h>
+#include <utime.h>
 #define PROGRAM(x)
 #include "../../src/programs/finder.cc"
 #include "../../src/programs/quicklook.h"
@@ -59,6 +61,52 @@ TEST(kinds_for_quick_look)
     SAME(kind("a.pdf", "%PDF-1.4"), "pdf"); SAME(kind("a.mp3", "ID3"), "media"); SAME(kind("a.zip", "PK\3\4"), "archive"); SAME(kind("a.docx", "PK\3\4"), "office");
     SAME(kind("noname", Str("\0\1\2\xff", 4)), "other");
     SAME(kind_of(item_for(uri_of(d))), "folder");
+}
+
+/* A download that is still being written must not leave a half-grey thumbnail behind. */
+static Ref<GdkPixbuf> thumb_of(const Str &path)
+{
+    auto f = own(g_file_new_for_path(path.c_str()));
+    auto item = model::Item::from_info(f, own(g_file_query_info(f, model::ATTRS, model::NOFOLLOW, nullptr, nullptr)));
+    Ref<GdkPixbuf> pb;
+    bool done = false;
+    pb = images::thumbnail(item, 256, [&] { done = true; });
+    if (!pb && !item->cache->looked) { CHECK(spin([&] { return done; })); pb = item->cache->thumb; }
+    return pb;
+}
+static int bottom_green(GdkPixbuf *pb)
+{
+    const guchar *p = gdk_pixbuf_read_pixels(pb) + (gdk_pixbuf_get_height(pb) - 2) * gdk_pixbuf_get_rowstride(pb);
+    return p[1];
+}
+
+TEST(thumbnail_of_a_picture_still_arriving)
+{
+    auto pic = own(gdk_pixbuf_new(GDK_COLORSPACE_RGB, false, 8, 600, 400));
+    gdk_pixbuf_fill(pic, 0x20e040ff);
+    gchar *data = nullptr;
+    gsize n = 0;
+    CHECK(gdk_pixbuf_save_to_buffer(pic, &data, &n, "jpeg", nullptr, nullptr));
+    Str path = path_join(TMP, "arriving.jpg");
+    struct utimbuf when{ 1700000000, 1700000000 };                      // both halves arrive within one second
+    g_file_set_contents(path.c_str(), data, n / 2, nullptr);
+    utime(path.c_str(), &when);
+    auto half = thumb_of(path);
+    g_file_set_contents(path.c_str(), data, n, nullptr);
+    utime(path.c_str(), &when);
+    auto whole = thumb_of(path);
+    CHECK(whole && bottom_green(whole) > 180);
+
+    /* one that an earlier version of Cheetah left broken: its time matches, and no size was written down */
+    Str uri = take(g_filename_to_uri(path.c_str(), nullptr, nullptr));
+    Str cached = path_join(user_cache(), "thumbnails", "large", take(g_compute_checksum_for_string(G_CHECKSUM_MD5, uri.c_str(), -1)) + ".png");
+    auto grey = own(gdk_pixbuf_new(GDK_COLORSPACE_RGB, false, 8, 256, 171));
+    gdk_pixbuf_fill(grey, 0x808080ff);
+    CHECK(gdk_pixbuf_save(grey, cached.c_str(), "png", nullptr, "tEXt::Thumb::MTime", "1700000000", "tEXt::Software", "Cheetah 1.5.1", nullptr));
+    auto again = thumb_of(path);
+    CHECK(again && bottom_green(again) > 180);
+    g_free(data);
+    unlink(cached.c_str());
 }
 
 TESTS
