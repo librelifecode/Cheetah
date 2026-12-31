@@ -1,7 +1,7 @@
 """Grab: pictures and movies of the screen.
 
 cheetah-grab                    the window with every choice
-cheetah-grab --screen           save the whole screen in Pictures/screenshots
+cheetah-grab --screen           save the whole screen in Pictures/Screenshots
 cheetah-grab --window           save the front window
 cheetah-grab --selection        drag over a part of the screen
 cheetah-grab --copy …           put it on the clipboard instead
@@ -73,14 +73,14 @@ def round_top(pb, r=6):
 
 
 def folder_for(what="Picture"):
-    """Where the pictures go: the folder that was chosen, or screenshots in Pictures. Movies go on the Desktop unless one was chosen."""
+    """Where the pictures go: the folder that was chosen, or Screenshots in Pictures. Movies go on the Desktop unless one was chosen."""
     home, D = GLib.get_home_dir(), GLib.UserDirectory
     chosen = os.path.expanduser(conf.get("grab", "folder"))
     if chosen: return chosen
     if what != "Picture": return GLib.get_user_special_dir(D.DIRECTORY_DESKTOP) or home
     pics = GLib.get_user_special_dir(D.DIRECTORY_PICTURES)
     if not pics or os.path.realpath(pics) == os.path.realpath(home): pics = os.path.join(home, "Pictures")
-    return os.path.join(pics, "screenshots")
+    return os.path.join(pics, "Screenshots")
 
 
 def next_name(what="Picture", end=".png"):

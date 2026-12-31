@@ -6,6 +6,7 @@ only, and nothing before the first heading is shown.
 
 ## After version 1.5.1
 
+- Pictures of the screen are now saved in Pictures/Screenshots, with a capital S. The old screenshots folder is renamed at your next login, with its pictures.
 - Calendar and the programs that read dates: fixed a memory mistake when looking up a time zone.
 - Each mouse, trackpad and TrackPoint can have its own tracking speed. System Preferences, Mouse, shows a slider for each one when more than one is connected.
 - Buttons in question dialogs, such as the one asking to blank a disc, are round at both ends again. Some had one end cut off square.
@@ -94,7 +95,7 @@ only, and nothing before the first heading is shown.
 - The Finder remembers how you sort, and in which direction, after its windows are closed.
 - Player has Language and Subtitles menus. They switch while the movie plays, and subtitles can be turned off, also with the S key.
 - Ctrl-click a program in the Dock to open a new window of it.
-- Print Screen takes a picture of the part you drag over, Ctrl-Print Screen of the window in front. Pictures are saved in the screenshots folder inside Pictures; System Preferences, Shortcuts, can choose another.
+- Print Screen takes a picture of the part you drag over, Ctrl-Print Screen of the window in front. Pictures are saved in the Screenshots folder inside Pictures; System Preferences, Shortcuts, can choose another.
 - The sleep button puts the computer to sleep, also while the screen is locked.
 - Fixed: a faint square around the yellow help tags that appear when the pointer rests on something.
 - Icon themes from GitHub cover Cheetah's new programs as well. Themes you added before catch up by themselves the next time you log in, so there is no need to add them again.

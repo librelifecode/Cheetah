@@ -1,4 +1,5 @@
 /* Grab: pictures and movies of the screen.  As cheetah/apps/grab.py. */
+#include "grabfolder.h"
 #include "recorder.h"
 #include "ui.h"
 #include "x11.h"
@@ -8,7 +9,7 @@
 
 static const char *USAGE =
     "cheetah-grab                    the window with every choice\n"
-    "cheetah-grab --screen           save the whole screen in Pictures/screenshots\n"
+    "cheetah-grab --screen           save the whole screen in Pictures/Screenshots\n"
     "cheetah-grab --window           save the front window\n"
     "cheetah-grab --selection        drag over a part of the screen\n"
     "cheetah-grab --copy …           put it on the clipboard instead\n"
@@ -95,21 +96,10 @@ static Pixbuf round_top(const Pixbuf &pb, double r = 6)
     return own(gdk_pixbuf_get_from_surface(d, 0, 0, w, h));
 }
 
-/* Where the pictures go: the folder that was chosen, or screenshots in Pictures.  Movies go on the Desktop unless one was chosen. */
-static Str folder_for(bool movie)
-{
-    Str chosen = expand_home(conf.text("grab", "folder"));
-    if (!chosen.empty()) return chosen;
-    if (movie) { const char *d = g_get_user_special_dir(G_USER_DIRECTORY_DESKTOP); return d ? d : home(); }
-    const char *p = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);
-    Str pics = p ? p : "";
-    if (pics.empty() || real_path(pics) == real_path(home())) pics = path_join(home(), "Pictures");
-    return path_join(pics, "screenshots");
-}
-
 static Str next_name(bool movie = false, const Str &end = ".png")
 {
-    Str folder = folder_for(movie);
+    tidy_shots_folder();
+    Str folder = folder_for(movie ? "Movie" : "Picture");
     if (!make_dirs(folder)) folder = home();
     for (int n = 1;; n++) {
         Str p = path_join(folder, fmt("%s %d%s", movie ? "Movie" : "Picture", n, end));
@@ -483,6 +473,7 @@ int Grab::command_line(GApplicationCommandLine *, const Strs &a)
     double delay = 0;
     for (size_t i = 0; i + 1 < a.size(); i++) if (a[i] == "--delay") delay = std::max(0.0, to_real(a[i + 1]).value_or(0));
     if (has(a, "-h") || has(a, "--help")) { fputs(USAGE, stdout); return 0; }
+    if (has(a, "--tidy-folder")) { tidy_shots_folder(); return 0; }      // the session asks this at login
     Str kind;
     for (auto *k : { "screen", "window", "selection" }) if (has(a, Str("--") + k)) { kind = k; break; }
     if (has(a, "--record")) {
