@@ -6,6 +6,7 @@ only, and nothing before the first heading is shown.
 
 ## After version 1.5.2
 
+- LibreOffice Draw, Math, Base and the Start Center now have icons in the same style as Writer, with both Cheetah's icons and an added Mac set. Drawing, formula and database files got matching icons too.
 - Cheetah is now built for 64-bit ARM computers too, such as the Raspberry Pi 5, and comes from the same Debian repository. The README says how to set it up.
 
 ## Version 1.5.2
