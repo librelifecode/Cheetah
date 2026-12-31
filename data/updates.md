@@ -6,6 +6,7 @@ only, and nothing before the first heading is shown.
 
 ## After version 1.5.1
 
+- Each mouse, trackpad and TrackPoint can have its own tracking speed. System Preferences, Mouse, shows a slider for each one when more than one is connected.
 - Desktop and Finder thumbnails of downloaded pictures no longer stay half grey. Ones that were already broken are made again by themselves.
 - Gentoo: the Dock and menu bar could be missing, because the clipboard history crashed the program that draws them. Fixed.
 
