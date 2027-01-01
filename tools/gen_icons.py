@@ -908,13 +908,38 @@ def office(mark, c):
     return make
 
 
-ICONS["apps/libreoffice-writer"] = ICONS["apps/libreoffice-main"] = office(lambda i: (lines(i, 32, 44, 58, 6), i.group("rotate(36 84 74)", lambda i: (
+ICONS["apps/libreoffice-writer"] = office(lambda i: (lines(i, 32, 44, 58, 6), i.group("rotate(36 84 74)", lambda i: (
     i.rect(78, 30, 12, 62, 2, i.grad((0, "#f6b52e"), (.5, "#ffe28a"), (1, "#c48a14"), x2=1, y2=0), "#6d4c08", 1.2),
     i.path("M78 92 h12 l-6 14z", "#f3dcb0", "#6d4c08", 1.2), i.rect(78, 24, 12, 8, 2, "#ef8b80", "#7a2a22", 1.2)))), "#3a86e0")
 ICONS["apps/libreoffice-calc"] = office(lambda i: ([i.rect(30, 42 + 9 * k, 64, 1.6, 0, "#7d8ba1") for k in range(7)], [i.rect(30 + 16 * k, 42, 1.6, 55, 0, "#7d8ba1") for k in range(5)],
     i.rect(31, 43, 63, 7, 0, "#63b356", op=.6), i.path("M52 88 l10-14 10 6 16-20", stroke="#2f6fc6", sw=3.5)), "#43a83a")
 ICONS["apps/libreoffice-impress"] = office(lambda i: (i.rect(28, 42, 66, 46, 2, "#e9f2fc", "#4d80bd", 1.6), i.path("M61 65 L61 46 A19 19 0 1 1 44 74z", "#f08a3c", "#a3501a", 1.2),
     i.path("M58 62 L58 45 A17 17 0 0 0 42 69z", "#4d94e6", "#1f56a8", 1.2)), "#e07a2c")
+def shapes(i):
+    i.rect(32, 40, 32, 30, 2, "#8cc2f6", "#1f56a8", 1.6)
+    i.circle(76, 60, 17, "#f6a04a", "#a3501a", 1.6)
+    i.path("M54 66 l19 30 H35z", "#7fd06c", "#2c6d24", 1.6)
+
+
+def sigma(i):
+    i.path("M82 52 V42 H38 L60 65 38 88 H82 V78", stroke="#1d7f86", sw=8)
+
+
+def database(i):
+    for y in (72, 58, 44):
+        i.path("M38 %d v9 a24 8 0 0 0 48 0 v-9z" % y, i.grad((0, "#aab3c2"), (.45, "#f4f6fa"), (1, "#8d97a8"), x2=1, y2=0), "#636d7e", 1.4)
+        i.ellipse(62, y, 24, 8, "#e6eaf1", "#636d7e", 1.4)
+
+
+ICONS["apps/libreoffice-draw"] = office(shapes, "#d9a016")
+ICONS["apps/libreoffice-math"] = office(sigma, "#23989f")
+ICONS["apps/libreoffice-base"] = office(database, "#8a55c4")
+ICONS["apps/libreoffice-startcenter"] = office(lambda i: [(i.rect(x, y, 30, 34, 3, "#fff", "#7d8593", 1.4), i.rect(x + 5, y + 6, 20, 5, 2, c), lines(i, x + 5, y + 16, 20, 3, 6))
+    for x, y, c in ((31, 38, "#3a86e0"), (65, 38, "#43a83a"), (31, 76, "#e07a2c"), (65, 76, "#d9a016"))], "#5b6b84")
+ICONS["apps/libreoffice-main"] = ICONS["apps/libreoffice-startcenter"]
+ICONS["mimetypes/x-office-drawing"] = lambda: page(shapes)
+ICONS["mimetypes/application-vnd.oasis.opendocument.formula"] = lambda: page(sigma)
+ICONS["mimetypes/application-vnd.oasis.opendocument.database"] = lambda: page(database)
 ICONS["apps/org.gnome.font-viewer"] = ICONS["apps/gnome-font-viewer"] = lambda: ICONS["mimetypes/font-x-generic"]()
 ICONS["apps/org.gnome.Characters"] = ICONS["apps/gnome-characters"] = lambda: ICONS["apps/cheetah-keycaps"]()
 
@@ -1093,6 +1118,7 @@ def _():
 ALIAS = {
     "mimetypes": {"text-x-generic": ["text-css", "text-markdown", "text-csv", "text-x-log", "application-json", "application-xml", "text-xml", "text-x-readme"],
                   "x-office-document": ["application-msword", "application-vnd.oasis.opendocument.text", "application-rtf", "text-rtf"],
+                  "x-office-drawing": ["application-vnd.oasis.opendocument.graphics"],
                   "text-x-script": ["text-x-python", "text-x-csrc", "text-x-chdr", "application-javascript", "text-x-c++src"],
                   "package-x-generic": ["application-zip", "application-x-tar", "application-x-compressed-tar", "application-x-7z-compressed", "application-vnd.debian.binary-package", "application-x-deb", "application-x-rar", "application-gzip", "application-x-xz-compressed-tar"]},
 }
