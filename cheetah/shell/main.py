@@ -63,6 +63,7 @@ class Shell:
         self.corners = Corners(self)
         from .clipboard import History
         self.clipboard = History(self)
+        GLib.timeout_add_seconds(5, self.ready_launchpad)
         carry.listen(self.bus, "/org/cheetah/Shell", lambda: (self.clipboard.keep(), self.notifier.keep()) and "")
 
     # --- what is where
@@ -179,11 +180,18 @@ class Shell:
         elif name.startswith("brightness-"): self.brightness(step[name[11:]])
         elif name.startswith("media-"): self.media({"play": "PlayPause", "next": "Next", "prev": "Previous", "stop": "Stop"}[name[6:]])
 
-    def launchpad(self):
+    def make_launchpad(self):
         if not self.pad:
             from .launchpad import Launchpad
             self.pad = Launchpad(self)
-        self.pad.toggle()
+        return self.pad
+
+    def ready_launchpad(self):
+        """Soon after logging in, so that the first opening is as quick as the later ones."""
+        if not self.pad: self.make_launchpad().warm_soon(0)
+        return False
+
+    def launchpad(self): self.make_launchpad().toggle()
 
     def launch(self, app_id):
         if app_id in ("org.cheetah.Launchpad.desktop", "org.cheetah.Launchpad"): self.launchpad(); return

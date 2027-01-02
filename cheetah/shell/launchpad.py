@@ -1,6 +1,6 @@
 """Launchpad: every program on the computer in pages of big icons, with folders and a search field.
 
-It lives in the shell, so it opens at once. The order and the folders are kept in
+It lives in the shell, and the picture behind it and the icons are made ready before they are asked for, so it opens at once. The order and the folders are kept in
 launchpad.json beside cheetah.conf."""
 import json
 import math
@@ -27,6 +27,7 @@ FIRST = (("org.cheetah.Finder.desktop",), ("org.cheetah.Preferences.desktop",), 
          ("org.cheetah.Stickies.desktop",), ("org.gnome.Contacts.desktop",), ("org.gnome.SimpleScan.desktop", "simple-scan.desktop"),
          ("org.gnome.Chess.desktop", "gnome-chess.desktop"), ("libreoffice-writer.desktop",), ("libreoffice-calc.desktop",), ("libreoffice-impress.desktop",))
 DURATION = .18
+BEGIN = .25                    # how far in the first frame already is, so that the key is seen to have done something
 
 
 def layout_file(): return os.path.join(os.path.dirname(config.path()), "launchpad.json")
@@ -153,7 +154,8 @@ class Launchpad(Gtk.Window):
                         Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.KEY_PRESS_MASK)
         for s, f in (("draw", self.draw), ("button-press-event", self.press), ("button-release-event", self.release), ("motion-notify-event", self.motion),
                      ("scroll-event", self.scroll), ("key-press-event", self.key)): self.connect(s, f)
-        self.icons, self.bg, self.bg_key = {}, None, None
+        self.icons, self.bg, self.bgs = {}, None, {}               # bgs: the picture behind, for each size of screen
+        self.isz, self.icon_key, self.warming, self.practised = 0, None, 0, False
         self.layout, self.open_folder, self.query, self.editing = [], None, "", None
         self.page, self.page_x, self.sel, self.fpage, self.fper = 0, 0.0, -1, 0, 1
         self.t, self.t_to, self.t_start, self.ticking = 0.0, 0.0, 0, 0
@@ -163,7 +165,8 @@ class Launchpad(Gtk.Window):
         self.edge_since, self.scroll_acc, self.hover = 0, 0.0, None
         self.geo = Gdk.Rectangle()
         appdb.db().listeners.append(self.apps_changed)
-        Gtk.IconTheme.get_default().connect("changed", lambda *a: (self.icons.clear(), self.queue_draw()))
+        Gtk.IconTheme.get_default().connect("changed", lambda *a: (self.icons.clear(), self.queue_draw(), self.warm_soon()))
+        conf.watch(self.warm_soon)                                  # another desktop picture or colour
         self.load()
 
     # --- what is shown
@@ -188,6 +191,7 @@ class Launchpad(Gtk.Window):
         if self.drag: return
         self.layout = reconcile(self.layout, self.apps()); self.icons.clear()
         if self.get_visible(): self.queue_draw()
+        self.warm_soon()
 
     def shown(self):
         """The entries on screen: search hits, or the layout (with a gap while something is dragged)."""
@@ -272,22 +276,60 @@ class Launchpad(Gtk.Window):
         if self.get_visible() and self.t_to > 0: self.close()
         else: self.present_all()
 
-    def present_all(self):
+    def prepare(self):
+        """All that opening needs for the screen the pointer is on. What was made before is kept."""
         d = Gdk.Display.get_default()
         _, px, py = d.get_default_seat().get_pointer().get_position()
         self.geo = (d.get_monitor_at_point(px, py) or d.get_primary_monitor() or d.get_monitor(0)).get_geometry()
         self.measure()
+        self.realize()
+        if self.icon_key != (self.isz, self.get_scale_factor()): self.icon_key = (self.isz, self.get_scale_factor()); self.icons.clear()
+        from ..finder.desktop import picture_path
+        p, w, h = picture_path(), self.geo.width, self.geo.height
+        try: m = os.path.getmtime(p) if p else 0
+        except OSError: m = 0
+        size, key = (w, h, self.get_scale_factor()), (p, m, conf.get("desktop", "color"), conf.get("desktop", "mode"))
+        if self.bgs.get(size, (None,))[0] != key:
+            # kept on the X server: every frame of the animation paints it, and sending it each time is slow
+            s = self.get_window().create_similar_surface(cairo.CONTENT_COLOR, w, h)
+            cr = cairo.Context(s); cr.set_source_surface(blurred(p, key[2], key[3], w, h)); cr.paint()
+            self.bgs[size] = (key, s)
+        self.bg = self.bgs[size][1]
+
+    def warm_soon(self, delay=1000):
+        """Make ready for the next opening once things are quiet."""
+        if self.warming: GLib.source_remove(self.warming)
+        self.warming = GLib.timeout_add(delay, self.warm)
+
+    def warm(self):
+        self.warming = 0
+        if self.get_visible(): return False
+        self.prepare()
+        self.layout = reconcile(self.layout, self.apps())
+        rest = [k for e in self.layout for k in (e["apps"] if isinstance(e, dict) else [e])]
+
+        def step():                                            # one icon at a time, so nothing else has to wait
+            if self.warming != source or self.get_visible(): return False
+            while rest:
+                k = rest.pop(0)
+                if k not in self.icons: self.icon(k); return True
+            self.warming = 0
+            if self.practised: return False
+            self.practised = True
+            # drawn once where nobody sees it: the first drawing also has to find the fonts
+            s = self.get_window().create_similar_surface(cairo.CONTENT_COLOR_ALPHA, self.geo.width, self.geo.height)
+            self.t = 1.0; self.draw(self, cairo.Context(s)); self.t = 0.0
+            return False
+        source = self.warming = GLib.idle_add(step, priority=GLib.PRIORITY_LOW)
+        return False
+
+    def present_all(self):
+        if self.warming: GLib.source_remove(self.warming); self.warming = 0
         self.query, self.open_folder, self.editing, self.sel, self.drag = "", None, None, -1, None
         self.marked = []
-        self.page = min(self.page, self.pages() - 1); self.page_x = self.page
         self.layout = reconcile(self.layout, self.apps())
-        from ..finder.desktop import picture_path
-        key = (picture_path(), conf.get("desktop", "color"), conf.get("desktop", "mode"), self.geo.width, self.geo.height)
-        if key != self.bg_key:
-            p = key[0]
-            try: m = os.path.getmtime(p) if p else 0
-            except OSError: m = 0
-            if (key, m) != self.bg_key: self.bg = blurred(p, key[1], key[2], self.geo.width, self.geo.height); self.bg_key = (key, m)
+        self.prepare()
+        self.page = min(self.page, self.pages() - 1); self.page_x = self.page
         self.move(self.geo.x, self.geo.y); self.resize(self.geo.width, self.geo.height)
         self.set_size_request(self.geo.width, self.geo.height)
         self.show()
@@ -305,11 +347,14 @@ class Launchpad(Gtk.Window):
     def close(self, then=None):
         self.after = then
         if self.editing is not None: self.finish_rename()
+        self.warm_soon()
         Gdk.Display.get_default().get_default_seat().ungrab()
         self.fade(0.0)
 
     def fade(self, to):
-        self.t_to, self.t_from, self.t_start = to, self.t, time.monotonic()
+        if to: self.t = max(self.t, BEGIN)
+        # opening, the clock starts when the first frame is on the screen (see draw), however long that one takes
+        self.t_to, self.t_from, self.t_start = to, self.t, 0 if to else time.monotonic()
         if not conf.get("appearance", "animations"): self.t = to; self.arrived(); return self.queue_draw()
         self.animate()
 
@@ -318,7 +363,7 @@ class Launchpad(Gtk.Window):
 
     def tick(self, w, clock):
         now = time.monotonic()
-        k = min(1.0, (now - self.t_start) / DURATION)
+        k = min(1.0, (now - self.t_start) / DURATION) if self.t_start else 0.0
         e = 1 - (1 - k) ** 3
         self.t = self.t_from + (self.t_to - self.t_from) * e
         target = self.page
@@ -345,7 +390,7 @@ class Launchpad(Gtk.Window):
         gic = a.get_icon() if a else None
         info = th.lookup_by_gicon_for_scale(gic, size, self.get_scale_factor(), Gtk.IconLookupFlags.FORCE_SIZE) if gic else None
         if not info: info = th.lookup_icon("application-x-executable", size, Gtk.IconLookupFlags.FORCE_SIZE)
-        try: s = info.load_surface(None) if info else None
+        try: s = info.load_surface(self.get_window()) if info else None
         except GLib.Error: s = None
         self.icons[k] = s
         return s
@@ -384,6 +429,7 @@ class Launchpad(Gtk.Window):
             for k, e in reversed(list(enumerate(self.drag["more"][:3], 1))): self.draw_entry(cr, e, x + 9 * k, y - 9 * k, .7 * a, False, False, label=False)
             self.draw_entry(cr, self.drag["entry"], x, y, .9 * a, False, False, scale=1.1, label=False)
             if self.drag["more"]: self.badge(cr, x + self.isz * .42, y - self.isz * .42, a, str(len(self.drag["more"]) + 1))
+        if self.t_to and not self.t_start and self.get_visible(): self.t_start = time.monotonic()
 
     def draw_entry(self, cr, e, cx, cy, alpha, selected, target, pressed=False, scale=1.0, label=True):
         s = self.isz * scale
