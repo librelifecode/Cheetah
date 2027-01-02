@@ -1,25 +1,12 @@
-# Builds the .deb for amd64 and arm64 (Raspberry Pi) on every update and tries the Gentoo ebuild. A push to main also publishes
-# the web page, the Debian repository and the Gentoo overlay; a v* tag also makes a GitHub release with the package attached.
+# One-off, on this branch only: adds the arm64 package to the 1.5.2 beta release.
 name: build
-
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   deb:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-latest }
-          - { arch: arm64, runner: ubuntu-24.04-arm }      # Raspberry Pi 3 and newer, 64-bit
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04-arm
     container: debian:trixie
     steps:
       - name: Install what is needed
@@ -35,6 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: v1.5.2-beta
       - name: Install what Cheetah depends on, for the tests
         run: |
           deps=$(sed -n 's/^Depends: @SHLIBS@, //p' packaging/control.in | tr ',' '\n' | sed 's/|.*//; s/(.*//')
@@ -52,97 +40,27 @@ jobs:
           sh tools/build-deb.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: deb-${{ matrix.arch }}
+          name: deb-arm64
           path: dist/*.deb
 
-  # one Debian repository and web page for both processors, published only when both built
-  site:
-    if: github.ref == 'refs/heads/main'
-    needs: deb
-    runs-on: ubuntu-latest
-    container: debian:trixie
-    steps:
-      - name: Install what is needed
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates apt-utils gnupg
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: deb-*
-          path: dist
-          merge-multiple: true
-      - name: Make the Debian repository and web page
-        env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
-        run: |
-          git config --global --add safe.directory "$PWD"
-          sh tools/make-site.sh public
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: public
-
-  # the same version on Gentoo: install the overlay and check the result. Ready-built packages
-  # come from Gentoo's own server, so it mostly compiles Cheetah.
-  gentoo:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Install on Gentoo
-        run: |
-          mkdir out
-          docker create -v /var/db/repos/gentoo --name portage gentoo/portage:latest /bin/true
-          docker run --rm --cap-add SYS_PTRACE --volumes-from portage -v "$PWD:/src:ro" -v "$PWD/out:/out" \
-            -e CHEETAH_COMMIT="$(git rev-parse HEAD)" gentoo/stage3:latest sh /src/tools/test-gentoo.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gentoo-desktop
-          path: out
-
-  pages:
-    if: github.ref == 'refs/heads/main'
-    needs: site
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
+  attach:
     needs: deb
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: deb-*
-          path: dist
-          merge-multiple: true
-      - name: Publish the release
+          name: deb-arm64
+          path: new
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          # checkout leaves a lightweight copy of the tag; fetch the real one for its message
-          git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
-          (cd dist && sha256sum *.deb > SHA256SUMS)
-          pre=; case $GITHUB_REF_NAME in *-alpha*|*-beta*|*-rc*) pre=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" $pre --verify-tag --notes-from-tag \
-            --title "Cheetah $(echo "${GITHUB_REF_NAME#v}" | sed 's/-\([a-z]*\)$/ \1/')" dist/*
+          test -f new/cheetah-desktop_1.5.2_arm64.deb
+          mkdir old && gh release download v1.5.2-beta -p SHA256SUMS -D old
+          (cd new && sha256sum *.deb) >> old/SHA256SUMS
+          cat old/SHA256SUMS
+          gh release upload v1.5.2-beta new/*.deb
+          gh release upload v1.5.2-beta old/SHA256SUMS --clobber
